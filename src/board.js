@@ -877,6 +877,7 @@
     eb.replaceChildren();
     document.body.classList.remove("still");
     zustand.detailId = "";
+    blobsWeg(); anhOffen = "";
     if (eb._fertig) { const f = eb._fertig; eb._fertig = null; f(""); }
   }
   function ebeneZu() {
@@ -1221,7 +1222,9 @@
     for (const [re, art, typen] of ANSICHT) if (re.test(name)) return {art, typ: typen[end] || "text/plain"};
     return null;
   }
-  let blobUrls = [];
+  let blobUrls = [], anhLauf = 0, anhOffen = "";
+  // Alte blob-Adressen freigeben; die Laufnummer laesst noch laufende alte Durchlaeufe von anhangBox abbrechen.
+  function blobsWeg() { anhLauf++; for (const u of blobUrls) URL.revokeObjectURL(u); blobUrls = []; }
   function ordnerGeht() { return KANN_ORDNER && !!Q && Q.art === "handle"; }
   // Chrome sperrt Downloads, Dokumente und Desktop als ganzen Ordner (^1e3819). Liegt die Board-Datei dort, reicht der
   // Ordner "anhaenge" daneben: dann ist nur er verbunden (ordnerNurAnh), [[Wiki]]-Links brauchen weiter den ganzen Ordner.
@@ -1281,8 +1284,8 @@
         el("p", {class: "hilfe", text: "Anhänge hinzufügen und zeigen geht nur am PC in Chrome oder Edge mit direkt geöffneter Datei (Menü: Datei öffnen)."}));
       return box;
     }
-    for (const u of blobUrls) URL.revokeObjectURL(u);
-    blobUrls = [];
+    blobsWeg();
+    const lauf = anhLauf;
     const wahl = el("input", {type: "file", multiple: true, hidden: true, onchange: () => { anhangAblegen(e.id, wahl.files); wahl.value = ""; }});
     const kopf = el("div", {class: "dlabel", text: "Anhänge" + (liste.length ? " (" + liste.length + ")" : "")});
     const inhalt = el("div", {class: "anhliste"});
@@ -1297,6 +1300,7 @@
     const kn = el("div", {class: "mreihe"}, el("button", {type: "button", class: "anhplus", text: "📎 Anhang hinzufügen", onclick: plus}), wahl);
     box.append(kopf, inhalt, kn, hilfe);
     ordnerHandle(false).then(async dir => {
+      if (lauf !== anhLauf) return;
       if (!dir) {
         hilfe.hidden = false;
         if (liste.length) inhalt.append(el("button", {type: "button", class: "mehr", text: "Ordner verbinden, um " + liste.length + " Anhänge zu zeigen",
@@ -1305,35 +1309,48 @@
       }
       const vorschau = el("div", {class: "anhvorschau", hidden: true});
       inhalt.after(vorschau);
-      let offen = null;
+      let offen = null, klick = 0;
       const zeigen = async (link, a, f, url, an) => {
+        const nr = ++klick;
         for (const l of inhalt.querySelectorAll(".anh.offen")) l.classList.remove("offen");
-        if (offen === link) { offen = null; vorschau.hidden = true; vorschau.replaceChildren(); return; }
-        offen = link; link.classList.add("offen");
+        if (offen === link) { offen = null; anhOffen = ""; vorschau.hidden = true; vorschau.replaceChildren(); return; }
+        offen = link; anhOffen = e.id + "|" + a.pfad; link.classList.add("offen");
         let teil;
         if (an.art === "bild") teil = el("img", {src: url, alt: a.name});
         else if (an.art === "pdf") teil = el("iframe", {src: url, title: a.name});
         else if (an.art === "video") teil = el("video", {src: url, controls: true, preload: "metadata"});
         else if (an.art === "audio") teil = el("audio", {src: url, controls: true, preload: "metadata"});
-        else teil = el("pre", {text: f.size > TEXT_MAX ? (await f.slice(0, TEXT_MAX).text()) + "\n…" : await f.text()});
+        else {
+          let t;
+          try { t = f.size > TEXT_MAX ? (await f.slice(0, TEXT_MAX).text()) + "\n…" : await f.text(); }
+          catch (err) { t = "Die Datei hat sich inzwischen geändert. Bitte die Karte neu öffnen."; }
+          if (nr !== klick || lauf !== anhLauf) return;  // inzwischen anderer Klick oder Karte neu gebaut
+          teil = el("pre", {text: t});
+        }
         vorschau.replaceChildren(teil, el("div", {class: "mreihe"},
           el("a", {class: "knopf", href: url, download: a.name, text: "⬇ Herunterladen"}),
           el("button", {type: "button", text: "Vorschau schließen", onclick: () => zeigen(link, a, f, url, an)})));
         vorschau.hidden = false;
         vorschau.scrollIntoView({block: "nearest"});
       };
+      let wieder = null;
       for (const a of liste) {
         try {
           const f = await dateiIm(dir, a.pfad), an = ansicht(a.name);
-          const url = URL.createObjectURL(an ? new Blob([f], {type: an.typ}) : f);
+          if (lauf !== anhLauf) return;
+          // Nicht ansehbare Dateien (SVG, HTML, Unbekanntes) als reiner Download, auch bei Mittelklick oder neuem Tab
+          const url = URL.createObjectURL(new Blob([f], {type: an ? an.typ : "application/octet-stream"}));
           blobUrls.push(url);
           const link = el("a", {class: "anh", href: url, download: a.name, title: (a.titel || a.name) + (an ? " (antippen für die Vorschau)" : "")},
             an && an.art === "bild" ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: an ? {pdf: "📕", video: "🎬", audio: "🎵", text: "📝"}[an.art] : "📄"}),
             el("span", {class: "anhname", text: a.name}));
           if (an) link.addEventListener("click", (ev) => { ev.preventDefault(); zeigen(link, a, f, url, an); });
+          if (an && anhOffen === e.id + "|" + a.pfad) wieder = () => zeigen(link, a, f, url, an);
           inhalt.append(link);
         } catch (err) { inhalt.append(el("div", {class: "anh fehlt", text: "fehlt: " + a.name})); }
       }
+      // Karte wurde neu gebaut (z. B. neue Notiz): die offene Vorschau bleibt offen
+      if (wieder) wieder(); else anhOffen = "";
     });
     return box;
   }
