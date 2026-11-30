@@ -5,4 +5,4 @@ ergänzt 2026-11-30 (Board 1e3819, Jonas 30.11. 10:04): Notizfeld auf jeder Kart
 ergänzt 2026-11-30 (Board 1e3819, Jonas 30.11. 10:33): E1 Fragen getrennt nach Entscheiden/Selbst machen, Fokus bei Frist ≤ 7 Tage, Suche öffnet Treffer, Esc leert, unverändert N T, Statuswechsel mit Notiz, Beschreibung eingeklappt, Zuletzt; E2 Jetzt, Quests (höchstens 3), Heute geschafft, Angefasst, Markdown und Notiz-Stand, Wecker im Prompt, Bilanz; E3 b Anhänge und [[Wiki]] am PC über Ordnerzugriff; E5 Stand und Gesehen geräteübergreifend in der Board-Datei
 ergänzt 2026-11-30 nach Review: Namen mit Doppelpunkt/Klammern, Wiki-Link-Escape, Schutz vor Überschreiben fremder Änderungen am PC
 ^1e3819: Notizfeld nach Wiederöffnen, Anhänge (Ordnerwahl im Klick, Ordner anhaenge), An Claude beim Anlegen
-^1e3819: Notizfeld nach Wiederöffnen, Anhänge (Ordnerwahl im Klick, Ordner anhaenge), An Claude beim Anlegen
+^1e3819 nach Review: Ordner „anhaenge“ mit Marke, Wiederöffnen beendet Fragen an alle, Doppelklick-Sperre beim Anlegen
