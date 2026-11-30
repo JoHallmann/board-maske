@@ -94,6 +94,8 @@ Text für eine KI, die diese Datei mitbearbeitet.
 
 **Fragen an Dich:** Eine Notizzeile `BRAUCHT ANNA: Frage. Empfehlung: Tipp` erscheint bei Anna unter „Fragen an mich“, bis darunter eine Antwortzeile `Anna 25.11. 18:30 (Board): …` steht. Eine Entscheidungsliste darunter (`E1 Thema: a Option; b Option (b)` oder `E2 Frage (ja)`) wird zu Knöpfen.
 
+**Notizen:** Jede Karte hat im Popup ein Feld „Notiz schreiben“. „➤ Senden“ (oder Strg+Enter) hängt eine Zeile `Anna 30.11. 10:15 (Board, Notiz): Text` an die Notiz; die Karte bleibt, wo sie ist, eine offene Frage bleibt offen. Wer zuständig ist (Mensch oder KI), antwortet darunter mit einer neuen Zeile. Das Popup zeigt die Notiz als Verlauf und aktualisiert sich, sobald jemand anderes in die Datei schreibt.
+
 **An Claude:** Jede Nachricht ist eine Zeile `- JJJJ-MM-TT HH:MM Name: Text [karte:id] ^kxxxxxx`. Darunter, zwei Leerzeichen eingerückt, die Antworten `Claude JJJJ-MM-TT HH:MM: …` (Folgezeilen ebenfalls eingerückt) und `gelesen JJJJ-MM-TT HH:MM`, das die Maske beim Tippen auf „Gelesen“ setzt.
 
 Die Maske lässt alles stehen, was sie nicht versteht: freie Zeilen, fremde Felder, Zeilenenden (LF oder CRLF).
