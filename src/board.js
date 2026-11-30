@@ -109,7 +109,7 @@
   const zustand = {
     m: null, text: "", recht: true, fehler: false,
     suche: "", chip: "", projekt: "", aufwand: "", tab: "Offen",
-    klapp: LS.get("klapp", {}), mehrErledigt: 40, detailId: "",
+    klapp: LS.get("klapp", {}), mehrErledigt: 40, detailId: "", quest: -1, angefasst: "",
   };
   let Q = null;  // Quelle: {art: "handle"|"kopie"|"server", name, handle, lastMod, etag, ungesichert, beispiel}
 
@@ -149,6 +149,7 @@
   }
 
   function setzeModell(m, text) {
+    ableiten(m);
     zustand.m = m;
     zustand.text = text;
     render();
@@ -165,9 +166,11 @@
         const text = await quelleLesen();
         const m = BM.lesen(text);
         BM.normalisieren(m, heute(), zufall);
+        BM.standPflegen(m, "Datei", zeitJetzt(), fremdZeit);     // was andere inzwischen geaendert haben
         const erg = fn(m);
         if (erg === false) { setzeModell(m, text); return false; }
         BM.normalisieren(m, heute(), zufall);
+        BM.standPflegen(m, ich() || "Board", zeitJetzt());       // was diese Aenderung angefasst hat
         const neu = BM.schreiben(m);
         try { if (neu !== text) await quelleSchreiben(neu); }
         catch (err) { if (err.konflikt && versuch < 2) continue; throw err; }
@@ -221,6 +224,7 @@
     $("spalten").hidden = false;
     zustand.fehler = false;
     setzeModell(m, text);
+    besuch();
   }
 
   // Fremde Aenderungen (z. B. Deine KI schreibt in die Datei) alle 4 Sekunden nachladen
@@ -269,6 +273,285 @@
     return "pc" + (h % 12);
   }
   const gleich = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  const esc = (t) => String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  function tagVor(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()); }
+  function minutenSeit(z) {
+    if (!z) return Infinity;
+    const [d, u] = z.split(" "), [j, mo, t] = d.split("-").map(Number), [h, mi] = (u || "00:00").split(":").map(Number);
+    return (Date.now() - new Date(j, mo - 1, t, h, mi).getTime()) / 60000;
+  }
+
+  // Stand und Gesehen (E5, 30.11.2026, Jonas: "nicht pro Geraet, sondern geraeteuebergreifend"). Die Maske fuehrt am
+  // Ende der Datei je Karte Zeit, Pruefsumme und Wer der letzten Aenderung, je Person den letzten Besuch und einzeln
+  // geoeffnete Karten (format.js, standPflegen). Neu fuer mich: nach meinem vorigen Besuch von jemand anderem geaendert.
+  const fremd = new Map();               // "id:pruefsumme" -> Zeit, zu der die Maske eine Aenderung von aussen zuerst sah
+  const fremdZeit = (id, h) => fremd.get(id + ":" + h);
+  function ableiten(m) {
+    const st = m.stand || BM.standLeer(), jetzt = zeitJetzt();
+    for (const e of m.eintraege) {
+      const h = BM.pruefsumme(e), k = st.karten.get(e.id);
+      e._h = h;
+      if (k && k.h === h) { e._t = k.t; e._wer = k.wer; continue; }
+      const zu = e.status === "Erledigt" ? e.erledigt_am : e.status === "Verworfen" ? e.verworfen_am : "";
+      if (!st.da || (zu && !k)) { e._t = (zu || BM.letzterTag(e, heute())) + " 00:00"; e._wer = "Datei"; continue; }
+      const key = e.id + ":" + h;
+      if (!fremd.has(key)) fremd.set(key, jetzt);
+      e._t = fremd.get(key);
+      e._wer = "Datei";
+    }
+  }
+  function meinGesehen() {
+    const name = ich();
+    return name && zustand.m && zustand.m.stand ? zustand.m.stand.gesehen.get(BM.werWort(name)) : null;
+  }
+  function istNeu(e) {
+    const g = meinGesehen();
+    if (!g || !e._t || e._t <= g.ab || e._wer === BM.werWort(ich()) || g.karten.get(e.id) === e._h) return false;
+    const ns = notizStand(e);
+    return !(ns && (ns.art === "laeuft" || ns.art === "warten"));
+  }
+  // Besuch: beim Laden, beim Zurueckkehren in den Tab und beim Arbeiten (hoechstens alle 10 Minuten ein Schreibvorgang).
+  // Nach 30 Minuten Pause beginnt ein neuer Besuch: was davor geaendert war, gilt als gesehen.
+  function besuchMoeglich() { return !!(ich() && zustand.m && Q && Q.art !== "kopie" && zustand.recht && !zustand.fehler); }
+  function besuch() {
+    if (!besuchMoeglich() || document.hidden) return;
+    const g = meinGesehen();
+    if (g && minutenSeit(g.blick) < 10) return;
+    const w = BM.werWort(ich());
+    aendern(m => {
+      const st = m.stand, jetzt = zeitJetzt();
+      let x = st.gesehen.get(w);
+      if (!x) { st.gesehen.set(w, {ab: heute() + " 00:00", blick: jetzt, karten: new Map()}); return true; }
+      if (minutenSeit(x.blick) < 10) return false;
+      if (minutenSeit(x.blick) >= 30) {
+        x.ab = x.blick;
+        for (const id of [...x.karten.keys()]) { const k = st.karten.get(id); if (!k || k.t <= x.ab) x.karten.delete(id); }
+      }
+      x.blick = jetzt;
+      return true;
+    });
+  }
+  let besuchLetzt = 0;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) besuch(); });
+  for (const art of ["click", "keydown"]) document.addEventListener(art, () => {
+    if (Date.now() - besuchLetzt < 60000) return;
+    besuchLetzt = Date.now();
+    besuch();
+  }, true);
+  function gesehenSetzen(id) {
+    if (!besuchMoeglich()) return;
+    const w = BM.werWort(ich());
+    aendern(m => {
+      const x = m.eintraege.find(e => e.id === id), g = m.stand.gesehen.get(w);
+      if (!x || !g) return false;
+      g.karten.set(id, BM.pruefsumme(x));
+      return true;
+    });
+  }
+  function alleGesehen() {
+    const w = BM.werWort(ich());
+    return aendern(m => {
+      const jetzt = zeitJetzt();
+      m.stand.gesehen.set(w, {ab: jetzt, blick: jetzt, karten: new Map()});
+      return true;
+    }, "Alles als gesehen markiert.");
+  }
+
+  // Fokus von selbst bei naher Frist, Liegengebliebenes, Quests (E1/E2)
+  function autoFokus(e) {
+    return !e.fokus && !BM.ZU(e.status) && e.status !== "Zurückgestellt" && !(e.ab && e.ab > heute()) && !!e.frist && BM.tageBis(e.frist, heute()) <= 7;
+  }
+  const UNVERAENDERT_AB = 14;
+  function unveraendertTage(e) {
+    if ((e.status !== "Offen" && e.status !== "Wartet auf") || (e.ab && e.ab > heute())) return 0;
+    const n = Math.floor(minutenSeit(e._t) / 1440);
+    return n >= UNVERAENDERT_AB && n < 1e5 ? n : 0;
+  }
+  function quests() { return (zustand.m && zustand.m.cfg.quests) || []; }
+  function questVon(e) { return e.projekt ? quests().findIndex(q => q.projekte.includes(e.projekt)) : -1; }
+  function geschafftHeute(e) { const h = heute(); return (e.status === "Erledigt" && e.erledigt_am === h) || (!!e.alle && e.zuletzt === h && !BM.ZU(e.status)); }
+  function werHat(e) { return e._wer && e._wer !== "Datei" && e._wer !== "Board" ? e._wer.replace(/_/g, " ") : e.wer; }
+  function filterAktiv() { return !!(zustand.suche.trim() || zustand.chip || zustand.projekt || zustand.aufwand || zustand.quest >= 0); }
+
+  // Fuer Dich: Entscheiden oder selbst machen (wie im Original, fdArt)
+  function fdArt(info) {
+    if (/^Dein Teil/i.test(info.frage)) return "selbst";
+    return info.empf || info.liste.length || /\?/.test(info.frage) ? "ent" : "selbst";
+  }
+  function fdReihe() {
+    const r = zustand.m.eintraege.map(e => [e, frageInfo(e)]).filter(x => x[1] && x[0].status !== "Zurückgestellt");
+    const rang = ([e, i]) => [fdArt(i) === "ent" ? 0 : 1, e.fokus ? 0 : 1, e.frist || "9999"];
+    return r.map(x => [x, rang(x)]).sort((a, b) => {
+      for (let k = 0; k < 3; k++) { if (a[1][k] < b[1][k]) return -1; if (a[1][k] > b[1][k]) return 1; }
+      return (b[0][0]._t || "").localeCompare(a[0][0]._t || "");
+    }).map(x => x[0][0].id);
+  }
+  function fdAlter(e) {
+    const st = /Stand\s+(\d{1,2})\.(\d{1,2})\.(\d{4})?/i.exec([...(e.notiz || "").matchAll(/Stand\s+\d{1,2}\.\d{1,2}\.(?:\d{4})?/gi)].map(x => x[0]).pop() || "");
+    let n = Math.floor(minutenSeit(e._t) / 1440);
+    if (st) {
+      const j = st[3] ? Number(st[3]) : new Date().getFullYear();
+      const d = new Date(j, Number(st[2]) - 1, Number(st[1]));
+      n = Math.floor((Date.now() - d.getTime()) / 864e5);
+    }
+    return n >= 1 && n < 1e5 ? "seit " + n + (n === 1 ? " Tag" : " Tagen") : "";
+  }
+
+  // Jetzt: eins nach dem anderen (Rang: Stern, Frage an Dich, Frist bald, Quest, Rest)
+  function jetztWeg() { const w = LS.get("jetztWeg", {}); return w.tag === heute() ? w.ids || [] : []; }
+  function jetztListe() {
+    const name = ich(), weg = jetztWeg(), h = heute();
+    if (!name || !zustand.m) return [];
+    const rang = (e, info) => e.fokus ? 0 : info ? 1 : autoFokus(e) ? 2 : questVon(e) >= 0 ? 3 : 4;
+    return zustand.m.eintraege.map(e => ({e, info: frageInfo(e)}))
+      .filter(({e, info}) => !weg.includes(e.id) && !(e.ab && e.ab > h) && e.status !== "Zurückgestellt" &&
+        ((info && !BM.ZU(e.status)) || (e.status === "Offen" && gleich(e.wer, name))))
+      .map(x => Object.assign(x, {r: rang(x.e, x.info)}))
+      .sort((a, b) => a.r - b.r || (a.e.fokus || "9").localeCompare(b.e.fokus || "9") ||
+        (a.e.frist || "9999").localeCompare(b.e.frist || "9999") || (b.e._t || "").localeCompare(a.e._t || ""));
+  }
+
+  // Markdown in Notizen, Beschreibung und Wiki-Seiten (aus dem Original, ohne Inline-Stile wegen der CSP)
+  const WIKI_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
+  const wikiA = (n, a) => '<a href="#" class="wiki" data-wiki="' + n.trim() + '">' + a + "</a>";
+  function mdInline(s) {
+    const ph = [], halte = (h) => "\u0000" + (ph.push(h) - 1) + "\u0000";
+    let t = esc(s);
+    t = t.replace(/`([^`]+)`/g, (m, c) => halte("<code>" + c + "</code>"));
+    t = t.replace(/!\[\[([^\]]+)\]\]/g, (m, n) => halte('<span class="wpfad">[Bild: ' + n + "]</span>"));
+    t = t.replace(WIKI_RE, (m, n, a) => halte(wikiA(n, a || n)));
+    t = t.replace(/!?\[([^\]]+)\]\(([^)\s]+)\)/g, (m, txt, url) => {
+      if (/^https?:/i.test(url)) return halte('<a class="lnk" href="' + url + '" target="_blank" rel="noopener noreferrer">' + txt + "</a>");
+      let ziel = url; try { ziel = decodeURIComponent(url); } catch (e) { ziel = url; }
+      if (/\.md$/i.test(ziel)) return halte(wikiA(ziel.split("/").pop().replace(/\.md$/i, ""), txt));
+      return txt;
+    });
+    t = t.replace(/\bhttps?:\/\/[^\s<>"\u0000]+[^\s<>".,;:!?)\]\u0000]/g, u => halte('<a class="lnk" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"));
+    t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<b>$1</b>").replace(/~~([^~]+)~~/g, "<s>$1</s>");
+    t = t.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![*\w])/g, "$1<i>$2</i>").replace(/(^|[^_\w])_([^_\s][^_]*?)_(?![_\w])/g, "$1<i>$2</i>");
+    for (let i = 0; i < 3 && t.includes("\u0000"); i++) t = t.replace(/\u0000(\d+)\u0000/g, (m, n) => ph[n]);
+    return t;
+  }
+  function mdHtml(text) {
+    let z = String(text).replace(/\r/g, "").split("\n");
+    if (z[0] === "---") { const ende = z.indexOf("---", 1); if (ende > 0) z = z.slice(ende + 1); }
+    const LI = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/, HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
+    const zellen = (s) => s.replace(/\\\|/g, "\u0001").replace(/\[\[[^\]]*\]\]/g, m => m.replace(/\|/g, "\u0001"))
+      .trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => mdInline(c.replace(/\u0001/g, "|").trim()));
+    const aus = [];
+    let i = 0, m;
+    while (i < z.length) {
+      const l = z[i];
+      if (/^\s*```/.test(l)) {
+        const b = []; i++;
+        while (i < z.length && !/^\s*```/.test(z[i])) b.push(z[i++]);
+        i++; aus.push("<pre>" + esc(b.join("\n")) + "</pre>"); continue;
+      }
+      if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { const n = m[1].length; aus.push("<h" + n + ">" + mdInline(m[2]) + "</h" + n + ">"); i++; continue; }
+      if (HR.test(l)) { aus.push("<hr>"); i++; continue; }
+      if (/^\s*\|/.test(l) && i + 1 < z.length && /^\s*\|?\s*:?-{2,}/.test(z[i + 1])) {
+        let h = "<table><thead><tr>" + zellen(l).map(c => "<th>" + c + "</th>").join("") + "</tr></thead><tbody>";
+        i += 2;
+        while (i < z.length && /^\s*\|/.test(z[i])) { h += "<tr>" + zellen(z[i]).map(c => "<td>" + c + "</td>").join("") + "</tr>"; i++; }
+        aus.push(h + "</tbody></table>"); continue;
+      }
+      if (/^\s*>/.test(l)) {
+        const b = [];
+        while (i < z.length && (m = z[i].match(/^\s*>\s?(.*)$/))) { b.push(mdInline(m[1])); i++; }
+        aus.push("<blockquote>" + b.join("<br>") + "</blockquote>"); continue;
+      }
+      if (LI.test(l)) {
+        const b = [];
+        while (i < z.length && (m = z[i].match(LI))) {
+          const tiefe = Math.min(5, Math.floor(m[1].replace(/\t/g, "  ").length / 2));
+          let inhalt = m[3]; i++;
+          while (i < z.length && /^\s{2,}\S/.test(z[i]) && !LI.test(z[i])) { inhalt += " " + z[i].trim(); i++; }
+          const cb = inhalt.match(/^\[( |x|X)\]\s+(.*)$/);
+          const mk = cb ? (cb[1] === " " ? "☐" : "☑") : /\d/.test(m[2]) ? esc(m[2]) : "•";
+          b.push('<li class="t' + tiefe + '"><span class="mk">' + mk + "</span> " + mdInline(cb ? cb[2] : inhalt) + "</li>");
+        }
+        aus.push("<ul>" + b.join("") + "</ul>"); continue;
+      }
+      if (!l.trim()) { i++; continue; }
+      const b = [mdInline(l)]; i++;
+      while (i < z.length && z[i].trim() && !/^(#{1,6}\s|\s*```|\s*>|\s*\|)/.test(z[i]) && !LI.test(z[i]) && !HR.test(z[i])) b.push(mdInline(z[i++]));
+      aus.push("<p>" + b.join("<br>") + "</p>");
+    }
+    return aus.join("");
+  }
+  function htmlEl(tag, cls, html) { const x = el(tag, {class: cls}); x.innerHTML = html; return x; }
+
+  // Notiz-Stand als Schild (aus dem Original: ERLEDIGT, BRAUCHT NAME, LAEUFT, WARTET BIS; Geprueft/Angenommen eingeklappt)
+  const NZ_STAND = /^(?:[*_]*Stand\s+\d{1,2}\.\d{1,2}\.(?:\d{4})?(?:\s*\d{1,2}:\d{1,2}x?)?\s*:?\s*)+/i;
+  const NZ_ZUST = /^[*_]*(ERLEDIGT|BRAUCHT\s+[A-ZÄÖÜ][^\s:*]{0,39}|L(?:AE|Ä)UFT|WARTET BIS)(?![A-Za-zÄÖÜäöü])[*_]*:?\s*/;
+  const NZ_LABEL = /(^|\s)(Gepr(?:ue|ü|u)ft|Angenommen|N(?:ä|ae)chster Schritt|Empfehlung|Gebaut|Für Dich|Dein Teil)(\s*\([^()]{0,80}\))?:\s+/g;
+  function notizStand(e) {
+    const z = (e.notiz || "").split("\n");
+    let i = -1;
+    z.forEach((s, n) => { if (NZ_ZUST.test(s.replace(NZ_STAND, ""))) i = n; });
+    if (i < 0) return null;
+    const zeit = (/Stand\s+(\d{1,2}\.\d{1,2}\.(?:\d{4})?(?:\s*\d{1,2}:\d{1,2}x?)?)/i.exec(z[i]) || [])[1] || "";
+    let t = z[i].replace(NZ_STAND, "");
+    const m = NZ_ZUST.exec(t), wort = m[1].replace("Ä", "AE");
+    t = t.slice(m[0].length);
+    const art = /^BRAUCHT/.test(wort) ? "braucht" : {ERLEDIGT: "erledigt", LAEUFT: "laeuft", "WARTET BIS": "warten"}[wort];
+    const wem = art === "braucht" ? wort.replace(/^BRAUCHT\s+/, "") : "";
+    let bis = "";
+    if (art === "erledigt") t = t.replace(/^\(?\d{1,2}\.\d{1,2}\.(?:\d{4})?(?:\s*\d{1,2}:\d{1,2}x?)?\)?\s*:?\s*/, "");
+    if (art === "warten") {
+      const b = /^(.{1,80}?)(?::\s+|\.\s+(?=[A-ZÄÖÜ]))/.exec(t);
+      if (b) { bis = b[1].trim(); t = t.slice(b[0].length); } else { bis = t.trim(); t = ""; }
+    }
+    if (art === "braucht") t = t.replace(/^R(?:ue|ü)ckfrage:?\s*/i, "");
+    const block = [t.replace(NZ_STAND, "")];
+    z.forEach((s, n) => { if (n > i && !PERSON_ZEILE.test(s) && !ENT_ZEILE.test(s)) block.push(s); });
+    const text = block.filter(x => x.trim()).map(x => x.trim()).join(" ");
+    const teile = [], re = new RegExp(NZ_LABEL.source, "g");
+    let letzt = 0, lab = "", mm;
+    while ((mm = re.exec(text))) {
+      teile.push({lab, t: text.slice(letzt, mm.index + mm[1].length).trim()});
+      lab = mm[2].replace(/Gepr(?:ue|u)ft/, "Geprüft").replace("Naechster", "Nächster") + (mm[3] || "");
+      letzt = re.lastIndex;
+    }
+    teile.push({lab, t: text.slice(letzt).trim()});
+    const ns = {art, wem, bis, zeit, kern: "", fuer: [], empf: "", next: "", seg: [], beleg: []};
+    for (const x of teile) {
+      const l = x.lab.replace(/\s*\(.*$/, "");
+      if (!x.t) continue;
+      if (!l) ns.kern += (ns.kern ? " " : "") + x.t;
+      else if (l === "Nächster Schritt") ns.next += (ns.next ? " " : "") + x.t;
+      else if (l === "Empfehlung") ns.empf += (ns.empf ? " " : "") + x.t;
+      else if (l === "Geprüft" || l === "Angenommen") ns.beleg.push(x);
+      else if (/^(Für|Dein)/.test(l)) ns.fuer.push(x.t);
+      else ns.seg.push(x);
+    }
+    if (art === "braucht") { if (ns.kern) ns.fuer.unshift(ns.kern); ns.kern = ""; }
+    return ns;
+  }
+  function nzSchild(e, ns, kurzForm) {
+    if (ns.art === "braucht") return frageInfo(e) ? "❓ Braucht Dich" : gleich(ns.wem, ich()) ? "↩ Beantwortet" : "❓ Braucht " + ns.wem;
+    if (ns.art === "warten") {
+      const d = /\d{1,2}\.\d{1,2}\.(?:\d{4})?/.exec(ns.bis);
+      return "⏳ Wartet bis " + (kurzForm && d ? d[0].replace(/\d{4}$/, "") : ns.bis);
+    }
+    return ns.art === "laeuft" ? "▶ Läuft" : "✓ Erledigt";
+  }
+  function nzArt(e, ns) { return ns.art === "braucht" && !frageInfo(e) && gleich(ns.wem, ich()) ? "beantwortet" : ns.art; }
+  function standBox(e) {
+    const ns = notizStand(e);
+    if (!ns) return null;
+    let h = '<div class="nkopf"><span class="nschild">' + esc(nzSchild(e, ns, false)) + "</span>" + (ns.zeit ? '<span class="nzeit">Stand ' + esc(ns.zeit) + "</span>" : "") + "</div>";
+    if (ns.fuer.length || (ns.art === "braucht" && ns.empf)) {
+      h += '<div class="nfuer"><span class="nlab">👉 FÜR ' + (ns.art === "braucht" && ns.wem && !gleich(ns.wem, ich()) ? esc(ns.wem) : "DICH") + "</span>" +
+        ns.fuer.map(t => '<div class="nfrage">' + mdInline(t) + "</div>").join("") + (ns.empf ? '<div class="nempf"><b>Empfehlung:</b> ' + mdInline(ns.empf) + "</div>" : "") + "</div>";
+    } else if (ns.empf) ns.seg.unshift({lab: "Empfehlung", t: ns.empf});
+    if (ns.kern) h += '<div class="nkern">' + mdInline(ns.kern) + "</div>";
+    h += ns.seg.map(x => '<div class="nseg"><b>' + esc(x.lab) + ":</b> " + mdInline(x.t) + "</div>").join("");
+    if (ns.next) h += '<div class="nnext"><span class="nlab">➜ NÄCHSTER SCHRITT</span>' + mdInline(ns.next) + "</div>";
+    if (ns.beleg.length) h += '<details class="nbeleg"><summary>' + esc(ns.beleg.map(x => x.lab.replace(/\s*\(.*$/, "")).filter((x, n, a) => a.indexOf(x) === n).join(" und ")) +
+      "</summary>" + ns.beleg.map(x => "<div><b>" + esc(x.lab) + ":</b> " + mdInline(x.t) + "</div>").join("") + "</details>";
+    return htmlEl("div", "nstand nz-" + nzArt(e, ns), h);
+  }
 
   // Offene Frage an mich: letzte Zeile "BRAUCHT <ich>" in der Notiz, danach noch keine Antwortzeile von mir.
   const ENT_ZEILE = /^\s*(?:[-*]\s+)?([A-Z]{0,2}\d{1,3})[.):]?\s+(\S.*)$/;
@@ -323,7 +606,10 @@
     const c = zustand.chip;
     if (c === "frage" && !info) return false;
     if (c === "meine" && !gleich(e.wer, ich())) return false;
-    if (c === "fokus" && !e.fokus) return false;
+    if (c === "fokus" && !e.fokus && !autoFokus(e)) return false;
+    if (c === "neu" && !istNeu(e)) return false;
+    if (c === "heute" && !geschafftHeute(e)) return false;
+    if (zustand.quest >= 0 && questVon(e) !== zustand.quest) return false;
     if (c === "frist" && !(e.frist && BM.tageBis(e.frist, heute()) <= 7)) return false;
     if (c.startsWith("wer:") && !gleich(e.wer, c.slice(4))) return false;
     return true;
@@ -366,21 +652,39 @@
     const name = ich(), fragen = aktiv.filter(e => frageInfo(e)).length;
     const chips = [];
     if (name) {
+      const jetzt = jetztListe().length;
+      chips.push(chip("▶ Jetzt " + jetzt, false, () => jetztZeigen(0), "jetztchip"));
+      const neu = alle.filter(istNeu).length;
+      if (neu || zustand.chip === "neu") {
+        const c = chip("Neu " + neu, zustand.chip === "neu", () => umschalten("chip", "neu"), "neuchip");
+        c.prepend(el("span", {class: "npunkt", "aria-hidden": "true"}), " ");
+        chips.push(c);
+      }
       chips.push(chip("Fragen an mich " + fragen, zustand.chip === "frage", () => umschalten("chip", "frage"), fragen ? "frage" : ""));
       chips.push(chip("Meine " + aktiv.filter(e => gleich(e.wer, name)).length, zustand.chip === "meine", () => umschalten("chip", "meine")));
     } else if (namen().length) {
       chips.push(chip("Wer bist Du?", false, () => waehleIch(), "ich"));
     }
-    chips.push(chip("★ Fokus " + aktiv.filter(e => e.fokus).length, zustand.chip === "fokus", () => umschalten("chip", "fokus")));
+    chips.push(chip("★ Fokus " + aktiv.filter(e => e.fokus || autoFokus(e)).length, zustand.chip === "fokus", () => umschalten("chip", "fokus")));
     chips.push(chip("Frist ≤ 7 Tage " + aktiv.filter(e => e.frist && BM.tageBis(e.frist, heute()) <= 7).length,
-      zustand.chip === "frist", () => umschalten("chip", "frist"), "trenn"));
+      zustand.chip === "frist", () => umschalten("chip", "frist")));
+    const geschafft = alle.filter(geschafftHeute).length;
+    chips.push(chip("✓ Heute " + geschafft, zustand.chip === "heute", () => {
+      umschalten("chip", "heute");
+      if (zustand.chip === "heute") { zustand.tab = alle.some(e => e.status === "Erledigt" && geschafftHeute(e)) ? "Erledigt" : "Offen"; render(); }
+    }));
+    const ang = {"": "↕ Angefasst", neu: "↓ Angefasst: neu zuerst", alt: "↑ Angefasst: alt zuerst"}[zustand.angefasst];
+    chips.push(chip(ang, !!zustand.angefasst, () => { zustand.angefasst = {"": "neu", neu: "alt", alt: ""}[zustand.angefasst]; render(); }, "trenn"));
     for (const w of namen().filter(n => !gleich(n, name)).slice(0, 10)) {
       const n = aktiv.filter(e => gleich(e.wer, w)).length;
       if (n) chips.push(chip("@" + w + " " + n, zustand.chip === "wer:" + w, () => umschalten("chip", "wer:" + w)));
     }
     $("chips").replaceChildren(...chips);
 
-    const pch = [];
+    const pch = quests().map((q, i) => {
+      const n = aktiv.filter(e => questVon(e) === i).length;
+      return chip("◆ " + q.name + " " + n, zustand.quest === i, () => { zustand.quest = zustand.quest === i ? -1 : i; render(); }, "qchip q" + i);
+    });
     for (const p of projekte()) {
       const n = aktiv.filter(e => e.projekt === p).length;
       pch.push(chip("#" + p + " " + n, zustand.projekt === p, () => umschalten("projekt", p), "pchip " + farbe(p)));
@@ -406,12 +710,16 @@
 
   function sortiert(liste, status) {
     const h = heute();
+    if (zustand.angefasst) {
+      const r = zustand.angefasst === "neu" ? -1 : 1;
+      return liste.map((e, i) => [e, i]).sort((a, b) => r * (a[0]._t || "").localeCompare(b[0]._t || "") || a[1] - b[1]).map(x => x[0]);
+    }
     if (status === "Erledigt" || status === "Verworfen") {
       const f = status === "Erledigt" ? "erledigt_am" : "verworfen_am";
       return liste.map((e, i) => [e, i]).sort((a, b) => (b[0][f] || "").localeCompare(a[0][f] || "") || a[1] - b[1]).map(x => x[0]);
     }
     if (status !== "Offen") return liste;
-    const schluessel = (e) => [e.ab && e.ab > h ? 1 : 0, e.fokus ? 0 : 1, e.frist || "9999"];
+    const schluessel = (e) => [e.ab && e.ab > h ? 1 : 0, e.fokus ? 0 : autoFokus(e) ? 1 : 2, e.frist || "9999"];
     return liste.map((e, i) => [e, i, schluessel(e)]).sort((a, b) => {
       for (let k = 0; k < 3; k++) { if (a[2][k] < b[2][k]) return -1; if (a[2][k] > b[2][k]) return 1; }
       return a[1] - b[1];
@@ -425,13 +733,34 @@
       teile.push(el("div", {class: "banner"}, "Wer bist Du? Dann zeigt die Maske Fragen, die an Dich gehen.",
         namen().slice(0, 8).map(n => el("button", {type: "button", text: n, onclick: () => { LS.set("ich", n); render(); }}))));
     }
+    if (zustand.chip === "neu") teile.push(el("div", {class: "banner"}, "Neu für Dich: seit Deinem letzten Besuch von anderen geändert. Öffnen markiert eine Karte als gesehen.",
+      el("button", {type: "button", text: "Alle als gesehen", onclick: () => alleGesehen().then(r => { if (r) { zustand.chip = ""; render(); } })})));
+    if (zustand.chip === "heute") {
+      const g = zustand.m.eintraege.filter(geschafftHeute), z = {du: 0, ki: 0, andere: 0};
+      for (const e of g) { const w = werHat(e); if (gleich(w, name)) z.du++; else if (w && KI_NAMEN.test(w)) z.ki++; else z.andere++; }
+      teile.push(el("div", {class: "banner gut"}, "Heute geschafft: " + g.length + " (Du " + z.du + " · KI " + z.ki + " · andere " + z.andere + ")"));
+    }
     if (Q && Q.beispiel) teile.push(el("div", {class: "banner"}, "Das ist das Beispiel-Board. Änderungen bleiben nur in diesem Browser.",
       el("button", {type: "button", text: "Eigene Datei öffnen", onclick: oeffnen})));
     const spalte = (s, titel, cls) => {
       const alle = zustand.m.eintraege.filter(e => e.status === s);
       const liste = sortiert(alle.filter(e => passtFilter(e, frageInfo(e))), s);
       const grenze = s === "Erledigt" || s === "Verworfen" ? zustand.mehrErledigt : Infinity;
-      const karten = liste.slice(0, grenze).map(karte);
+      let karten;
+      if (zustand.chip === "frage" && liste.length) {
+        const ent = liste.filter(e => fdArt(frageInfo(e)) === "ent"), selbst = liste.filter(e => fdArt(frageInfo(e)) !== "ent");
+        karten = [ent.length ? el("div", {class: "fdgruppe", text: "Entscheiden · " + ent.length}) : null, ...ent.map(karte),
+          selbst.length ? el("div", {class: "fdgruppe", text: "Selbst machen · " + selbst.length}) : null, ...selbst.map(karte)].filter(Boolean);
+      } else if (s === "Offen" && quests().length && !filterAktiv()) {
+        const wichtig = (e) => questVon(e) >= 0 || e.fokus || autoFokus(e) || !!frageInfo(e) || istNeu(e);
+        const vorn = liste.filter(wichtig), rest = liste.filter(e => !wichtig(e)), auf = !!LS.get("ohneQuestAuf", false);
+        karten = vorn.map(karte);
+        if (rest.length) {
+          karten.push(el("button", {type: "button", class: "ohneq", "aria-expanded": auf ? "true" : "false",
+            onclick: () => { LS.set("ohneQuestAuf", !auf); render(); }}, (auf ? "▼ " : "▶ ") + "Ohne Quest (" + rest.length + "): erst wenn die Quests versorgt sind"));
+          if (auf) karten.push(...rest.map(karte));
+        }
+      } else karten = liste.slice(0, grenze).map(karte);
       if (!karten.length) karten.push(el("div", {class: "leer", text: alle.length ? "Nichts passt zum Filter." : "Keine Aufgaben."}));
       const sec = el("section", {class: "spalte " + cls + (zustand.tab === s ? "" : " aus")},
         el("h2", {text: titel + " · " + liste.length}), el("div", {class: "liste"}, karten));
@@ -444,7 +773,7 @@
     const rail = el("div", {class: "rail"});
     for (const [s, cls] of [["Zurückgestellt", "s-zurueck"], ["Erledigt", "s-erledigt"], ["Verworfen", "s-verworfen"]]) {
       const [sec, n] = spalte(s, s, cls);
-      const offen = !!zustand.klapp[s];
+      const offen = !!zustand.klapp[s] || (!!zustand.suche.trim() && n > 0);
       const k = el("div", {class: "klapp" + (offen ? " offen" : "")},
         el("button", {type: "button", class: "klappkopf", "aria-expanded": offen ? "true" : "false",
           onclick: () => { zustand.klapp[s] = !zustand.klapp[s]; LS.set("klapp", zustand.klapp); render(); }},
@@ -460,6 +789,11 @@
     const t = [], h = heute();
     if (e.projekt) t.push(el("span", {class: "proj " + farbe(e.projekt), text: "#" + e.projekt}));
     if (info) t.push(el("span", {class: "tag fragetag", text: "Frage an Dich"}));
+    const ns = !imDetail && !info ? notizStand(e) : null;
+    if (ns && !BM.ZU(e.status)) t.push(el("span", {class: "tag nz nz-" + nzArt(e, ns), text: nzSchild(e, ns, true)}));
+    if (autoFokus(e)) t.push(el("span", {class: "tag autof", title: "Frist in höchstens 7 Tagen: zählt wie ein Stern", text: "★ Frist bald"}));
+    const qi = questVon(e);
+    if (qi >= 0 && !BM.ZU(e.status)) t.push(el("span", {class: "tag qtag q" + qi, text: "◆ " + quests()[qi].name}));
     if (e.wer) t.push(el("span", {text: "@" + e.wer}));
     if (e.frist && !BM.ZU(e.status)) {
       const d = BM.tageBis(e.frist, h);
@@ -469,6 +803,8 @@
     if (e.alle) t.push(el("span", {class: "tag", text: "↻ " + alleText(e.alle)}));
     if (e.aufwand) t.push(el("span", {class: "tag aufw", text: AUFWAND_TEXT[e.aufwand]}));
     if (e.allein) t.push(el("span", {class: "tag allein", text: "allein"}));
+    const unv = unveraendertTage(e);
+    if (unv) t.push(el("span", {class: "tag unv", title: "Seit " + unv + " Tagen nicht angefasst", text: "unverändert " + unv + " T"}));
     if (!imDetail && e.notiz) { const n = e.notiz.split("\n").filter(x => x.trim()).length; if (n) t.push(el("span", {class: "nzahl", title: n + " Notizzeilen", text: "💬 " + n})); }
     if (e.status === "Erledigt" && e.erledigt_am) t.push(el("span", {text: "erledigt " + kurz(e.erledigt_am)}));
     if (e.status === "Verworfen" && e.verworfen_am) t.push(el("span", {text: "verworfen " + kurz(e.verworfen_am)}));
@@ -482,7 +818,8 @@
 
   function karte(e) {
     const info = frageInfo(e), zu = BM.ZU(e.status);
-    const cls = "karte" + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu" : "") + (e.status === "Verworfen" ? " zu verworfen" : "");
+    const qi = zu ? -1 : questVon(e);
+    const cls = "karte" + (qi >= 0 ? " q q" + qi : "") + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu" : "") + (e.status === "Verworfen" ? " zu verworfen" : "");
     const k = el("div", {class: cls, tabindex: "0", role: "button", "data-id": e.id, "aria-label": e.text,
       onclick: () => detail(e.id), onkeydown: (ev) => { if (ev.key === "Enter" && ev.target === k) detail(e.id); }});
     const reihe = el("div", {class: "kreihe"});
@@ -490,7 +827,9 @@
       reihe.append(el("button", {type: "button", class: "stern" + (e.fokus ? " an" : ""), "aria-label": e.fokus ? "Stern entfernen" : "Stern setzen",
         title: "Fokus", text: e.fokus ? "★" : "☆", onclick: (ev) => { ev.stopPropagation(); sternUm(e.id); }}));
     }
-    reihe.append(el("div", {class: "kinhalt"}, el("div", {class: "ktext", text: e.text}), el("div", {class: "meta"}, metaTeile(e, info, false))));
+    const neu = istNeu(e);
+    reihe.append(el("div", {class: "kinhalt"}, el("div", {class: "ktext"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, e.text),
+      el("div", {class: "meta"}, metaTeile(e, info, false))));
     if (!zu) reihe.append(el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓",
       onclick: (ev) => { ev.stopPropagation(); haken(e.id); }}));
     k.append(reihe);
@@ -572,6 +911,11 @@
     punkte.push(knopf("Einrichtung: Namen, Projekte, Prompt …", () => einrichtung(false)));
     punkte.push(knopf("Wer bin ich? (" + (ich() || "nicht gewählt") + ")", waehleIch));
     punkte.push(el("hr"));
+    punkte.push(knopf("▶ Jetzt: eins nach dem anderen", () => jetztZeigen(0)));
+    punkte.push(knopf("Zuletzt geöffnet …", zuletztZeigen));
+    punkte.push(knopf("Bilanz (7 Tage) …", bilanzZeigen));
+    if (ordnerGeht()) punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
+    punkte.push(el("hr"));
     punkte.push(knopf("Herunterladen (Sicherung)", herunterladen));
     if (Q && Q.art === "kopie" && navigator.canShare) punkte.push(knopf("Datei teilen …", teilen));
     punkte.push(knopf("Prompt für Deine KI kopieren", promptZeigen));
@@ -631,7 +975,7 @@
     const zeile = (t) => {
       const m = PERSON_ZEILE.exec(t);
       const art = m ? (gleich(m[1], ich()) ? " person ich" : " person") : /\bBRAUCHT\s+[^:\s]{1,40}\s*:/.test(t) ? " vfrage" : "";
-      return el("div", {class: "vz" + art}, mitLinks(t));
+      return htmlEl("div", "vz" + art, mdInline(t));
     };
     const box = el("div", {class: "dnotiz verlauf"});
     const alt = z.length > VERLAUF_SICHTBAR + 2 ? z.length - VERLAUF_SICHTBAR : 0;
@@ -693,14 +1037,27 @@
     const fokus = ae ? ae.getAttribute("data-fokus") : null;
     const cursor = ae && typeof ae.selectionStart === "number" ? [ae.selectionStart, ae.selectionEnd] : null;
     const altOffen = !!(altP && altP.querySelector(".valt[open]"));
+    const beschrOffen = !!(altP && altP.querySelector(".dbeschrbox[open]"));
+    if (zustand.detailId !== id || !altP) {
+      zuletztMerken(id);
+      if (istNeu(e)) gesehenSetzen(id);
+    }
     zustand.detailId = id;
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const inhalt = [];
     inhalt.push(el("div", {class: "dtext", text: e.text}));
     inhalt.push(el("div", {class: "meta"}, metaTeile(e, info, true)));
-    if (e.beschreibung) inhalt.push(el("div", {class: "dlabel", text: "Beschreibung"}), el("p", {class: "dbeschr"}, mitLinks(e.beschreibung)));
+    if (e.beschreibung) {
+      const b = el("details", {class: "dbeschrbox"}, el("summary", {class: "dlabel", text: "Beschreibung (" + e.beschreibung.split("\n").length + (e.beschreibung.includes("\n") ? " Zeilen)" : " Zeile)")}),
+        htmlEl("p", "dbeschr", e.beschreibung.split("\n").map(mdInline).join("<br>")));
+      if (beschrOffen) b.open = true;
+      inhalt.push(b);
+    }
     if (info) inhalt.push(frageBox(e, info));
+    const sb = e.notiz ? standBox(e) : null;
+    if (sb) inhalt.push(sb);
     if (e.notiz) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
+    inhalt.push(anhangBox(e));
     if (!info) inhalt.push(notizBox(e));
     const haupt = el("div", {class: "dhaupt"},
       el("button", {type: "button", text: "Bearbeiten", onclick: () => formular(e)}),
@@ -726,7 +1083,7 @@
       el("div", {class: "mreihe"}, el("button", {type: "button", text: "An Claude zu dieser Karte …", onclick: () => kurzFenster(id)})));
     klein.append(el("div", {class: "mlabel", text: "Status"}),
       el("div", {class: "mreihe"}, BM.STATUS.map(s => el("button", {type: "button", class: s === e.status ? "an" : "", text: s,
-        onclick: () => s !== e.status && mitEintrag(id, x => { x.status = s; }, "Status: " + s).then(r => r && detail(id))}))));
+        onclick: () => s !== e.status && statusWechsel(id, s)}))));
     const weg = el("button", {type: "button", class: "weg", text: "Löschen"});
     weg.addEventListener("click", () => {
       if (!weg.classList.contains("sicher")) { weg.classList.add("sicher"); weg.textContent = "Wirklich löschen? Nochmal tippen"; return; }
@@ -736,6 +1093,13 @@
     inhalt.push(klein);
     const p = panel("", inhalt);
     p.querySelector("h3").replaceWith(el("span", {class: "pstatus", text: e.status + " · ^" + e.id}));
+    if (info) {
+      const reihe = fdReihe(), i = reihe.indexOf(id);
+      if (i >= 0 && reihe.length > 1) p.querySelector(".zu-btn").before(el("span", {class: "fdnav"},
+        el("button", {type: "button", "aria-label": "Vorige Frage", text: "‹", disabled: i === 0, onclick: () => detail(reihe[i - 1])}),
+        (i + 1) + " von " + reihe.length,
+        el("button", {type: "button", "aria-label": "Nächste Frage", text: "›", disabled: i === reihe.length - 1, onclick: () => detail(reihe[i + 1])})));
+    }
     ebeneZeigen(p);
     eb._art = "detail";
     eb._sig = detailSig(e);
@@ -750,6 +1114,217 @@
       }
     }
   }
+
+  // Statuswechsel fragt nach einer kurzen Notiz (E1, freiwillig)
+  function statusWechsel(id, s) {
+    const ta = el("textarea", {autofocus: true, maxlength: String(NOTIZ_TEXT_MAX), placeholder: "Warum? (freiwillig, landet als Notiz)", "aria-label": "Notiz zum Statuswechsel"});
+    const los = () => {
+      const t = BM.einzeilig(ta.value).slice(0, NOTIZ_TEXT_MAX);
+      if (t && !ich()) { hinweis("Erst wählen, wer Du bist. Dann nochmal."); waehleIch(() => statusWechsel(id, s)); return; }
+      mitEintrag(id, x => {
+        x.status = s;
+        if (t) x.notiz = (x.notiz ? x.notiz + "\n" : "") + ich() + " " + stempel() + " (Board, Notiz): Status " + s + ": " + t;
+      }, "Status: " + s).then(r => r && detail(id));
+    };
+    ta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); los(); } });
+    ebeneZeigen(panel("Status: " + s, [el("p", {class: "hilfe", text: "Kurz festhalten, warum? Hilft später beim Nachvollziehen. Leer lassen geht auch."}), ta,
+      el("div", {class: "knoepfe"}, el("button", {type: "button", class: "speichern", text: "Status ändern", onclick: los}),
+        el("button", {type: "button", text: "Abbrechen", onclick: () => detail(id)}))], true));
+  }
+
+  // Zuletzt geoeffnet (E1, je Geraet)
+  function zuletztMerken(id) { LS.set("zuletzt", [id, ...LS.get("zuletzt", []).filter(x => x !== id)].slice(0, 8)); }
+  function zuletztZeigen() {
+    const liste = LS.get("zuletzt", []).map(id => zustand.m.eintraege.find(e => e.id === id)).filter(Boolean);
+    ebeneZeigen(panel("Zuletzt geöffnet", liste.length ? el("div", {class: "liste"}, liste.map(karte)) : el("p", {class: "leer", text: "Noch nichts geöffnet."})));
+  }
+
+  // Jetzt (E2): eine Karte nach der anderen, Spaeter blendet sie fuer heute aus
+  function jetztZeigen(i) {
+    const liste = jetztListe();
+    if (!liste.length) {
+      const weg = jetztWeg().length;
+      ebeneZeigen(panel("Jetzt", [el("p", {class: "leer", text: !ich() ? "Erst wählen, wer Du bist (Menü: Wer bin ich?)." : "Gerade nichts für Dich. Gut gemacht."}),
+        weg ? el("div", {class: "knoepfe"}, el("button", {type: "button", text: "Später-Liste zurückholen (" + weg + ")", onclick: () => { LS.set("jetztWeg", {}); render(); jetztZeigen(0); }})) : null], true));
+      return;
+    }
+    i = Math.max(0, Math.min(i || 0, liste.length - 1));
+    const {e, info, r} = liste[i], qi = questVon(e);
+    const warum = ["★ im Fokus", "wartet auf Deine Antwort", "Frist bald", "Quest " + (qi >= 0 ? quests()[qi].name : ""), "ohne Quest"][r];
+    const k = el("div", {class: "jkarte" + (qi >= 0 ? " q q" + qi : "")},
+      el("div", {class: "jwarum", text: warum}),
+      el("div", {class: "dtext", text: e.text}),
+      info && info.frage ? el("div", {class: "frage", text: info.frage}) : null,
+      e.beschreibung ? el("details", {class: "dbeschrbox"}, el("summary", {class: "dlabel", text: "Beschreibung"}), htmlEl("p", "dbeschr", e.beschreibung.slice(0, 600).split("\n").map(mdInline).join("<br>"))) : null,
+      el("div", {class: "meta"}, metaTeile(e, info, false)));
+    const nav = el("span", {class: "fdnav"},
+      el("button", {type: "button", "aria-label": "Vorige", text: "‹", disabled: i === 0, onclick: () => jetztZeigen(i - 1)}),
+      (i + 1) + " von " + liste.length,
+      el("button", {type: "button", "aria-label": "Nächste", text: "›", disabled: i === liste.length - 1, onclick: () => jetztZeigen(i + 1)}));
+    const kn = el("div", {class: "knoepfe"},
+      info ? null : el("button", {type: "button", class: "speichern", text: "✓ Erledigt", onclick: () => haken(e.id).then(x => { if (x) jetztZeigen(i); })}),
+      el("button", {type: "button", class: info ? "speichern" : "", text: info ? "Antworten" : "Öffnen", onclick: () => detail(e.id)}),
+      el("button", {type: "button", text: "Später", title: "Für heute aus der Jetzt-Liste nehmen", onclick: () => { LS.set("jetztWeg", {tag: heute(), ids: [...jetztWeg(), e.id]}); render(); jetztZeigen(i); }}));
+    const p = panel("Jetzt", [k, kn]);
+    p.querySelector(".zu-btn").before(nav);
+    ebeneZeigen(p);
+  }
+
+  // Bilanz (E2): die letzten 7 Tage
+  function bilanzZeigen() {
+    const von = tagVor(6), alle = zustand.m.eintraege, qs = quests();
+    const erl = alle.filter(e => e.status === "Erledigt" && e.erledigt_am && e.erledigt_am >= von);
+    const qName = (e) => { const i = questVon(e); return i >= 0 ? "◆ " + qs[i].name : "ohne Quest"; };
+    const zaehle = (liste, f) => { const z = new Map(); for (const e of liste) { const k = f(e) || "niemand"; z.set(k, (z.get(k) || 0) + 1); } return [...z].sort((a, b) => b[1] - a[1]); };
+    const tabelle = (titel, paare) => [el("div", {class: "dlabel", text: titel}), paare.length
+      ? el("table", {class: "bilanz"}, el("tbody", null, paare.map(([k, n]) => el("tr", null, el("td", {text: k}), el("td", {class: "zahl", text: String(n)})))))
+      : el("p", {class: "leer", text: "Nichts."})];
+    const offen = alle.filter(e => e.status === "Offen" || e.status === "Wartet auf");
+    const liegen = offen.filter(e => unveraendertTage(e)).sort((a, b) => unveraendertTage(b) - unveraendertTage(a));
+    ebeneZeigen(panel("Bilanz: " + kurz(von) + " bis heute", [
+      el("p", {class: "bzahl", text: erl.length + " erledigt · " + offen.length + " offen · " + liegen.length + " liegen seit " + UNVERAENDERT_AB + "+ Tagen"}),
+      qs.length ? tabelle("Erledigt je Quest", zaehle(erl, qName)) : null,
+      tabelle("Erledigt je Person", zaehle(erl, werHat)),
+      qs.length ? tabelle("Offen je Quest", zaehle(offen, qName)) : null,
+      el("div", {class: "dlabel", text: "Liegengeblieben (länger als " + UNVERAENDERT_AB + " Tage nicht angefasst)"}),
+      liegen.length ? el("div", {class: "liste"}, liegen.slice(0, 8).map(karte)) : el("p", {class: "leer", text: "Nichts liegt."}),
+      liegen.length > 8 ? el("p", {class: "hilfe", text: "… und " + (liegen.length - 8) + " weitere."}) : null]));
+  }
+
+  // Anhaenge und [[Wiki]]-Links (E3 b, nur am PC): ueber Zugriff auf den Ordner der Board-Datei. Anhaenge liegen in
+  // anhaenge/<id>/ neben der Datei und stehen als Notizzeile "Anhang: anhaenge/<id>/datei (Name TT.MM. HH:MM)".
+  const ANHANG_RE = /^\s*(?:[-*]\s+)?Anhang:\s+(anhaenge\/[0-9a-z]{4,12}\/[^\s()]+)(?:\s+\(([^()]*)\))?\s*$/;
+  const BILD_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
+  let blobUrls = [];
+  function ordnerGeht() { return KANN_ORDNER && !!Q && Q.art === "handle"; }
+  async function ordnerHandle(fragen) {
+    if (!ordnerGeht()) return null;
+    const g = await DB.get("ordner");
+    let h = g && g.fuer === Q.name ? g.handle : null;
+    if (h) {
+      let r = await h.queryPermission({mode: "readwrite"});
+      if (r !== "granted" && fragen) r = await h.requestPermission({mode: "readwrite"});
+      if (r === "granted") return h;
+      if (!fragen) return null;
+    }
+    if (!fragen) return null;
+    try { h = await window.showDirectoryPicker({id: "board-ordner", mode: "readwrite"}); }
+    catch (e) { if (e.name !== "AbortError") fehler(e); return null; }
+    let passt = false;
+    try { passt = await (await h.getFileHandle(Q.name)).isSameEntry(Q.handle); } catch (e) { passt = false; }
+    if (!passt) { hinweis("Bitte den Ordner wählen, in dem „" + Q.name + "“ liegt."); return null; }
+    await DB.set("ordner", {handle: h, fuer: Q.name});
+    return h;
+  }
+  async function dateiIm(dir, pfad) {
+    const teile = pfad.split("/").filter(Boolean);
+    if (teile.some(t => t === ".." || t === ".")) throw new Error("Ungültiger Pfad");
+    let d = dir;
+    for (const t of teile.slice(0, -1)) d = await d.getDirectoryHandle(t);
+    return (await d.getFileHandle(teile[teile.length - 1])).getFile();
+  }
+  function anhaenge(e) {
+    return (e.notiz || "").split("\n").map(z => ANHANG_RE.exec(z)).filter(Boolean).map(m => ({pfad: m[1], titel: m[2] || "", name: m[1].split("/").pop()}));
+  }
+  function anhangBox(e) {
+    const box = el("div", {class: "anhaenge"});
+    const liste = anhaenge(e);
+    if (!ordnerGeht()) {
+      if (liste.length) box.append(el("div", {class: "dlabel", text: "Anhänge (" + liste.length + ")"}),
+        el("p", {class: "hilfe", text: "Anhänge zeigt die Maske nur am PC in Chrome oder Edge mit direkt geöffneter Datei."}));
+      return box;
+    }
+    for (const u of blobUrls) URL.revokeObjectURL(u);
+    blobUrls = [];
+    const wahl = el("input", {type: "file", multiple: true, hidden: true, onchange: () => { anhangAblegen(e.id, wahl.files); wahl.value = ""; }});
+    const kopf = el("div", {class: "dlabel", text: "Anhänge" + (liste.length ? " (" + liste.length + ")" : "")});
+    const inhalt = el("div", {class: "anhliste"});
+    const kn = el("div", {class: "mreihe"}, el("button", {type: "button", text: "📎 Anhang hinzufügen", onclick: () => wahl.click()}), wahl);
+    box.append(kopf, inhalt, kn);
+    ordnerHandle(false).then(async dir => {
+      if (!dir) {
+        if (liste.length) inhalt.append(el("button", {type: "button", class: "mehr", text: "Ordner verbinden, um " + liste.length + " Anhänge zu zeigen",
+          onclick: () => ordnerHandle(true).then(h => h && detail(e.id))}));
+        return;
+      }
+      for (const a of liste) {
+        try {
+          const f = await dateiIm(dir, a.pfad), url = URL.createObjectURL(f);
+          blobUrls.push(url);
+          const link = el("a", {class: "anh", href: url, download: a.name, title: a.titel || a.name},
+            BILD_RE.test(a.name) ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: "📄"}),
+            el("span", {class: "anhname", text: a.name}));
+          inhalt.append(link);
+        } catch (err) { inhalt.append(el("div", {class: "anh fehlt", text: "fehlt: " + a.name})); }
+      }
+    });
+    return box;
+  }
+  async function anhangFrei(dir, name) {
+    const punkt = name.lastIndexOf("."), stamm = punkt > 0 ? name.slice(0, punkt) : name, end = punkt > 0 ? name.slice(punkt) : "";
+    for (let i = 1; i < 1000; i++) {
+      const n = i === 1 ? name : stamm + "_" + i + end;
+      try { await dir.getFileHandle(n); } catch (err) { if (err.name === "NotFoundError") return n; throw err; }
+    }
+    throw new Error("Zu viele Dateien mit dem Namen " + name);
+  }
+  async function anhangAblegen(id, dateien) {
+    dateien = [...dateien];
+    if (!dateien.length) return;
+    const gross = dateien.find(d => d.size > INBOX_MAX);
+    if (gross) { hinweis("„" + gross.name + "“ ist größer als 25 MB."); return; }
+    if (!ich()) { hinweis("Erst wählen, wer Du bist."); waehleIch(() => detail(id)); return; }
+    const dir = await ordnerHandle(true);
+    if (!dir) return;
+    const zeilen = [];
+    try {
+      const ziel = await (await dir.getDirectoryHandle("anhaenge", {create: true})).getDirectoryHandle(id, {create: true});
+      for (const d of dateien) {
+        const n = await anhangFrei(ziel, sichererName(d.name).replace(/[\s()]+/g, "_"));
+        const w = await (await ziel.getFileHandle(n, {create: true})).createWritable();
+        await w.write(d);
+        await w.close();
+        zeilen.push("Anhang: anhaenge/" + id + "/" + n + " (" + ich() + " " + stempel() + ")");
+      }
+    } catch (err) { fehler(err); if (!zeilen.length) return; }
+    mitEintrag(id, x => { x.notiz = (x.notiz ? x.notiz + "\n" : "") + zeilen.join("\n"); },
+      zeilen.length === 1 ? "Anhang gespeichert." : zeilen.length + " Anhänge gespeichert.").then(r => r && detailOffen(id) && detail(id));
+  }
+  async function wikiSuchen(dir, name) {
+    const ziel = name.toLowerCase().replace(/\.md$/, "") + ".md";
+    let ebene = [dir], gesehen = 0;
+    for (let tiefe = 0; tiefe < 6 && ebene.length; tiefe++) {
+      const weiter = [];
+      for (const d of ebene) {
+        for await (const [n, h] of d.entries()) {
+          if (++gesehen > 5000) return null;
+          if (h.kind === "file" && n.toLowerCase() === ziel) return h;
+          if (h.kind === "directory" && !n.startsWith(".") && n !== "node_modules" && n !== "anhaenge") weiter.push(h);
+        }
+      }
+      ebene = weiter;
+    }
+    return null;
+  }
+  async function wikiZeigen(name) {
+    if (!ordnerGeht()) { hinweis("[[" + name + "]] öffnet die Maske nur am PC in Chrome oder Edge mit direkt geöffneter Datei."); return; }
+    const dir = await ordnerHandle(true);
+    if (!dir) return;
+    try {
+      const fh = await wikiSuchen(dir, name);
+      if (!fh) { hinweis("„" + name + ".md“ steht nicht im Ordner " + dir.name + "."); return; }
+      const text = await (await fh.getFile()).text();
+      const p = panel(name, [htmlEl("div", "md", mdHtml(text.slice(0, 400000)))]);
+      ebeneZeigen(p);
+      $("ebene")._art = "wiki";
+    } catch (err) { fehler(err); }
+  }
+  document.addEventListener("click", (ev) => {
+    const a = ev.target.closest && ev.target.closest("a.wiki");
+    if (!a) return;
+    ev.preventDefault();
+    wikiZeigen(a.dataset.wiki);
+  });
 
   // Verschieben auf ein Datum, mit Warnung, wenn die Frist davor liegt (wie im Original)
   function datumWahl(e) {
@@ -782,7 +1357,8 @@
   }
   function frageBox(e, info) {
     const box = el("div", {class: "fdbox"});
-    box.append(el("div", {class: "dlabel", text: "Frage an Dich"}));
+    const alter = fdAlter(e);
+    box.append(el("div", {class: "dlabel", text: (fdArt(info) === "ent" ? "Entscheiden" : "Selbst machen") + " · Frage an Dich" + (alter ? " · " + alter : "")}));
     if (info.frage) box.append(el("div", {class: "frage", text: info.frage}));
     if (info.empf) box.append(el("div", {class: "empf", text: "Empfehlung: " + info.empf}));
     const wahl = wahlen[e.id] = wahlen[e.id] || {};
@@ -838,13 +1414,20 @@
       return teile;
     };
     const antworten = (text) => {
-      const ziel = sel.value;
+      const ziel = sel.value, reihe = fdReihe(), pos = reihe.indexOf(e.id);
+      const weiter = reihe.filter(x => x !== e.id)[pos >= 0 ? Math.min(pos, reihe.length - 2) : 0];
       mitEintrag(e.id, x => {
         x.notiz = (x.notiz ? x.notiz + "\n" : "") + ich() + " " + stempel() + " (Board): " + BM.einzeilig(text);
         if (ziel) { x.wer = ziel; if (KI_NAMEN.test(ziel)) x.allein = true; }
         if (x.ab && x.ab > heute()) x.ab = "";
         if (x.status === "Wartet auf" || x.status === "Zurückgestellt") x.status = "Offen";
-      }, "Antwort gespeichert").then(r => { if (r) { delete entwurf[e.id]; delete wahlen[e.id]; ebeneZu(); } });
+      }, "Antwort gespeichert").then(r => {
+        if (!r) return;
+        delete entwurf[e.id];
+        delete wahlen[e.id];
+        const n = weiter && zustand.m.eintraege.find(x => x.id === weiter);
+        if (n && frageInfo(n)) detail(weiter); else ebeneZu();
+      });
     };
     if (info.liste.length) {
       kn.append(el("button", {type: "button", text: "Rest wie empfohlen", onclick: () => {
@@ -959,6 +1542,10 @@
       claude: el("input", {type: "checkbox", checked: !!c.claude}),
       inbox: el("input", {type: "text", value: c.inbox || "inbox", placeholder: "inbox"}),
     };
+    const qs = c.quests || [];
+    const qf = [...Array(BM.QUEST_MAX).keys()].map(i => ({
+      name: el("input", {type: "text", value: qs[i] ? qs[i].name : "", placeholder: "Quest " + (i + 1) + ", z. B. Umzug", "aria-label": "Quest " + (i + 1)}),
+      projekte: el("input", {type: "text", value: qs[i] ? qs[i].projekte.join(", ") : "", placeholder: "Projekte dazu, z. B. umzug, wohnung", "aria-label": "Projekte zu Quest " + (i + 1)})}));
     const claudeFelder = el("div", {class: "claudefelder", hidden: !c.claude},
       el("label", {text: "Inbox-Ordner (neben der Board-Datei)"}), f.inbox,
       el("p", {class: "hilfe", text: "Dateien, die Claude durchsehen soll. Den Prompt für Deine Claude-Sitzung findest Du danach im Menü unter „Claude einrichten (Prompt)“."}));
@@ -977,8 +1564,11 @@
       if (f.claude.checked && (/^\/|^[a-z]:|(^|\/)\.\.(\/|$)|[*?"<>|]/i.test(inboxWert))) {
         fehlt.textContent = "Der Inbox-Ordner muss ein Ordner neben der Board-Datei sein, z. B. „inbox“ (kein ganzer Pfad, kein „..“)."; fehlt.hidden = false; return;
       }
+      const questWerte = qf.map(q => ({name: BM.einzeilig(q.name.value).replace(/[()]/g, ""), projekte: BM.liste(q.projekte.value).map(p => p.toLowerCase())})).filter(q => q.name);
+      const qFalsch = questWerte.flatMap(q => q.projekte).find(p => !BM.PROJ_RE.test("#" + p));
+      if (qFalsch) { fehlt.textContent = "„" + qFalsch + "“ geht nicht als Projekt einer Quest (nur Buchstaben, Ziffern, - und _)."; fehlt.hidden = false; return; }
       const neu = {titel: BM.einzeilig(f.titel.value), namen: BM.liste(f.namen.value), projekte: projekteWerte, prompt: f.prompt.value.trim(),
-        claude: f.claude.checked, inbox: inboxWert};
+        claude: f.claude.checked, inbox: inboxWert, quests: questWerte};
       LS.set("ich", BM.einzeilig(f.ich.value));
       aendern(m => { m.kopf = BM.kopfSchreiben(m.kopf, neu); m.cfg = BM.kopfLesen(m.kopf); return true; }, "Einrichtung gespeichert")
         .then(r => { if (r) { ebeneWeg(); if (fertig) fertig(); } });
@@ -990,6 +1580,9 @@
       feld("Namen (mit Komma getrennt)", f.namen, "Alle, die Aufgaben bekommen. Auch Deine KI, z. B. „KI“."),
       feld("Wer bin ich auf diesem Gerät?", f.ich, "Wird nur in diesem Browser gemerkt, nicht in der Datei."), dl,
       feld("Projekte (mit Komma getrennt)", f.projekte, "Kleinbuchstaben ohne Leerzeichen. In Aufgaben als #projekt."),
+      el("label", {text: "Quests (höchstens " + BM.QUEST_MAX + " große Ziele)"}),
+      qf.map(q => el("div", {class: "zeile2"}, el("div", null, q.name), el("div", null, q.projekte))),
+      el("p", {class: "hilfe", text: "Eine Karte gehört über ihr Projekt zur Quest. Quest-Karten stehen vorn, der Rest klappt unter „Ohne Quest“ ein."}),
       feld("Prompt für Deine KI", f.prompt, "Arbeitsanweisung für eine KI, die die Datei mitbearbeitet. Steht in der Datei unter „### Prompt“."),
       el("div", {class: "mreihe"}, vorschlag),
       el("label", {class: "haekchen"}, f.claude, "Claude-Anbindung: Kurz an Claude, Inbox, Online-Anzeige"),
@@ -1028,6 +1621,9 @@
     "- Mehrere Entscheidungen darunter je Zeile: E1 Frage (Empfehlung). Mit Auswahl: E2 Thema: a Option; b Option (b).",
     "- Alles über der ersten ##-Überschrift ist der Kopf (Name, Namen:, Projekte:, ### Prompt). Nichts löschen, was Du nicht verstehst.",
     "- Mit Claude-Anbindung stehen im Kopf auch „Claude: an“, „Inbox: ordner“, „Claude online: JJJJ-MM-TT HH:MM“ und der Abschnitt „### An Claude“.",
+    "- Quests im Kopf, je Zeile: Quest: Name (projekt1, projekt2). Höchstens drei.",
+    "- Ganz unten pflegt die Maske den Abschnitt „### Board-Maske: Stand und Gesehen (nicht bearbeiten)“: wer wann welche Karte zuletzt geändert hat und wer was gesehen hat. Lesen ja, ändern nie.",
+    "- Anhänge als Notizzeile: Anhang: anhaenge/<id>/datei.ext (Name TT.MM. HH:MM). Die Datei liegt im Ordner anhaenge/<id>/ neben der Board-Datei.",
   ].join("\n");
   function promptText() {
     const c = cfg();
@@ -1246,6 +1842,8 @@
       "4. Beginnt eine Nachricht mit „📥 Inbox durchsehen“: Sieh den Ordner „" + inbox + "“ neben der Board-Datei durch (nennt die Nachricht einen anderen Ordner, diesen). Lege zu jeder neuen Datei eine Aufgabe an oder ergänze eine passende,",
       "   verschiebe bearbeitete Dateien nach „" + inbox + "/erledigt“ und antworte unter der Nachricht in einem Satz, was Du gemacht hast.",
       "4b. Notizen an Karten: Zeilen „Name TT.MM. HH:MM (Board, Notiz): …“ ohne spätere Zeile von Dir an derselben Aufgabe sind neu. Lies sie, setze sie um oder antworte direkt darunter (eingerückt, „Claude TT.MM. HH:MM: …“).",
+      "4c. Wecker: Ganz unten steht „### Board-Maske: Stand und Gesehen“. Jede Zeile „^id JJJJ-MM-TT HH:MM prüfsumme Wer“ sagt, wer die Karte wann zuletzt geändert hat. Merke Dir die Uhrzeit Deines letzten Durchlaufs:",
+      "   Karten mit späterer Zeit und einem Wer, der nicht Du bist, hat ein Mensch angefasst (Antwort, Status, Stern, Frist). Sieh sie zuerst an und reagiere, wenn sie Dich betreffen. Den Abschnitt selbst nie ändern, die Maske pflegt ihn.",
       "5. Nichts, was Geld kostet, etwas veröffentlicht oder Nachrichten an andere schickt, ohne Rückfrage: dafür eine Zeile „BRAUCHT NAME: Frage. Empfehlung: …“ an der passenden Aufgabe.",
       "",
       "Grenze: Die Maske zeigt „Claude online“, solange der Herzschlag höchstens " + ONLINE_MIN + " Minuten alt ist. Antworten gibt es nur, solange diese Sitzung läuft, mit bis zu 1 Minute Verzug.",
@@ -1326,8 +1924,8 @@
 
   async function anlegen() {
     if (!(await vorWechsel())) return;
-    const c = {titel: "", namen: [], projekte: [], prompt: ""};
-    zustand.m = {kopf: [], eintraege: [], frei: {}, cfg: c};
+    const c = {titel: "", namen: [], projekte: [], quests: [], prompt: ""};
+    zustand.m = {kopf: [], eintraege: [], frei: {}, cfg: c, stand: BM.standLeer()};
     const f = {
       titel: el("input", {type: "text", autofocus: true, placeholder: "z. B. Familie Muster"}),
       namen: el("input", {type: "text", placeholder: "z. B. Anna, Ben, KI"}),
@@ -1405,6 +2003,7 @@
     await DB.del("quelle");
     await DB.del("kopie");      // nichts vom Board bleibt im Browser zurueck
     await DB.del("inbox");
+    await DB.del("ordner");
     $("kopf").hidden = true;
     $("spalten").hidden = true;
     $("start").hidden = false;
@@ -1434,14 +2033,29 @@
     if (w === "laden") herunterladen();
   });
   $("neuBtn").addEventListener("click", () => formular(null));
-  $("suche").addEventListener("input", () => { zustand.suche = $("suche").value; renderLeisten(); renderSpalten(); });
+  // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf (E1)
+  $("suche").addEventListener("input", () => {
+    zustand.suche = $("suche").value;
+    if (zustand.suche.trim() && zustand.m) {
+      const n = (s) => zustand.m.eintraege.filter(e => e.status === s && passtFilter(e, frageInfo(e))).length;
+      if (!n(zustand.tab)) { const t = BM.STATUS.find(s => n(s)); if (t) zustand.tab = t; }
+    }
+    renderLeisten();
+    renderSpalten();
+  });
   $("oeffnenBtn").addEventListener("click", oeffnen);
   $("anlegenBtn").addEventListener("click", anlegen);
   $("beispielBtn").addEventListener("click", beispiel);
 
   document.addEventListener("keydown", (ev) => {
     const inFeld = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
-    if (ev.key === "Escape") { if (!$("menu").hidden) menuZu(); else if (!$("ebene").hidden) ebeneZu(); else if (inFeld) document.activeElement.blur(); return; }
+    if (ev.key === "Escape") {
+      if (!$("menu").hidden) menuZu();
+      else if (!$("ebene").hidden) ebeneZu();
+      else if ($("suche").value) { $("suche").value = ""; zustand.suche = ""; render(); }
+      else if (inFeld) document.activeElement.blur();
+      return;
+    }
     if (inFeld || ev.ctrlKey || ev.metaKey || ev.altKey || !zustand.m || !$("ebene").hidden) return;
     if (ev.key === "/") { ev.preventDefault(); $("suche").focus(); }
     else if (ev.key === "n") { ev.preventDefault(); formular(null); }

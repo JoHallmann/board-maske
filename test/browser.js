@@ -107,6 +107,31 @@ async function main() {
   await ev("history.state && history.state.ebene ? history.back() : document.querySelector('.zu-btn').click()"); await warte(300);
   pruefe("Zurück schließt das Popup", await ev("document.getElementById('ebene').hidden"));
 
+  // E1/E2 im Beispiel (30.11.2026)
+  pruefe("E1: Frist ≤ 7 Tage zählt als Fokus (Tag „★ Frist bald“, Chip zählt mit)", await ev("document.querySelector('.karte[data-id=\"beef01\"] .tag.autof') !== null")
+    && await ev("[...document.querySelectorAll('.chip')].some(c => /^★ Fokus [3-9]$/.test(c.textContent))"), await ev("[...document.querySelectorAll('.chip')].map(c => c.textContent).join('|')"));
+  pruefe("E1: Tag „unverändert N T“ an liegengebliebener Karte", await ev("/unverändert \\d+ T/.test((document.querySelector('.karte[data-id=\"abcdef\"] .tag.unv') || {}).textContent || '')"));
+  await klickText(".chip", "Fragen an mich"); await warte(150);
+  pruefe("E1: Fragen an mich getrennt nach Entscheiden und Selbst machen", await ev("[...document.querySelectorAll('.fdgruppe')].some(g => g.textContent.startsWith('Entscheiden · 1'))"));
+  await klickText(".chip", "Fragen an mich"); await warte(100);
+  await ev("(() => { const s = document.getElementById('suche'); s.value = 'Winterreifen'; s.dispatchEvent(new Event('input')); })()"); await warte(150);
+  pruefe("E1: Suche klappt den Abschnitt mit Treffer auf", await ev("document.querySelector('.karte[data-id=\"aa11bb\"]') !== null && document.querySelector('.karte[data-id=\"aa11bb\"]').offsetParent !== null"));
+  await ev("document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await warte(150);
+  pruefe("E1: Esc leert die Suche", await ev("document.getElementById('suche').value === '' && document.querySelectorAll('.s-offen .karte').length >= 7"));
+  await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3");
+  pruefe("E1: Beschreibung eingeklappt", await ev("document.querySelector('.dbeschrbox') !== null && !document.querySelector('.dbeschrbox').open"));
+  pruefe("E2: Notiz-Stand als Schild (Braucht Dich)", await ev("(document.querySelector('.nstand .nschild') || {}).textContent === '❓ Braucht Dich'"));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await klick('.karte[data-id="a1b2c3"]'); await warte(200); await ev("document.querySelector('.zu-btn').click()"); await warte(150);
+  await ev("document.getElementById('menuBtn').click()"); await warte(150);
+  await klickText("#menu button", "Zuletzt geöffnet"); await warte(200);
+  pruefe("E1: Zuletzt geöffnet zeigt die letzten Karten, neueste zuerst", await ev("[...document.querySelectorAll('.panel .karte')].map(k => k.dataset.id).slice(0, 2).join(',') === 'a1b2c3,d4e5f6'"));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(150);
+  await klickText(".chip", "▶ Jetzt"); await warte(200);
+  pruefe("E2: Jetzt zeigt eine Karte mit Grund und 1 von n", await ev("document.querySelector('.jkarte .jwarum') !== null && /^‹1 von \\d+›$/.test(document.querySelector('.panel .fdnav').textContent)"));
+  await foto("pc_jetzt_hell");
+  await ev("document.querySelector('.zu-btn').click()"); await warte(150);
+
   // ---------------- B: Dienst-Variante (board_lokal.py) mit Datei-Kopie
   const dienstUrl = "http://127.0.0.1:" + PORT_DIENST + "/";
   await geh(dienstUrl);
@@ -114,6 +139,7 @@ async function main() {
   await geh(dienstUrl);
   pruefe("Dienst: Board lädt", await bis("document.querySelectorAll('.karte').length >= 7"));
   pruefe("Dienst: Speicherstand zeigt PC", await ev("document.getElementById('speicherBtn').textContent.includes('PC')"));
+  pruefe("E5: Besuch legt Stand-Abschnitt und „Gesehen Anna“ in der Datei an", await bis("true", 10) && (await warte(1200), /\n### Board-Maske: Stand und Gesehen \(nicht bearbeiten\)\n(\^[0-9a-z]+ \d{4}-\d\d-\d\d \d\d:\d\d [0-9a-f]{8} \S+\n)+Gesehen Anna: ab \d{4}-\d\d-\d\d 00:00 blick /.test(datei())));
 
   // Abhaken einer einfachen und einer wiederkehrenden Aufgabe
   await ev(`document.querySelector('.karte[data-id="abcdef"] .haken').click()`);
@@ -145,8 +171,9 @@ async function main() {
   await ev("(() => { const b = [...document.querySelectorAll('.nbox button')].find(x => x.textContent === '➤ Senden'); b.click(); b.click(); })()"); await warte(1200);
   pruefe("Notizfeld: Doppelklick schreibt die Zeile nur einmal", zeilenVon("beef01").filter(z => /Doppelt geklickt/.test(z)).length === 1);
   await tippe(".nbox textarea", "Entwurf, noch nicht gesendet");
-  fs.writeFileSync(BOARD, datei().replace(/(\^beef01(?:\n  .*)*)/, "$1\n  KI 30.11. 12:00: Pfarrsaal angefragt, Antwort kommt morgen."));
+  fs.writeFileSync(BOARD, datei().replace(/(\^beef01(?:\n  .*)*)/, "$1\n  KI 30.11. 12:00: Pfarrsaal angefragt, **Antwort kommt morgen**."));
   pruefe("Notizfeld: Antwort der KI erscheint im offenen Popup", await bis("[...document.querySelectorAll('.verlauf .vz')].some(v => v.textContent.includes('Antwort kommt morgen'))", 9000));
+  pruefe("E2: Markdown im Verlauf (fett)", await ev("[...document.querySelectorAll('.verlauf .vz b')].some(b => b.textContent === 'Antwort kommt morgen')"));
   pruefe("Notizfeld: Entwurf und Fokus überleben das Neuzeichnen", await ev("document.querySelector('.nbox textarea').value === 'Entwurf, noch nicht gesendet' && document.activeElement === document.querySelector('.nbox textarea')"));
   await foto("pc_notiz_verlauf");
   await farbe(true); await warte(200); await foto("pc_notiz_verlauf_dunkel"); await farbe(false);
@@ -189,10 +216,29 @@ async function main() {
   pruefe("Neue Aufgabe mit #projekt, aufwand, seit, ^id", /^- \[ \] Testaufgabe aus dem Browser #garten @Anna aufwand:u30m seit:\d{4}-\d{2}-\d{2} \^[0-9a-f]{6}$/.test(neu), neu);
 
   // Fremde Aenderung waehrend die Seite offen ist (KI schreibt in die Datei), dann eigene Aenderung: nichts geht verloren
-  fs.writeFileSync(BOARD, datei().replace("## Wartet auf", "- [ ] Von der KI eingetragen #arbeit @KI ^fe0001\n\n## Wartet auf"));
+  fs.writeFileSync(BOARD, datei().replace("## Wartet auf", "- [ ] Von der KI eingetragen #arbeit @KI ^fe0001\n- [ ] KI ist dran #arbeit @KI ^fe0002\n  Stand 30.11. 12:00: LAEUFT: Ich sortiere **September**. Nächster Schritt: Oktober.\n\n## Wartet auf"));
   pruefe("Fremde Änderung erscheint ohne Neuladen", await bis(`document.querySelector('.karte[data-id="fe0001"]') !== null`, 9000));
+  pruefe("E5: fremde neue Karte trägt den Neu-Punkt, Chip „Neu“ zählt", await ev(`document.querySelector('.karte[data-id="fe0001"] .npunkt') !== null && [...document.querySelectorAll('.chip.neuchip')].some(c => /Neu [1-9]/.test(c.textContent))`));
+  pruefe("E2: „Läuft“ als Schild auf der Karte, kein Neu-Punkt", await ev(`(document.querySelector('.karte[data-id="fe0002"] .tag.nz-laeuft') || {}).textContent === '▶ Läuft' && !document.querySelector('.karte[data-id="fe0002"] .npunkt')`));
+  await foto("pc_neu_hell");
   await ev(`document.querySelector('.karte[data-id="c0ffee"] .stern').click()`); await warte(1200);
   pruefe("Eigene Änderung danach behält die fremde Zeile", datei().includes("^fe0001") && /fokus:\d{4}-\d{2}-\d{2} \^c0ffee/.test(datei()));
+  pruefe("E5: Stand hält eigene Änderung mit Wer Anna, fremde mit Datei", /^\^c0ffee \d{4}-\d\d-\d\d \d\d:\d\d [0-9a-f]{8} Anna$/m.test(datei()) && /^\^fe0001 \d{4}-\d\d-\d\d \d\d:\d\d [0-9a-f]{8} Datei$/m.test(datei()));
+  await klick('.karte[data-id="fe0001"]'); await warte(1200);
+  pruefe("E5: Öffnen merkt die Karte als gesehen (Datei und Punkt)", /^Gesehen Anna: .* fe0001=[0-9a-f]{8}/m.test(datei()) && await ev(`!document.querySelector('.karte[data-id="fe0001"] .npunkt')`));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  // Statuswechsel fragt nach einer Notiz
+  await klick('.karte[data-id="fe0001"]'); await warte(200);
+  await klickText(".panel .mreihe button", "Wartet auf"); await warte(200);
+  await tippe(".panel textarea", "Warte auf Belege von Ben");
+  await klickText(".panel button", "Status ändern"); await warte(1200);
+  pruefe("E1: Statuswechsel mit Notiz", datei().split("## Wartet auf")[1].split("## Zurückgestellt")[0].includes("^fe0001") && /\^fe0001\n  Anna \d\d\.\d\d\. \d\d:\d\d \(Board, Notiz\): Status Wartet auf: Warte auf Belege von Ben\n/.test(datei()), zeilenVon("fe0001").join(" | "));
+  await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(200);
+  await ev("document.getElementById('menuBtn').click()"); await warte(150);
+  await klickText("#menu button", "Bilanz"); await warte(200);
+  pruefe("E2: Bilanz zeigt erledigt, offen und Liegengebliebenes", await ev("/^\\d+ erledigt · \\d+ offen · \\d+ liegen/.test((document.querySelector('.bzahl') || {}).textContent || '')"));
+  await foto("pc_bilanz_hell");
+  await ev("document.querySelector('.zu-btn').click()"); await warte(150);
 
   // Einrichtung: Projekte ergaenzen
   await ev("document.getElementById('menuBtn').click()"); await warte(150);
@@ -202,6 +248,15 @@ async function main() {
   await ev(`(() => { const f = document.querySelector('.panel form'); const i = f.querySelectorAll('input'); i[3].value = i[3].value + ', urlaub'; f.requestSubmit(); })()`);
   await warte(1200);
   pruefe("Einrichtung schreibt Projekte in den Kopf", /^Projekte: .*urlaub/m.test(datei().split("## Offen")[0]));
+  await ev("document.getElementById('menuBtn').click()"); await warte(150);
+  await klickText("#menu button", "Einrichtung");
+  await bis("document.querySelector('.panel form') !== null");
+  await ev(`(() => { const f = document.querySelector('.panel form'); f.querySelector('[aria-label="Quest 1"]').value = 'Garten fertig'; f.querySelector('[aria-label="Projekte zu Quest 1"]').value = 'garten'; f.requestSubmit(); })()`);
+  await warte(1200);
+  pruefe("E2: Quest steht im Kopf", /^Quest: Garten fertig \(garten\)$/m.test(datei().split("## Offen")[0]), datei().split("## Offen")[0].slice(-400));
+  pruefe("E2: Quest-Chip und Streifen an Garten-Karten, Rest unter „Ohne Quest“", await bis("document.querySelector('.chip.qchip') !== null && document.querySelector('.karte.q.q0') !== null && document.querySelector('.ohneq') !== null"));
+  await foto("pc_quest_hell");
+  await farbe(true); await warte(200); await foto("pc_quest_dunkel"); await farbe(false);
 
   // ---------------- C: Claude-Anbindung (Standard aus, einschalten, Kurz, Antwort, Gelesen, Inbox)
   pruefe("Claude: Standard aus (kein Knopf, kein Menüpunkt)", await ev("document.getElementById('claudeBtn').hidden")
@@ -298,6 +353,11 @@ async function main() {
   await farbe(true); await warte(200); await foto("handy_kurz_dunkel"); await farbe(false);
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await foto("handy_board_hell");
+  await klickText(".chip", "▶ Jetzt"); await warte(200);
+  pruefe("Handy: Jetzt ohne waagerechte Scrollleiste", await ev("document.querySelector('.jkarte') !== null && document.querySelector('.panel').scrollWidth <= document.querySelector('.panel').clientWidth + 1"));
+  await foto("handy_jetzt_hell");
+  await farbe(true); await warte(200); await foto("handy_jetzt_dunkel"); await farbe(false);
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await farbe(true); await warte(200); await foto("handy_board_dunkel"); await farbe(false);
   // Frage im Beispiel ist beantwortet; fuer das Handyfoto die Frage-Karte aus dem file://-Beispiel nehmen
   await geh(dateiUrl);

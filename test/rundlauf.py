@@ -84,6 +84,35 @@ def main():
     pruefe("Neue Datei hat alle fünf Abschnitte", all(("## " + s) in r["t"] for s in ["Offen", "Wartet auf", "Zurückgestellt", "Erledigt", "Verworfen"]), r["t"])
     pruefe("Neue Datei: Einrichtung lesbar", r["cfg"]["titel"] == "Test" and r["cfg"]["namen"] == ["A"] and r["cfg"]["prompt"] == "P", json.dumps(r["cfg"]))
 
+    # Quests (E2): schreiben, lesen, hoechstens drei, alte Zeilen ersetzt, ohne Quests unveraendert
+    r = js("const l = BM.lesen(E); l.kopf = BM.kopfSchreiben(l.kopf, Object.assign({}, l.cfg, {quests: [{name: 'Garten fertig', projekte: ['garten']}, {name: 'Umzug (bald)', projekte: ['a', 'b']},"
+           "{name: 'Drei', projekte: []}, {name: 'Vier', projekte: ['x']}]})); const t = BM.schreiben(l); const l2 = BM.lesen(t);"
+           "l2.kopf = BM.kopfSchreiben(l2.kopf, Object.assign({}, l2.cfg, {quests: [{name: 'Nur eine', projekte: ['garten']}]})); const t2 = BM.schreiben(l2); const l3 = BM.lesen(t2);"
+           "l3.kopf = BM.kopfSchreiben(l3.kopf, Object.assign({}, l3.cfg, {quests: []})); const t3 = BM.schreiben(l3);"
+           "process.stdout.write(JSON.stringify({q: l2.cfg.quests, q2: BM.lesen(t2).cfg.quests, t, t3, n: l.eintraege.length, n2: l2.eintraege.length}))", beispiel)
+    pruefe("Quests: höchstens drei, Klammern im Namen entfernt", [q["name"] for q in r["q"]] == ["Garten fertig", "Umzug bald", "Drei"] and r["q"][1]["projekte"] == ["a", "b"],
+           json.dumps(r["q"], ensure_ascii=False))
+    pruefe("Quests: Ersetzen statt Anhängen", r["q2"] == [{"name": "Nur eine", "projekte": ["garten"]}], json.dumps(r["q2"], ensure_ascii=False))
+    pruefe("Quests: Aufgaben unberührt", r["n"] == r["n2"], "%s %s" % (r["n"], r["n2"]))
+    pruefe("Quests: leer gesetzt ergibt wieder das Beispiel", r["t3"] == beispiel, erste_abweichung(r["t3"], beispiel))
+
+    # Stand und Gesehen (E5): Block entsteht beim ersten Pflegen, Rundlauf stabil, Aenderung bekommt Zeit und Wer, Gesehen bleibt
+    r = js("const l = BM.lesen(E); const a0 = BM.standPflegen(l, 'Anna', '2026-11-30 10:00'); const t1 = BM.schreiben(l);"
+           "const l2 = BM.lesen(t1); const a1 = BM.standPflegen(l2, 'Anna', '2026-11-30 10:05');"
+           "const e = l2.eintraege.find(x => x.status === 'Offen'); e.notiz = (e.notiz ? e.notiz + '\\n' : '') + 'Ben 30.11. 10:06 (Board, Notiz): Hallo';"
+           "const a2 = BM.standPflegen(l2, 'Ben', '2026-11-30 10:06');"
+           "l2.stand.gesehen.set('Anna', {ab: '2026-11-30 09:00', blick: '2026-11-30 10:07', karten: new Map([[e.id, BM.pruefsumme(e)]])});"
+           "const t2 = BM.schreiben(l2); const l3 = BM.lesen(t2); const t3 = BM.schreiben(l3);"
+           "const k = l3.stand.karten.get(e.id); const g = l3.stand.gesehen.get('Anna');"
+           "process.stdout.write(JSON.stringify({a0, a1, a2, t1, t2, t3, k, g: g && {ab: g.ab, blick: g.blick, k: [...g.karten]}, id: e.id, h: BM.pruefsumme(e),"
+           "n: l.eintraege.length, n3: l3.eintraege.length, nk: l3.stand.karten.size}))", beispiel)
+    pruefe("Stand: erster Lauf legt Block an, zweiter ändert nichts", r["a0"] is True and r["a1"] is False and "### Board-Maske: Stand und Gesehen" in r["t1"], str((r["a0"], r["a1"])))
+    pruefe("Stand: Beispiel bleibt bis auf den angehängten Block gleich", r["t1"].startswith(beispiel.rstrip("\n")), erste_abweichung(r["t1"], beispiel))
+    pruefe("Stand: Änderung bekommt Zeit und Wer", r["a2"] is True and r["k"] == {"t": "2026-11-30 10:06", "h": r["h"], "wer": "Ben"}, json.dumps(r["k"]))
+    pruefe("Stand: Gesehen übersteht den Rundlauf", r["g"] == {"ab": "2026-11-30 09:00", "blick": "2026-11-30 10:07", "k": [[r["id"], r["h"]]]}, json.dumps(r["g"]))
+    pruefe("Stand: Rundlauf mit Block idempotent", r["t2"] == r["t3"], erste_abweichung(r["t2"], r["t3"]))
+    pruefe("Stand: Block erzeugt keine Aufgaben", r["n"] == r["n3"] and r["nk"] > 0, "%s %s %s" % (r["n"], r["n3"], r["nk"]))
+
     # CRLF bleibt CRLF
     r = js("process.stdout.write(JSON.stringify(BM.schreiben(BM.lesen(E))))", beispiel.replace("\n", "\r\n"))
     pruefe("CRLF bleibt erhalten", r == beispiel.replace("\n", "\r\n"), erste_abweichung(r, beispiel.replace("\n", "\r\n")))
