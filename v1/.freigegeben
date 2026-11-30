@@ -1,3 +1,4 @@
 freigegeben 2026-11-25 (Jonas, Board 1e3819: E1 ja, E2 ja)
 ergänzt 2026-11-25 um die optionale Claude-Anbindung, Standard aus (Jonas, Board 1e3819 16:59)
 ergänzt 2026-11-25 (Board 12015d): board_lokal.py liegt nicht mehr auf dem Webspace (Hoster führt .py aus, 500), nur im ZIP board-maske-v1.zip und auf GitHub; Links in handy.html und index.html umgestellt, Maske unverändert
+ergänzt 2026-11-30 (Board 1e3819, Jonas 30.11. 10:04): Notizfeld auf jeder Karte (Schreiben, Senden, Verlauf, Rückgängig), Fragebox mit Nur Notiz neben der Antwort, Notizzahl auf der Karte, Verschieben auf Datum, allein umschalten, ID kopieren, Prompt kennt (Board, Notiz)

@@ -152,6 +152,7 @@
     zustand.m = m;
     zustand.text = text;
     render();
+    detailNachziehen();
   }
 
   // Jede Aenderung: Datei frisch lesen, Aenderung per Kennung anwenden, zurueckschreiben. So geht nichts verloren,
@@ -283,7 +284,9 @@
     for (let k = i + 1; k < z.length; k++) if (antwort.test(z[k])) return null;
     const nach = z[i].slice(z[i].search(braucht)).replace(braucht, "").trim();
     const ep = nach.search(/Empfehlung\s*:/i);
-    const info = {frage: (ep >= 0 ? nach.slice(0, ep) : nach).trim(), empf: ep >= 0 ? nach.slice(ep).replace(/^Empfehlung\s*:\s*/i, "").trim() : "", liste: []};
+    const info = {frage: (ep >= 0 ? nach.slice(0, ep) : nach).trim(), empf: ep >= 0 ? nach.slice(ep).replace(/^Empfehlung\s*:\s*/i, "").trim() : "", liste: [], notizen: []};
+    const eigen = new RegExp("^" + escRe(name) + "\\s+\\d{2}\\.\\d{2}\\.\\s+\\d{2}:\\d{2}\\s+\\(Board, Notiz\\):\\s*", "i");
+    for (let k = i + 1; k < z.length; k++) if (eigen.test(z[k])) info.notizen.push(z[k].replace(eigen, ""));
     for (let k = i + 1; k < z.length; k++) {
       const m = ENT_ZEILE.exec(z[k]);
       if (m) info.liste.push(entPunkt(m[1], m[2]));
@@ -366,7 +369,7 @@
       chips.push(chip("Fragen an mich " + fragen, zustand.chip === "frage", () => umschalten("chip", "frage"), fragen ? "frage" : ""));
       chips.push(chip("Meine " + aktiv.filter(e => gleich(e.wer, name)).length, zustand.chip === "meine", () => umschalten("chip", "meine")));
     } else if (namen().length) {
-      chips.push(chip("Wer bist Du?", false, waehleIch, "ich"));
+      chips.push(chip("Wer bist Du?", false, () => waehleIch(), "ich"));
     }
     chips.push(chip("★ Fokus " + aktiv.filter(e => e.fokus).length, zustand.chip === "fokus", () => umschalten("chip", "fokus")));
     chips.push(chip("Frist ≤ 7 Tage " + aktiv.filter(e => e.frist && BM.tageBis(e.frist, heute()) <= 7).length,
@@ -466,6 +469,7 @@
     if (e.alle) t.push(el("span", {class: "tag", text: "↻ " + alleText(e.alle)}));
     if (e.aufwand) t.push(el("span", {class: "tag aufw", text: AUFWAND_TEXT[e.aufwand]}));
     if (e.allein) t.push(el("span", {class: "tag allein", text: "allein"}));
+    if (!imDetail && e.notiz) { const n = e.notiz.split("\n").filter(x => x.trim()).length; if (n) t.push(el("span", {class: "nzahl", title: n + " Notizzeilen", text: "💬 " + n})); }
     if (e.status === "Erledigt" && e.erledigt_am) t.push(el("span", {text: "erledigt " + kurz(e.erledigt_am)}));
     if (e.status === "Verworfen" && e.verworfen_am) t.push(el("span", {text: "verworfen " + kurz(e.verworfen_am)}));
     if (imDetail) {
@@ -516,6 +520,7 @@
   function ebeneZeigen(panel) {
     const eb = $("ebene");
     eb.replaceChildren(panel);
+    eb._art = "";
     if (eb.hidden) {
       eb.hidden = false;
       document.body.classList.add("still");
@@ -586,9 +591,108 @@
   document.addEventListener("click", (ev) => { if (!$("menu").hidden && !$("menu").contains(ev.target)) menuZu(); });
 
   // ------------------------------------------------------------------ Detail
+  // Notiz schreiben, Senden, Verlauf (30.11.2026, wie im Original-Board): jede Karte hat ein Feld. Senden haengt
+  // "Name TT.MM. HH:MM (Board, Notiz): Text" an die Notiz, die Karte bleibt offen, Rueckgaengig im Hinweis. Der Verlauf
+  // zeigt die Notiz Zeile fuer Zeile (Zeilen von Menschen abgesetzt, aeltere eingeklappt). Entwuerfe und Auswahl
+  // ueberleben das Neuzeichnen, wenn die KI inzwischen in die Datei schreibt.
+  const entwurf = {};                    // id -> Text im Feld
+  const wahlen = {};                     // id -> Auswahl der Entscheidungsliste
+  const VERLAUF_SICHTBAR = 8;
+  const NOTIZ_TEXT_MAX = 2000;
+  const PERSON_ZEILE = /^(\S[^:]{0,40}?)\s+\d{2}\.\d{2}\.\s+\d{2}:\d{2}\s+\(Board(?:, Notiz)?\):/;
+  const sendet = {};                     // id -> Notiz wird gerade geschrieben (gegen Doppelklick)
+  function detailKern(e) {
+    const f = frageInfo(e);
+    return [e.status, e.wer, e.allein, e.ab, e.frist, e.fokus, e.text, e.beschreibung, f ? f.frage + "|" + f.liste.length + "|" + f.notizen.length : ""].join("\u0001");
+  }
+  function detailSig(e) { return e ? [detailKern(e), e.notiz, e.projekt, e.aufwand, e.alle, e.seit, e.zuletzt].join("\u0001") : ""; }
+  function detailOffen(id) { const eb = $("ebene"); return !eb.hidden && eb._art === "detail" && zustand.detailId === id; }
+  // Schreibt jemand anderes in die Karte, waehrend das Popup offen ist: Wer gerade in einem Feld tippt und nur Notiz
+  // oder Meta sich geaendert haben, bekommt nur Verlauf und Meta neu (Tastatur und Cursor bleiben). Sonst ganz neu.
+  function detailNachziehen() {
+    const eb = $("ebene"), id = zustand.detailId;
+    if (eb.hidden || eb._art !== "detail" || !id || !zustand.m) return;
+    const e = zustand.m.eintraege.find(x => x.id === id);
+    if (!e || detailSig(e) === eb._sig) return;
+    const p = eb.querySelector(".panel"), a = document.activeElement;
+    if (p && a && p.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && eb._kern === detailKern(e)) {
+      const alt = p.querySelector(".verlauf"), neu = e.notiz ? verlaufHtml(e) : null;
+      if (alt && neu) { const o = alt.querySelector(".valt"); if (o && o.open && neu.querySelector(".valt")) neu.querySelector(".valt").open = true; alt.replaceWith(neu); }
+      else if (!alt && neu && p.querySelector(".nbox")) p.querySelector(".nbox").before(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), neu);
+      const m = p.querySelector(".meta");
+      if (m) m.replaceChildren(...metaTeile(e, frageInfo(e), true));
+      eb._sig = detailSig(e);
+      return;
+    }
+    detail(id);
+  }
+  function verlaufHtml(e) {
+    const z = e.notiz.split("\n").filter(x => x.trim());
+    const zeile = (t) => {
+      const m = PERSON_ZEILE.exec(t);
+      const art = m ? (gleich(m[1], ich()) ? " person ich" : " person") : /\bBRAUCHT\s+[^:\s]{1,40}\s*:/.test(t) ? " vfrage" : "";
+      return el("div", {class: "vz" + art}, mitLinks(t));
+    };
+    const box = el("div", {class: "dnotiz verlauf"});
+    const alt = z.length > VERLAUF_SICHTBAR + 2 ? z.length - VERLAUF_SICHTBAR : 0;
+    if (alt) box.append(el("details", {class: "valt"}, el("summary", {text: "Ältere Zeilen (" + alt + ")"}), z.slice(0, alt).map(zeile)));
+    box.append(...z.slice(alt).map(zeile));
+    return box;
+  }
+  function notizFeld(e, ph) {
+    const ta = el("textarea", {class: "nfeld", "data-fokus": "notiz", placeholder: ph, "aria-label": "Notiz schreiben", maxlength: String(NOTIZ_TEXT_MAX), value: entwurf[e.id] || ""});
+    ta.addEventListener("input", () => { if (ta.value) entwurf[e.id] = ta.value; else delete entwurf[e.id]; });
+    return ta;
+  }
+  function notizSenden(id, roh, fehlt, ta, danach) {
+    if (sendet[id]) return;
+    const text = BM.einzeilig(roh).slice(0, NOTIZ_TEXT_MAX);
+    if (!text) { fehlt.textContent = "Erst ins Feld schreiben, was Du festhalten oder sagen willst."; fehlt.hidden = false; ta.focus(); return; }
+    if (!ich()) { entwurf[id] = ta.value; hinweis("Erst wählen, wer Du bist. Dein Text bleibt im Feld."); waehleIch(() => detail(id)); return; }
+    const zeile = ich() + " " + stempel() + " (Board, Notiz): " + text;
+    const feld = ta.value;
+    sendet[id] = true;
+    delete entwurf[id];
+    ta.value = "";
+    fehlt.hidden = true;
+    mitEintrag(id, x => { x.notiz = (x.notiz ? x.notiz + "\n" : "") + zeile; }, () => {
+      if (danach) danach();
+      if (detailOffen(id)) detail(id);
+      hinweis("Notiz gespeichert.", {text: "Rückgängig", tun: () => mitEintrag(id, x => {
+        const z = (x.notiz || "").split("\n"), i = z.lastIndexOf(zeile);
+        if (i < 0) { hinweis("Die Zeile steht nicht mehr in der Notiz."); return false; }
+        z.splice(i, 1);
+        x.notiz = z.join("\n");
+      }, () => {
+        entwurf[id] = entwurf[id] ? feld + " " + entwurf[id] : feld;
+        if (detailOffen(id)) detail(id);
+        hinweis("Zurückgenommen, der Text steht wieder im Feld.");
+      })});
+    }).then(r => {
+      delete sendet[id];
+      if (r) return;
+      entwurf[id] = entwurf[id] ? feld + " " + entwurf[id] : feld;
+      if (detailOffen(id)) detail(id);
+    });
+  }
+  function notizBox(e) {
+    const ta = notizFeld(e, "Notiz schreiben: Stand, Info, Rückfrage oder Auftrag" + (claudeAn() ? " (Claude liest mit)" : ""));
+    const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
+    const los = () => notizSenden(e.id, ta.value, fehlt, ta);
+    ta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); los(); } });
+    return el("div", {class: "fdbox nbox"}, el("div", {class: "dlabel", text: "Notiz schreiben"}), ta,
+      el("div", {class: "dhaupt"}, el("button", {type: "button", class: "senden", text: "➤ Senden", title: "Hängt Deinen Text mit Name und Uhrzeit an die Notiz (Strg+Enter)", onclick: los})), fehlt);
+  }
+
   function detail(id) {
     const e = zustand.m && zustand.m.eintraege.find(x => x.id === id);
     if (!e) return;
+    const eb = $("ebene"), altP = !eb.hidden && eb._art === "detail" && zustand.detailId === id ? eb.querySelector(".panel") : null;
+    const scroll = altP ? altP.scrollTop : 0;
+    const ae = altP && document.activeElement && altP.contains(document.activeElement) ? document.activeElement : null;
+    const fokus = ae ? ae.getAttribute("data-fokus") : null;
+    const cursor = ae && typeof ae.selectionStart === "number" ? [ae.selectionStart, ae.selectionEnd] : null;
+    const altOffen = !!(altP && altP.querySelector(".valt[open]"));
     zustand.detailId = id;
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const inhalt = [];
@@ -596,7 +700,8 @@
     inhalt.push(el("div", {class: "meta"}, metaTeile(e, info, true)));
     if (e.beschreibung) inhalt.push(el("div", {class: "dlabel", text: "Beschreibung"}), el("p", {class: "dbeschr"}, mitLinks(e.beschreibung)));
     if (info) inhalt.push(frageBox(e, info));
-    if (e.notiz) inhalt.push(el("div", {class: "dlabel", text: "Notiz"}), el("div", {class: "dnotiz"}, mitLinks(e.notiz)));
+    if (e.notiz) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
+    if (!info) inhalt.push(notizBox(e));
     const haupt = el("div", {class: "dhaupt"},
       el("button", {type: "button", text: "Bearbeiten", onclick: () => formular(e)}),
       !zu && e.status !== "Zurückgestellt" ? el("button", {type: "button", text: e.fokus ? "★ Stern weg" : "☆ Stern", onclick: () => sternUm(id).then(r => r && detail(id))}) : null,
@@ -607,8 +712,16 @@
     if (!zu) {
       klein.append(el("div", {class: "mlabel", text: "Verschieben (ab wann wieder sichtbar)"}),
         el("div", {class: "mreihe"}, [["+1 Tag", "1t"], ["+1 Woche", "1w"], ["+1 Monat", "1m"]].map(([t, um]) =>
-          el("button", {type: "button", text: t, onclick: () => mitEintrag(id, x => { BM.verschieben(x, um, heute()); }, (x) => { hinweis("Verschoben auf " + kurz(x.ab) + "."); detail(id); })}))));
+          el("button", {type: "button", text: t, onclick: () => mitEintrag(id, x => { BM.verschieben(x, um, heute()); }, (x) => { hinweis("Verschoben auf " + kurz(x.ab) + "."); if (detailOffen(id)) detail(id); })})),
+          datumWahl(e)));
     }
+    klein.append(el("div", {class: "mlabel", text: "KI darf ohne Rückfrage"}),
+      el("div", {class: "mreihe"}, el("button", {type: "button", class: e.allein ? "an" : "", text: e.allein ? "allein: ja" : "allein: nein",
+        title: "allein:ja heißt: die KI darf diese Aufgabe ohne Rückfrage erledigen",
+        onclick: () => mitEintrag(id, x => { x.allein = !x.allein; }, (x) => hinweis(x.allein ? "allein: ja" : "allein: nein"))}),
+        el("button", {type: "button", text: "ID kopieren", title: "Kopiert ^" + id + " für Nachrichten an die KI", onclick: async () => {
+          try { await navigator.clipboard.writeText("^" + id); hinweis("^" + id + " kopiert."); } catch (err) { hinweis("Kopieren ging nicht: ^" + id); }
+        }})));
     if (claudeAn()) klein.append(el("div", {class: "mlabel", text: "Claude"}),
       el("div", {class: "mreihe"}, el("button", {type: "button", text: "An Claude zu dieser Karte …", onclick: () => kurzFenster(id)})));
     klein.append(el("div", {class: "mlabel", text: "Status"}),
@@ -624,6 +737,43 @@
     const p = panel("", inhalt);
     p.querySelector("h3").replaceWith(el("span", {class: "pstatus", text: e.status + " · ^" + e.id}));
     ebeneZeigen(p);
+    eb._art = "detail";
+    eb._sig = detailSig(e);
+    eb._kern = detailKern(e);
+    if (altP) {
+      if (altOffen && p.querySelector(".valt")) p.querySelector(".valt").open = true;
+      p.scrollTop = scroll;
+      const f = fokus && p.querySelector('[data-fokus="' + fokus + '"]');
+      if (f) {
+        f.focus({preventScroll: true});
+        if (f.setSelectionRange) { const n = f.value.length; try { f.setSelectionRange(cursor ? Math.min(cursor[0], n) : n, cursor ? Math.min(cursor[1], n) : n); } catch (err) { /* date-Felder */ } }
+      }
+    }
+  }
+
+  // Verschieben auf ein Datum, mit Warnung, wenn die Frist davor liegt (wie im Original)
+  function datumWahl(e) {
+    const d = el("input", {type: "date", class: "datum", "data-fokus": "datum", "aria-label": "Verschieben auf Datum", min: heute(), value: e.ab && e.ab > heute() ? e.ab : ""});
+    let stand = d.value;
+    // Chromium meldet "change" schon beim Tippen jedes gueltigen Tages; deshalb erst bei Enter, OK oder Verlassen.
+    const uebernehmen = () => {
+      const v = d.value;
+      if (v === stand) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v <= heute()) {
+        if (v) hinweis("Bitte einen Tag nach heute wählen.");
+        d.value = stand;
+        return;
+      }
+      stand = v;
+      mitEintrag(e.id, x => { x.ab = v; if (x.status === "Zurückgestellt" || x.status === "Wartet auf") x.status = "Offen"; }, (x) => {
+        hinweis("Verschoben auf " + kurz(x.ab) + "." + (x.frist && x.frist < x.ab ? " Achtung: Die Frist " + kurz(x.frist) + " liegt davor." : ""));
+        if (detailOffen(e.id)) detail(e.id);
+      });
+    };
+    d.addEventListener("blur", uebernehmen);
+    d.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); uebernehmen(); } });
+    return el("span", {class: "datumzeile"}, el("label", {class: "datumwahl", title: "Ab welchem Tag die Karte wieder erscheint"}, "Datum …", d),
+      el("button", {type: "button", text: "OK", onclick: uebernehmen}));
   }
 
   function antwortZiel() {
@@ -635,12 +785,15 @@
     box.append(el("div", {class: "dlabel", text: "Frage an Dich"}));
     if (info.frage) box.append(el("div", {class: "frage", text: info.frage}));
     if (info.empf) box.append(el("div", {class: "empf", text: "Empfehlung: " + info.empf}));
-    const wahl = {};
+    const wahl = wahlen[e.id] = wahlen[e.id] || {};
+    if (info.notizen.length) box.append(el("div", {class: "fdnotiz"}, info.notizen.map((t, i) => [i ? el("br") : null, "💬 Deine Notiz: ", ...mitLinks(t)]),
+      el("span", {text: " (die Frage bleibt offen, bis Du antwortest)"})));
     if (info.liste.length) {
       const liste = el("div", {class: "entliste"});
       const ents = info.liste.map(p => {
         const d = el("div", {class: "ent"});
-        const anm = el("input", {type: "text", placeholder: "Anmerkung (optional)", "aria-label": "Anmerkung zu " + p.schluessel});
+        const anm = el("input", {type: "text", placeholder: "Anmerkung (optional)", "aria-label": "Anmerkung zu " + p.schluessel, "data-fokus": "anm-" + p.schluessel, value: wahl["_a" + p.schluessel] || ""});
+        anm.addEventListener("input", () => { wahl["_a" + p.schluessel] = anm.value; });
         const kn = el("div", {class: "entkn"});
         const werte = p.optionen.length ? p.optionen.map(o => o[0]) : ["ja", "nein"];
         const zeichne = () => {
@@ -664,14 +817,16 @@
       liste.append(...ents);
       box.append(liste);
     }
-    const ta = el("textarea", {placeholder: info.liste.length ? "Zusatz für alle (optional)" : "Antwort oder Ergänzung (optional)", "aria-label": "Antwort"});
+    const ta = notizFeld(e, info.liste.length ? "Zusatz für alle (optional)" : "Antwort oder Ergänzung (bei Passt freiwillig, bei Senden nötig)");
+    ta.setAttribute("aria-label", "Antwort");
     box.append(ta);
     const ziele = namen().filter(x => !gleich(x, ich()));
     const sel = el("select", {"aria-label": "Zurück an"}, el("option", {value: "", text: "@" + (e.wer || "niemand") + " bleibt"}),
       ziele.map(z => el("option", {value: z, text: "zurück an @" + z})));
-    sel.value = antwortZiel();
+    sel.value = "_ziel" in wahl ? wahl._ziel : antwortZiel();
+    sel.addEventListener("change", () => { wahl._ziel = sel.value; });
     if (ziele.length) box.append(el("label", {text: "Danach zuständig"}), sel);
-    const fehlt = el("div", {class: "fehltext", hidden: true});
+    const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const kn = el("div", {class: "dhaupt"});
     const zeile = () => {
       const teile = [];
@@ -689,7 +844,7 @@
         if (ziel) { x.wer = ziel; if (KI_NAMEN.test(ziel)) x.allein = true; }
         if (x.ab && x.ab > heute()) x.ab = "";
         if (x.status === "Wartet auf" || x.status === "Zurückgestellt") x.status = "Offen";
-      }, "Antwort gespeichert").then(r => r && ebeneZu());
+      }, "Antwort gespeichert").then(r => { if (r) { delete entwurf[e.id]; delete wahlen[e.id]; ebeneZu(); } });
     };
     if (info.liste.length) {
       kn.append(el("button", {type: "button", text: "Rest wie empfohlen", onclick: () => {
@@ -704,11 +859,8 @@
     } else {
       kn.append(el("button", {type: "button", class: "passt", text: "Passt", onclick: () => antworten("Passt." + (ta.value.trim() ? " " + ta.value.trim() : ""))}));
     }
-    kn.append(el("button", {type: "button", text: "Nur als Notiz", title: "Schreibt Deinen Text in die Notiz, die Frage bleibt offen", onclick: () => {
-      const t = [...zeile(), ta.value.trim()].filter(Boolean).join(", ");
-      if (!t) { fehlt.textContent = "Erst etwas schreiben."; fehlt.hidden = false; return; }
-      mitEintrag(e.id, x => { x.notiz = (x.notiz ? x.notiz + "\n" : "") + ich() + " " + stempel() + " (Board, Notiz): " + BM.einzeilig(t); }, "Notiz gespeichert")
-        .then(r => r && detail(e.id));
+    kn.append(el("button", {type: "button", class: "nurnotiz", text: "💬 Nur Notiz, Frage bleibt offen", title: "Schreibt Deinen Text als Notiz (Rückfrage, Nachbessern, Info). Deine Auswahl bleibt stehen.", onclick: () => {
+      notizSenden(e.id, ta.value, fehlt, ta);
     }}));
     box.append(kn, fehlt);
     return box;
@@ -736,7 +888,7 @@
     f.aufwand.value = v.aufwand;
     if (v.alle && !ALLE_TEXT[v.alle]) f.alle.append(el("option", {value: v.alle, text: alleText(v.alle)}));
     f.alle.value = v.alle;
-    const fehlt = el("div", {class: "fehltext", hidden: true});
+    const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const lies = () => ({
       text: BM.einzeilig(f.text.value), beschreibung: BM.mehrzeilig(f.beschreibung.value),
       projekt: f.projekt.value.trim().replace(/^#/, "").toLowerCase(), wer: BM.einzeilig(f.wer.value).replace(/^@/, ""),
@@ -792,6 +944,7 @@
       "Bearbeite nur Aufgaben mit @" + ki + ". Schreibe Deinen Stand als eingerückte Zeile unter die Aufgabe, mit Datum.",
       "Brauchst Du eine Entscheidung, schreibe eine Zeile „BRAUCHT " + wer.toUpperCase() + ": Frage. Empfehlung: Dein Tipp“ und setze @" + wer + ".",
       "Mehrere Entscheidungen: je Zeile „E1 Frage (Empfehlung)“, Auswahl als „a …; b …“.",
+      "Zeilen „Name TT.MM. HH:MM (Board, Notiz): …“ unter einer Aufgabe sind Nachrichten an Dich: lesen, umsetzen oder darunter antworten.",
       "Lösche nichts. Erledigtes bekommt [x] und steht unter „## Erledigt“.",
     ].join("\n");
   }
@@ -815,7 +968,7 @@
     f.namen.addEventListener("input", dlNeu);
     dlNeu();
     const vorschlag = el("button", {type: "button", text: "Vorschlag einsetzen", onclick: () => { f.prompt.value = standardPrompt(BM.liste(f.namen.value)); }});
-    const fehlt = el("div", {class: "fehltext", hidden: true});
+    const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const speichern = () => {
       const projekteWerte = BM.liste(f.projekte.value).map(p => p.toLowerCase());
       const falsch = projekteWerte.find(p => !BM.PROJ_RE.test("#" + p));
@@ -849,12 +1002,13 @@
     ebeneZeigen(panel(neuesBoard ? "Neues Board einrichten" : "Einrichtung", inhalt));
   }
 
-  function waehleIch() {
+  function waehleIch(danach) {
     const n = namen();
     const eingabe = el("input", {type: "text", value: ich(), list: "dlIch2", autofocus: true});
-    const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); LS.set("ich", BM.einzeilig(eingabe.value)); ebeneZu(); render(); }},
+    const fertig = () => { render(); if (typeof danach === "function" && ich()) danach(); else ebeneZu(); };
+    const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); LS.set("ich", BM.einzeilig(eingabe.value)); fertig(); }},
       el("p", {class: "hilfe", text: "Damit die Maske Fragen an Dich erkennt („BRAUCHT NAME: …“). Wird nur in diesem Browser gemerkt."}),
-      n.length ? el("div", {class: "mreihe"}, n.map(x => el("button", {type: "button", text: x, onclick: () => { LS.set("ich", x); ebeneZu(); render(); }}))) : null,
+      n.length ? el("div", {class: "mreihe"}, n.map(x => el("button", {type: "button", text: x, onclick: () => { LS.set("ich", x); fertig(); }}))) : null,
       el("label", {text: "Oder Name eingeben"}), eingabe, datalist("dlIch2", n),
       el("div", {class: "knoepfe"}, el("button", {type: "submit", class: "speichern", text: "Übernehmen"})));
     ebeneZeigen(panel("Wer bist Du?", inhalt, true));
@@ -870,6 +1024,7 @@
     "- Erledigt: - [x] ... erledigt:JJJJ-MM-TT unter ## Erledigt. Verworfen: - [-] ... verworfen:JJJJ-MM-TT unter ## Verworfen.",
     "- Darunter eingerückt (zwei Leerzeichen): zuerst Zeilen „Beschreibung: …“, dann die Notiz, Zeile für Zeile.",
     "- Fragen an einen Menschen als Notizzeile: BRAUCHT NAME: Frage. Empfehlung: Tipp. Die Antwort kommt als Zeile „Name TT.MM. HH:MM (Board): …“.",
+    "- Notizen aus der Maske: Zeile „Name TT.MM. HH:MM (Board, Notiz): Text“ (Info, Rückfrage oder Auftrag zu dieser Aufgabe, eine offene Frage bleibt offen). Wer zuständig ist, antwortet darunter als neue eingerückte Zeile mit Datum; nie ändern oder löschen.",
     "- Mehrere Entscheidungen darunter je Zeile: E1 Frage (Empfehlung). Mit Auswahl: E2 Thema: a Option; b Option (b).",
     "- Alles über der ersten ##-Überschrift ist der Kopf (Name, Namen:, Projekte:, ### Prompt). Nichts löschen, was Du nicht verstehst.",
     "- Mit Claude-Anbindung stehen im Kopf auch „Claude: an“, „Inbox: ordner“, „Claude online: JJJJ-MM-TT HH:MM“ und der Abschnitt „### An Claude“.",
@@ -1090,6 +1245,7 @@
       "   Weitere Zeilen der Antwort ebenfalls zwei Leerzeichen eingerückt. Kurz und konkret. Zeilen „gelesen …“ setzt die Maske, nicht anfassen. Einträge nie löschen.",
       "4. Beginnt eine Nachricht mit „📥 Inbox durchsehen“: Sieh den Ordner „" + inbox + "“ neben der Board-Datei durch (nennt die Nachricht einen anderen Ordner, diesen). Lege zu jeder neuen Datei eine Aufgabe an oder ergänze eine passende,",
       "   verschiebe bearbeitete Dateien nach „" + inbox + "/erledigt“ und antworte unter der Nachricht in einem Satz, was Du gemacht hast.",
+      "4b. Notizen an Karten: Zeilen „Name TT.MM. HH:MM (Board, Notiz): …“ ohne spätere Zeile von Dir an derselben Aufgabe sind neu. Lies sie, setze sie um oder antworte direkt darunter (eingerückt, „Claude TT.MM. HH:MM: …“).",
       "5. Nichts, was Geld kostet, etwas veröffentlicht oder Nachrichten an andere schickt, ohne Rückfrage: dafür eine Zeile „BRAUCHT NAME: Frage. Empfehlung: …“ an der passenden Aufgabe.",
       "",
       "Grenze: Die Maske zeigt „Claude online“, solange der Herzschlag höchstens " + ONLINE_MIN + " Minuten alt ist. Antworten gibt es nur, solange diese Sitzung läuft, mit bis zu 1 Minute Verzug.",
@@ -1177,7 +1333,7 @@
       namen: el("input", {type: "text", placeholder: "z. B. Anna, Ben, KI"}),
       projekte: el("input", {type: "text", placeholder: "z. B. haushalt, garten, arbeit"}),
     };
-    const fehlt = el("div", {class: "fehltext", hidden: true});
+    const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const los = async () => {
       const projekteWerte = BM.liste(f.projekte.value).map(p => p.toLowerCase());
       const falsch = projekteWerte.find(p => !BM.PROJ_RE.test("#" + p));

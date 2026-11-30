@@ -122,6 +122,51 @@ async function main() {
   const f3 = datei().split("\n").find(z => z.includes("^f1f2f3")) || "";
   pruefe("Wiederkehrende Aufgabe springt weiter (ab:, zuletzt:, bleibt offen)", /^- \[ \] .*ab:\d{4}.*zuletzt:\d{4}/.test(f3) && !/fokus:/.test(f3), f3);
 
+  // Notizfeld auf jeder Karte (30.11.2026): schreiben, Senden, Verlauf, Rueckgaengig, Fremdaenderung bei offenem Popup
+  const zeilenVon = (id) => { const z = datei().split("\n"), i = z.findIndex(x => x.endsWith("^" + id)); const r = [z[i]]; for (let k = i + 1; k < z.length && /^  /.test(z[k]); k++) r.push(z[k]); return r; };
+  const tippe = (sel, text) => ev(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); t.focus(); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); return true; })()`);
+  await klick('.karte[data-id="beef01"]');
+  pruefe("Notizfeld: jede Karte hat Feld und Senden", await bis("document.querySelector('.nbox textarea') !== null && [...document.querySelectorAll('.nbox button')].some(b => b.textContent === '➤ Senden')"));
+  await klickText(".nbox button", "➤ Senden"); await warte(200);
+  pruefe("Notizfeld: leer senden zeigt Hinweis, schreibt nichts", await ev("!document.querySelector('.nbox .fehltext').hidden") && !/\(Board, Notiz\)/.test(zeilenVon("beef01").join("\n")));
+  await tippe(".nbox textarea", "Pfarrsaal hat am 19.12. frei,\nbitte dort anfragen");
+  await klickText(".nbox button", "➤ Senden"); await warte(1200);
+  const nz = zeilenVon("beef01").find(z => /\(Board, Notiz\)/.test(z)) || "";
+  pruefe("Notizfeld: Zeile „Anna TT.MM. HH:MM (Board, Notiz): …“ einzeilig in der Notiz", /^  Anna \d\d\.\d\d\. \d\d:\d\d \(Board, Notiz\): Pfarrsaal hat am 19\.12\. frei, bitte dort anfragen$/.test(nz), nz);
+  pruefe("Notizfeld: Popup bleibt offen, Feld leer, Zeile im Verlauf als eigene", await ev("!document.getElementById('ebene').hidden && document.querySelector('.nbox textarea').value === '' && [...document.querySelectorAll('.verlauf .vz.person.ich')].some(v => v.textContent.includes('Pfarrsaal'))"));
+  pruefe("Notizfeld: Karte bleibt bei @Ben, Status Offen", /^- \[ \] Vereinsfeier.* @Ben /.test(zeilenVon("beef01")[0]), zeilenVon("beef01")[0]);
+  await foto("pc_notiz_gesendet");
+  await klickText("#hinweis button", "Rückgängig"); await warte(1200);
+  pruefe("Notizfeld: Rückgängig nimmt die Zeile zurück, Text wieder im Feld", !/\(Board, Notiz\)/.test(zeilenVon("beef01").join("\n"))
+    && await ev("document.querySelector('.nbox textarea').value.includes('Pfarrsaal')"));
+  await ev("(() => { const t = document.querySelector('.nbox textarea'); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true})); })()"); await warte(1200);
+  pruefe("Notizfeld: Strg+Enter sendet", zeilenVon("beef01").some(z => /\(Board, Notiz\): Pfarrsaal/.test(z)));
+  await tippe(".nbox textarea", "Doppelt geklickt");
+  await ev("(() => { const b = [...document.querySelectorAll('.nbox button')].find(x => x.textContent === '➤ Senden'); b.click(); b.click(); })()"); await warte(1200);
+  pruefe("Notizfeld: Doppelklick schreibt die Zeile nur einmal", zeilenVon("beef01").filter(z => /Doppelt geklickt/.test(z)).length === 1);
+  await tippe(".nbox textarea", "Entwurf, noch nicht gesendet");
+  fs.writeFileSync(BOARD, datei().replace(/(\^beef01(?:\n  .*)*)/, "$1\n  KI 30.11. 12:00: Pfarrsaal angefragt, Antwort kommt morgen."));
+  pruefe("Notizfeld: Antwort der KI erscheint im offenen Popup", await bis("[...document.querySelectorAll('.verlauf .vz')].some(v => v.textContent.includes('Antwort kommt morgen'))", 9000));
+  pruefe("Notizfeld: Entwurf und Fokus überleben das Neuzeichnen", await ev("document.querySelector('.nbox textarea').value === 'Entwurf, noch nicht gesendet' && document.activeElement === document.querySelector('.nbox textarea')"));
+  await foto("pc_notiz_verlauf");
+  await farbe(true); await warte(200); await foto("pc_notiz_verlauf_dunkel"); await farbe(false);
+  // Verschieben auf Datum mit Warnung, allein umschalten
+  await ev(`(() => { const d = document.querySelector('.datumwahl input'); d.value = '2026-12-20'; d.dispatchEvent(new Event('change')); d.dispatchEvent(new Event('blur')); })()`); await warte(1200);
+  pruefe("Verschieben auf Datum schreibt ab: und warnt vor der Frist", /ab:2026-12-20/.test(zeilenVon("beef01")[0]) && await ev("document.getElementById('hinweis').textContent.includes('Frist 05.12.')"), zeilenVon("beef01")[0]);
+  await ev(`(() => { const d = document.querySelector('.datumwahl input'); d.value = '2026-11-02'; d.dispatchEvent(new Event('change')); d.dispatchEvent(new Event('blur')); })()`); await warte(1200);
+  pruefe("Datum: Tag vor heute wird nicht übernommen", /ab:2026-12-20/.test(zeilenVon("beef01")[0]) && await ev("document.querySelector('.datumwahl input').value === '2026-12-20'"), zeilenVon("beef01")[0]);
+  await klickText(".dklein button", "allein: nein"); await warte(1200);
+  pruefe("allein umschalten in der Karte", /allein:ja/.test(zeilenVon("beef01")[0]) && await ev("[...document.querySelectorAll('.dklein button')].some(b => b.textContent === 'allein: ja')"), zeilenVon("beef01")[0]);
+  await ev("document.querySelector('.zu-btn').click()"); await warte(300);
+  // Rueckfrage in der Fragebox: Senden haengt Notiz an, Frage bleibt offen
+  await klick('.karte[data-id="d4e5f6"]');
+  await bis("document.querySelectorAll('.entliste .ent').length === 3");
+  await tippe(".fdbox textarea", "Gibt es Modell B auch in Weiß?");
+  await klickText(".fdbox button", "💬 Nur Notiz, Frage bleibt offen"); await warte(1200);
+  pruefe("Fragebox: Senden schreibt (Board, Notiz), Frage bleibt offen", zeilenVon("d4e5f6").some(z => /^  Anna \d\d\.\d\d\. \d\d:\d\d \(Board, Notiz\): Gibt es Modell B auch in Weiß\?$/.test(z))
+    && await ev("document.querySelectorAll('.entliste .ent').length === 3 && document.querySelector('.fdnotiz') && document.querySelector('.fdnotiz').textContent.includes('Deine Notiz: Gibt es Modell B')"));
+  await foto("pc_frage_mit_notiz");
+
   // Frage beantworten: Rest wie empfohlen, Alle senden
   await klick('.karte[data-id="d4e5f6"]');
   await bis("document.querySelectorAll('.entliste .ent').length === 3");
@@ -259,6 +304,14 @@ async function main() {
   await bis("document.querySelectorAll('.karte').length >= 5");
   await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3");
   await foto("handy_detail_hell");
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await klick('.karte[data-id="beef01"]'); await bis("document.querySelector('.nbox textarea') !== null");
+  pruefe("Handy: Notizfeld ohne waagerechte Scrollleiste", await ev("document.querySelector('.panel').scrollWidth <= document.querySelector('.panel').clientWidth + 1"));
+  await ev("document.querySelector('.nbox').scrollIntoView({block: 'center'})"); await warte(150);
+  await foto("handy_notiz_hell");
+  await farbe(true); await warte(200); await foto("handy_notiz_dunkel"); await farbe(false);
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3");
   await farbe(true); await warte(200); await foto("handy_detail_dunkel"); await farbe(false);
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await klickText(".tab", "Erledigt"); await warte(150);
