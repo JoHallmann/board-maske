@@ -55,6 +55,7 @@ Den Prompt für Claude Code gibt es im Menü unter **Claude einrichten (Prompt)*
 
 Namen: Anna, Ben, KI
 Projekte: haushalt, garten, arbeit
+Quest: Garten fertig (garten)     (höchstens drei Ziele, je mit ihren Projekten)
 Claude: an                        (nur mit Claude-Anbindung)
 Inbox: inbox
 Claude online: 2026-11-25 17:21   (schreibt Claude)
@@ -78,6 +79,9 @@ Text für eine KI, die diese Datei mitbearbeitet.
 - [x] … erledigt:2026-11-25 ^…
 ## Verworfen
 - [-] … verworfen:2026-11-25 ^…
+### Board-Maske: Stand und Gesehen (nicht bearbeiten)
+^a1b2c3 2026-11-30 10:15 5f3a09c1 Anna
+Gesehen Anna: ab 2026-11-30 08:00 blick 2026-11-30 10:15 c0ffee=81d2e4aa
 ```
 
 | Feld | Bedeutung |
@@ -96,6 +100,14 @@ Text für eine KI, die diese Datei mitbearbeitet.
 
 **Notizen:** Jede Karte hat im Popup ein Feld „Notiz schreiben“. „➤ Senden“ (oder Strg+Enter) hängt eine Zeile `Anna 30.11. 10:15 (Board, Notiz): Text` an die Notiz; die Karte bleibt, wo sie ist, eine offene Frage bleibt offen. Wer zuständig ist (Mensch oder KI), antwortet darunter mit einer neuen Zeile. Das Popup zeigt die Notiz als Verlauf und aktualisiert sich, sobald jemand anderes in die Datei schreibt.
 
+**Notiz-Stand:** Beginnt der jüngste Eintrag einer Notiz mit `LAEUFT`, `WARTET BIS`, `ERLEDIGT` oder `BRAUCHT NAME:`, zeigt die Karte das als Schild. Notizen dürfen einfaches Markdown enthalten (`**fett**`, `*kursiv*`, `` `Code` ``, Listen, `[[Wiki-Link]]`).
+
+**Quests:** Bis zu drei Zeilen `Quest: Name (projekt1, projekt2)` im Kopf. Karten dieser Projekte bekommen einen Farbstreifen, alles andere klappt unter „Ohne Quest“ zusammen. „▶ Jetzt“ zeigt eine Karte nach der anderen (erst Fokus, dann Fragen an Dich, nahe Frist, Quest).
+
+**Stand und Gesehen:** Den Abschnitt am Ende pflegt nur die Maske. Er hält je Karte fest, wann und von wem sie zuletzt geändert wurde, und je Person, wann sie zuletzt da war und welche Karten sie seitdem geöffnet hat. Daraus entstehen „Neu“ (seit Deinem letzten Besuch von jemand anderem geändert), „Angefasst“, „Heute geschafft“ und „unverändert N T“, auf jedem Gerät gleich, weil es in der Datei steht. Für andere Programme sind das freie Zeilen.
+
+**Anhänge und Wiki (nur am PC mit Ordnerzugriff):** Im Menü „Ordner verbinden“ den Ordner wählen, in dem die Board-Datei liegt. Dann zeigt die Karte Anhänge aus `anhaenge/<id>/` (Bilder als Vorschau), nimmt über „Anhang hinzufügen“ neue an (Notizzeile `Anhang: anhaenge/<id>/datei`) und öffnet `[[Wiki-Links]]` als Textansicht der passenden `.md`-Datei im Ordner.
+
 **An Claude:** Jede Nachricht ist eine Zeile `- JJJJ-MM-TT HH:MM Name: Text [karte:id] ^kxxxxxx`. Darunter, zwei Leerzeichen eingerückt, die Antworten `Claude JJJJ-MM-TT HH:MM: …` (Folgezeilen ebenfalls eingerückt) und `gelesen JJJJ-MM-TT HH:MM`, das die Maske beim Tippen auf „Gelesen“ setzt.
 
 Die Maske lässt alles stehen, was sie nicht versteht: freie Zeilen, fremde Felder, Zeilenenden (LF oder CRLF).
@@ -104,7 +116,7 @@ Die Maske lässt alles stehen, was sie nicht versteht: freie Zeilen, fremde Feld
 
 * Die Seite ist eine einzige HTML-Datei mit eingebettetem Skript. Keine Fremd-Skripte, keine Schriften aus dem Netz, keine Statistik.
 * Die Content-Security-Policy verbietet jede Netzverbindung (`connect-src 'none'`) und erlaubt nur die eingebetteten Skripte und Stile über ihre SHA-256-Summe. Nur die von `board_lokal.py` ausgelieferte Fassung darf mit genau diesem Dienst sprechen (`connect-src 'self'`).
-* Im Browser bleiben nur: der Zugriff auf die gewählte Datei bzw. die Kopie und, mit Claude-Anbindung, auf den Inbox-Ordner (IndexedDB) sowie Dein Name, eingeklappte Bereiche und ein angefangener Text an Claude (localStorage). **Board schließen** im Menü löscht Datei- und Ordnerzugriff und Kopie, das Löschen der Websitedaten im Browser entfernt alles.
+* Im Browser bleiben nur: der Zugriff auf die gewählte Datei bzw. die Kopie und, mit Claude-Anbindung, auf den Inbox-Ordner bzw. den verbundenen Ordner (IndexedDB) sowie Dein Name, eingeklappte Bereiche, die zuletzt geöffneten Karten, „Später“ aus „Jetzt“ und ein angefangener Text an Claude (localStorage). Anhänge zeigt die Seite nur als lokale `blob:`-Adressen. **Board schließen** im Menü löscht Datei- und Ordnerzugriff und Kopie, das Löschen der Websitedaten im Browser entfernt alles.
 * Die Claude-Anbindung ändert daran nichts: auch dann baut die Seite keine Verbindung auf. Claude liest und schreibt die Datei auf Deinem Rechner.
 * `pruefsummen.txt` in jeder Version enthält die SHA-256-Summen der ausgelieferten Dateien und des ZIPs.
 * Auf dem Webspace liegt **keine** `.py`-Datei: Der Hoster würde sie als Skript ausführen (HTTP 500), und ein Server soll nie ein fremdes Skript ausführen. `board_lokal.py` gibt es nur im ZIP (`board-maske-v1.zip`) und hier auf GitHub.
@@ -115,7 +127,7 @@ Wer die Seite selbst ablegt, kann die CSP zusätzlich als HTTP-Kopfzeile senden,
 
 Jede Version liegt in ihrem eigenen Ordner (`v1/`, später `v2/` …); Links mit Versionsnummer bleiben stabil. Eine freigegebene Version trägt die Datei `.freigegeben`, das Bauskript verweigert dann den Neubau.
 
-Ausnahmen bisher: v1 wurde am 25.11.2026 um die optionale Claude-Anbindung ergänzt (Standard aus) und am selben Tag so umgestellt, dass `board_lokal.py` nicht mehr auf dem Webspace liegt, sondern nur im ZIP und auf GitHub (Link-Änderung, keine Änderung der Maske). Bestehende Dateien und alle bisherigen Funktionen bleiben unverändert; neue Summen stehen in `pruefsummen.txt`.
+Ausnahmen bisher: v1 wurde am 25.11.2026 um die optionale Claude-Anbindung ergänzt (Standard aus) und am selben Tag so umgestellt, dass `board_lokal.py` nicht mehr auf dem Webspace liegt, sondern nur im ZIP und auf GitHub (Link-Änderung, keine Änderung der Maske). Am 30.11.2026 bekam v1 auf Jonas' Wunsch das Notizfeld und danach die Lücken E1 bis E5 (getrennte Fragen, Fokus bei naher Frist, Jetzt, Quests, Bilanz, Notiz-Stand, Anhänge und Wiki am PC, Stand und Gesehen in der Datei). Bestehende Dateien bleiben gültig; der Stand-Abschnitt kommt beim ersten Speichern dazu. Neue Summen stehen in `pruefsummen.txt`.
 
 ## Bauen und testen
 

@@ -29,7 +29,7 @@ def sha(text):
 
 
 def csp(js, css):
-    teile = ["default-src 'none'", "style-src " + sha(css), "img-src data:", "connect-src 'none'",
+    teile = ["default-src 'none'", "style-src " + sha(css), "img-src data: blob:", "media-src blob:", "connect-src 'none'",
              "form-action 'none'", "base-uri 'none'", "object-src 'none'"]
     if js:
         teile.insert(1, "script-src " + sha(js))
@@ -87,7 +87,7 @@ def uebersicht():
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n"
             "<title>Board-Maske</title>\n<style>%s</style>\n</head>\n<body>\n<main>\n<h1>Board-Maske</h1>\n"
             "<p>Aufgaben-Board im Browser für Deine eigene Markdown-Datei. Ohne Konto, ohne Server, nichts verlässt Dein Gerät.</p>\n"
-            "<p>Jede Version bleibt unter ihrer Adresse stehen. Neue Funktionen kommen als neue Version (einzige Ausnahme: v1 bekam am 25.11.2026 die optionale Claude-Anbindung, Standard aus).</p>\n"
+            "<p>Jede Version bleibt unter ihrer Adresse stehen. Neue Funktionen kommen als neue Version (Ausnahme: v1 wurde in der Startphase bis 30.11.2026 noch ergänzt).</p>\n"
             "<ul>\n%s\n</ul>\n<p class=\"leise\">Von Jonas Hallmann. Open Source unter MIT-Lizenz, ohne Support. <a href=\"https://github.com/JoHallmann/board-maske\" rel=\"noreferrer\">Quellcode auf GitHub</a> · <a href=\"https://jonashallmann.de/impressum.html\" rel=\"noreferrer\">Impressum</a></p>\n</main>\n</body>\n</html>\n"
             % (html.escape(csp("", css)), css, punkte))
 

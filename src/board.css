@@ -276,3 +276,74 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .kurz .mreihe { margin-top: 6px; }
 .klink { border: 0; background: none; color: var(--akzent); padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
 .meta .nzahl { color: var(--leise); }
+
+/* E1, E2, E3 b, E5 (30.11.2026) */
+:root { --q0:#7a3fb0; --q1:#0e7a74; --q2:#b0522a; --neu:#d0331f; }
+@media (prefers-color-scheme: dark) { :root { --q0:#c39af0; --q1:#5fcfc6; --q2:#f0a070; --neu:#ff7a66; } }
+.q0 { --qf: var(--q0); } .q1 { --qf: var(--q1); } .q2 { --qf: var(--q2); }
+.karte.q, .jkarte.q { border-left: 4px solid var(--qf); padding-left: 8px; }
+.tag.qtag { color: var(--qf); border-color: var(--qf); font-weight: 600; }
+.chip.qchip:not(.an) { border-color: var(--qf); color: var(--qf); font-weight: 600; }
+.chip.qchip.an { background: var(--qf); border-color: var(--qf); }
+.npunkt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--neu); vertical-align: middle; position: relative; top: -1px; }
+.chip.neuchip:not(.an) { border-color: var(--neu); color: var(--neu); font-weight: 600; }
+.chip.jetztchip { font-weight: 600; border-color: var(--akzent); color: var(--akzent); }
+.tag.autof { color: var(--gelb); border-color: var(--gelb); }
+.tag.unv { color: var(--leise); border-style: dashed; }
+.tag.nz-braucht { color: var(--gelb); border-color: var(--gelb); }
+.tag.nz-laeuft, .tag.nz-beantwortet { color: var(--akzent); border-color: var(--akzent); }
+.tag.nz-warten { color: var(--leise); }
+.tag.nz-erledigt { color: var(--gruen); border-color: var(--gruen); }
+.banner.gut { border-color: var(--gruen); }
+.fdgruppe { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--leise); margin: 10px 2px 6px; grid-column: 1 / -1; }
+.ohneq { grid-column: 1 / -1; display: block; width: 100%; text-align: left; border: 1px dashed var(--rand); background: none; color: var(--leise);
+  border-radius: 10px; padding: 9px 10px; margin: 4px 0 8px; font: inherit; font-size: 13.5px; cursor: pointer; min-height: 40px; }
+.fdnav { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 6px; font-size: 13px; color: var(--leise); white-space: nowrap; }
+.fdnav button { border: 1px solid var(--rand); background: var(--chip); color: var(--text); border-radius: 8px; min-width: 34px; min-height: 34px; font-size: 17px; cursor: pointer; }
+.fdnav button:disabled { opacity: .35; cursor: default; }
+.jkarte { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.jkarte .jwarum { font-size: 12px; font-weight: 700; color: var(--akzent); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.jkarte .frage { font-weight: 600; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dbeschrbox { margin: 4px 0 8px; }
+.dbeschrbox > summary { cursor: pointer; list-style: revert; }
+.dbeschrbox[open] > summary { margin-bottom: 4px; }
+.nstand { border: 1px solid var(--rand); border-left: 4px solid var(--leise); border-radius: 10px; padding: 8px 10px; margin: 8px 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.nstand.nz-braucht { border-left-color: var(--gelb); }
+.nstand.nz-laeuft, .nstand.nz-beantwortet { border-left-color: var(--akzent); }
+.nstand.nz-erledigt { border-left-color: var(--gruen); }
+.nkopf { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.nschild { font-weight: 700; }
+.nzeit { color: var(--leise); font-size: 12.5px; }
+.nlab { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; color: var(--leise); margin-bottom: 2px; }
+.nfuer { background: var(--flaeche); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+.nfuer .nfrage { font-weight: 600; }
+.nfuer .nempf { margin-top: 4px; }
+.nkern, .nseg { margin: 4px 0; }
+.nnext { border-top: 1px solid var(--rand); padding-top: 6px; margin-top: 6px; }
+.nbeleg { margin-top: 6px; color: var(--leise); font-size: 13px; }
+.nbeleg > summary { cursor: pointer; }
+.nbeleg > div { margin: 4px 0 0 14px; }
+.vz code, .dbeschr code, .nstand code, .md code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; background: var(--flaeche); border-radius: 4px; padding: 0 3px; }
+a.wiki { text-decoration: underline dotted; }
+.wpfad { color: var(--leise); }
+.md { font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.md h1, .md h2, .md h3, .md h4 { margin: 14px 0 6px; line-height: 1.25; }
+.md h1 { font-size: 20px; } .md h2 { font-size: 17.5px; } .md h3, .md h4 { font-size: 15.5px; }
+.md p { margin: 6px 0; }
+.md ul { list-style: none; padding-left: 0; margin: 6px 0; }
+.md li { margin: 2px 0; } .md li .mk { color: var(--leise); }
+.md li.t1 { padding-left: 18px; } .md li.t2 { padding-left: 36px; } .md li.t3, .md li.t4, .md li.t5 { padding-left: 54px; }
+.md blockquote { border-left: 3px solid var(--rand); margin: 6px 0; padding-left: 10px; color: var(--leise); }
+.md pre { background: var(--flaeche); border-radius: 8px; padding: 8px; overflow-x: auto; font-size: 13px; }
+.md table, table.bilanz { border-collapse: collapse; margin: 6px 0; font-size: 13.5px; }
+.md th, .md td, table.bilanz td { border: 1px solid var(--rand); padding: 4px 7px; text-align: left; vertical-align: top; }
+table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; min-width: 36px; }
+.md hr { border: 0; border-top: 1px solid var(--rand); margin: 10px 0; }
+.bzahl { font-weight: 600; margin: 0 0 6px; }
+.anhaenge { margin: 8px 0; }
+.anhliste { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.anh { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 108px; text-decoration: none; color: var(--text); font-size: 12px; }
+.anh img { width: 108px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--rand); }
+.anh .anhdatei { font-size: 34px; line-height: 80px; }
+.anh .anhname { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anh.fehlt { color: var(--rot); width: auto; }

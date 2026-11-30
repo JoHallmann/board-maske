@@ -51,8 +51,12 @@ const BM = (() => {
   const ANTW_RE = new RegExp("^\\s+Claude (" + ZEIT + "):\\s?(.*)$");
   const GEL_RE = new RegExp("^\\s+gelesen (" + ZEIT + ")\\s*$");
   const KURZ_ID_RE = /^k[0-9a-f]{6}$/;
+  // Quests (E2, 30.11.2026): hoechstens drei Ziele im Kopf, je eine Zeile "Quest: Name (projekt1, projekt2)".
+  // Eine Karte gehoert ueber ihr Projekt zur Quest.
+  const QUEST_RE = /^(>\s*)?(?:[-*]\s+)?\**Quest\**\s*:\**\s*(.*?)\s*\(([^()]*)\)\s*$/i;
+  const QUEST_MAX = 3;
   function kopfLesen(kopf) {
-    const k = {titel: "", namen: [], projekte: [], prompt: "", claude: false, inbox: "", online: "", kurz: []};
+    const k = {titel: "", namen: [], projekte: [], quests: [], prompt: "", claude: false, inbox: "", online: "", kurz: []};
     let imPrompt = false, imKurz = false;
     const pl = [], kl = [];
     for (const z of kopf) {
@@ -66,6 +70,12 @@ const BM = (() => {
       }
       if (imPrompt) { pl.push(z); continue; }
       if (imKurz) { kl.push(z); continue; }
+      const q = QUEST_RE.exec(z);
+      if (q) {
+        const name = einzeilig(q[2].replace(/\*\*/g, ""));
+        if (name && k.quests.length < QUEST_MAX) k.quests.push({name, projekte: liste(q[3]).map(p => p.toLowerCase())});
+        continue;
+      }
       const m = CFG_RE.exec(z);
       if (m) {
         const v = liste(m[3].replace(/\*\*/g, ""));
@@ -168,7 +178,7 @@ const BM = (() => {
       while (ende < z.length && !/^#{1,6}\s/.test(z[ende])) ende++;
       z.splice(pi, ende - pi);
     }
-    const istCfg = (s) => CFG_RE.test(s) || CL_RE.test(s);
+    const istCfg = (s) => CFG_RE.test(s) || CL_RE.test(s) || QUEST_RE.test(s);
     const setze = (re, wort, wert, neuNoetig, passt) => {
       const i = z.findIndex(s => { const m = re.exec(s); return m && m[2].toLowerCase() === wort.toLowerCase() && (!passt || passt(m[3].replace(/\*\*/g, "").trim())); });
       const zeile = wort + ": " + wert;
@@ -185,6 +195,24 @@ const BM = (() => {
     setze(CFG_RE, "Projekte", (cfg.projekte || []).join(", "), (cfg.projekte || []).length > 0);
     if (cfg.claude !== undefined && !!cfg.claude !== vorher.claude) setze(CL_RE, "Claude", cfg.claude ? "an" : "aus", true, w => CL_WERT_RE.test(w));
     if (cfg.claude && (einzeilig(cfg.inbox) || "inbox") !== vorher.inbox) setze(CL_RE, "Inbox", einzeilig(cfg.inbox) || "inbox", true);
+    if (cfg.quests !== undefined) {           // Quests: alte Zeilen raus, neue an ihre Stelle oder hinter die Projekte-Zeile
+      const qz = cfg.quests.filter(q => einzeilig(q.name)).slice(0, QUEST_MAX)
+        .map(q => "Quest: " + einzeilig(q.name).replace(/[()]/g, "") + " (" + (q.projekte || []).join(", ") + ")");
+      const erste = z.findIndex(s => QUEST_RE.test(s)), alt = z.filter(s => QUEST_RE.test(s));
+      if (qz.join("\n") !== alt.join("\n")) {
+        z = z.filter(s => !QUEST_RE.test(s));
+        let pos = erste >= 0 ? Math.min(erste, z.length) : -1;
+        if (pos < 0) { const pr = z.findIndex(s => { const m = CFG_RE.exec(s); return m && m[2].toLowerCase() === "projekte"; }); pos = pr >= 0 ? pr + 1 : -1; }
+        if (pos < 0) {
+          const abschnitt = z.findIndex(s => /^###\s/.test(s));
+          pos = abschnitt >= 0 ? abschnitt : z.length;
+          while (pos > 0 && !z[pos - 1].trim()) pos--;
+          if (qz.length && pos > 0 && !istCfg(z[pos - 1])) { z.splice(pos, 0, ""); pos++; }
+          if (qz.length && pos < z.length && z[pos].trim()) z.splice(pos, 0, "");
+        }
+        z.splice(pos, 0, ...qz);
+      }
+    }
     while (z.length && !z[z.length - 1].trim()) z.pop();
     const prompt = (cfg.prompt || "").split(UMBRUCH_RE)
       .map(s => /^#/.test(s) || ZEILE_RE.test(s) ? " " + s : s);   // darf keinen Abschnitt und keine Aufgabe erzeugen
@@ -242,7 +270,97 @@ const BM = (() => {
         } else letzte.notiz += (letzte.notiz ? "\n" : "") + s;
       } else if (z.trim()) { frei[aktuell].push(z); letzte = null; }
     }
-    return {kopf, eintraege, frei, cfg: cfg || kopfLesen(kopf), crlf: /\r\n/.test(text.slice(0, 4000))};
+    return {kopf, eintraege, frei, cfg: cfg || kopfLesen(kopf), crlf: /\r\n/.test(text.slice(0, 4000)), stand: standLesen(frei)};
+  }
+
+  // Stand und Gesehen (E5, 30.11.2026, Jonas: "geraeteuebergreifend, nicht je Geraet"). Ein eigener Abschnitt am Ende
+  // der Board-Datei, den nur die Maske pflegt; damit gilt er auf jedem Geraet und in jeder Quelle (Datei, Kopie, PC-Dienst):
+  //   ### Board-Maske: Stand und Gesehen (nicht bearbeiten)
+  //   ^id JJJJ-MM-TT HH:MM pruefsumme Wer          letzte Aenderung je Karte (Wer "Datei" = von aussen geaendert)
+  //   Gesehen Name: ab JJJJ-MM-TT HH:MM blick JJJJ-MM-TT HH:MM id=pruefsumme ...
+  // "ab" ist das Ende des vorigen Besuchs, "blick" der letzte Blick, die Paare halten einzeln geoeffnete Karten fest.
+  // Fuer den Server und andere Leser sind das freie Zeilen im letzten Abschnitt; sie bleiben dort stehen.
+  const STAND_KOPF = "### Board-Maske: Stand und Gesehen (nicht bearbeiten)";
+  const STAND_KOPF_RE = /^###\s+Board-Maske:\s+Stand\b/i;
+  const STAND_RE = new RegExp("^\\^([0-9a-z]{4,12}) (" + ZEIT + ") ([0-9a-f]{8}) (\\S{1,40})\\s*$");
+  const GES_RE = new RegExp("^Gesehen ([^:]{1,40}): ab (" + ZEIT + ") blick (" + ZEIT + ")((?: [0-9a-z]{4,12}=[0-9a-f]{8})*)\\s*$");
+  function standLeer() { return {da: false, karten: new Map(), gesehen: new Map()}; }
+  function standLesen(frei) {
+    const st = standLeer();
+    for (const s of STATUS) {
+      const f = frei[s] || [], i = f.findIndex(z => STAND_KOPF_RE.test(z));
+      if (i < 0) continue;
+      st.da = true;
+      const rest = [];
+      for (const z of f.slice(i + 1)) {
+        let m;
+        if ((m = STAND_RE.exec(z))) st.karten.set(m[1], {t: m[2], h: m[3], wer: m[4]});
+        else if ((m = GES_RE.exec(z))) {
+          const karten = new Map();
+          for (const p of m[4].trim().split(" ").filter(Boolean)) { const [id, h] = p.split("="); karten.set(id, h); }
+          st.gesehen.set(m[1].trim(), {ab: m[2], blick: m[3], karten});
+        } else rest.push(z);   // fremde Zeile im Abschnitt: bleibt erhalten, rutscht davor
+      }
+      frei[s] = f.slice(0, i).concat(rest);
+    }
+    return st;
+  }
+  function standZeilen(st) {
+    if (!st || !st.da) return [];
+    const z = [STAND_KOPF];   // ohne Leerzeile davor: so schreibt es auch das Python-Original
+    for (const [id, k] of st.karten) z.push("^" + id + " " + k.t + " " + k.h + " " + k.wer);
+    for (const [name, g] of st.gesehen)
+      z.push("Gesehen " + name + ": ab " + g.ab + " blick " + g.blick + [...g.karten].map(([id, h]) => " " + id + "=" + h).join(""));
+    return z;
+  }
+  const werWort = (w) => einzeilig(w).replace(/\s/g, "_").slice(0, 40) || "Datei";
+  // Pruefsumme einer Karte (FNV-1a, 32 Bit): Status, Zeile, Beschreibung und Notiz
+  function pruefsumme(e) {
+    const s = e.status + "\n" + zeileAus(e) + "\n" + (e.beschreibung || "") + "\n" + (e.notiz || "");
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16).padStart(8, "0");
+  }
+  // Juengster Tag, an dem eine Karte sichtbar angefasst wurde: Felder und Datumsangaben der Notiz (TT.MM. ohne Jahr
+  // gilt im laufenden Jahr, liegt es in der Zukunft, im Vorjahr). Zukuenftige Termine zaehlen nicht. Grundlage fuer
+  // Karten ohne Eintrag im Stand-Abschnitt.
+  function letzterTag(e, heuteIso) {
+    let best = "";
+    const nimm = (iso) => { if (ISO_RE.test(iso) && iso <= heuteIso && iso > best) best = iso; };
+    for (const k of ["seit", "zuletzt", "fokus", "erledigt_am", "verworfen_am"]) if (e[k]) nimm(e[k]);
+    const j = Number(heuteIso.slice(0, 4)), p2 = (x) => String(x).padStart(2, "0");
+    for (const m of (e.notiz || "").matchAll(/(?:^|[\s(])(\d{1,2})\.(\d{1,2})\.(\d{4})?(?![\d.])/g)) {
+      const t = Number(m[1]), mo = Number(m[2]);
+      if (t < 1 || t > 31 || mo < 1 || mo > 12) continue;
+      let iso = (m[3] || j) + "-" + p2(mo) + "-" + p2(t);
+      if (!m[3] && iso > heuteIso) iso = (j - 1) + "-" + p2(mo) + "-" + p2(t);
+      nimm(iso);
+    }
+    return best || heuteIso;
+  }
+  // Stand nachziehen: jede Karte mit neuer Pruefsumme bekommt Zeit und Wer. Beim ersten Mal (kein Abschnitt) gilt der
+  // Bestand als Grundlage (angelegt/erledigt um 00:00, Wer "Datei"). Abgeschlossene Karten aelter als 30 Tage fallen raus.
+  // zeitVon(id, h) darf eine frueher bemerkte Zeit liefern. Gibt true zurueck, wenn sich etwas geaendert hat.
+  function standPflegen(m, wer, zeit, zeitVon) {
+    if (!m.stand) m.stand = standLeer();
+    const st = m.stand, erst = !st.da, neu = new Map();
+    const grenze = datumZuIso(new Date(isoZuDatum(zeit.slice(0, 10)).getTime() - 30 * 864e5));
+    let anders = erst;
+    for (const e of m.eintraege) {
+      const zu = e.status === "Erledigt" ? e.erledigt_am : e.status === "Verworfen" ? e.verworfen_am : "";
+      if (zu && zu < grenze) continue;
+      const h = pruefsumme(e), alt = st.karten.get(e.id);
+      if (alt && alt.h === h) { neu.set(e.id, alt); continue; }
+      anders = true;
+      if (erst) neu.set(e.id, {t: (zu || letzterTag(e, zeit.slice(0, 10))) + " 00:00", h, wer: "Datei"});
+      else neu.set(e.id, {t: (zeitVon && zeitVon(e.id, h)) || zeit, h, wer: werWort(wer)});
+    }
+    if (neu.size !== st.karten.size) anders = true;
+    st.karten = neu;
+    st.da = true;
+    for (const g of st.gesehen.values())      // Gesehen-Paare, die nicht mehr zur Karte passen, sind ueberholt
+      for (const [id, h] of g.karten) { const k = neu.get(id); if (!k || k.h !== h || k.t <= g.ab) g.karten.delete(id); }
+    return anders;
   }
 
   function zeileAus(e) {
@@ -273,6 +391,7 @@ const BM = (() => {
       }
       z.push(...(m.frei[s] || []));
     }
+    z.push(...standZeilen(m.stand));
     return z.join(m.crlf ? "\r\n" : "\n") + (m.crlf ? "\r\n" : "\n");
   }
 
@@ -364,6 +483,6 @@ const BM = (() => {
 
   return {STATUS, KEIN_FOKUS, ZU, AUFWAND, FOKUS_MAX, TITEL_LANG, ISO_RE, ALLE_RE, PROJ_RE, leer, lesen, schreiben, zeileAus,
     normalisieren, naechstes, tageBis, abhaken, verschieben, titelKurz, mehrzeilig, einzeilig, kopfLesen, kopfSchreiben, neueDatei, liste,
-    kurzLesen, kurzNeu, kurzGelesen, KURZ_ID_RE};
+    kurzLesen, kurzNeu, kurzGelesen, KURZ_ID_RE, QUEST_MAX, standLeer, standPflegen, pruefsumme, werWort, letzterTag};
 })();
 if (typeof module !== "undefined") module.exports = BM;
