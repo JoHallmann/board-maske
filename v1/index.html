@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-B22ctxsnjTECSqyIC8sM1tRfCQp82B1S9AMvYB0dkVI='; style-src 'sha256-qHe2pSK1+xjwLRkyw6EytGRh5ymtdZWSoNEh3EXcF+w='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PzYDW7WyBsaeeqRFDXTKFIMj6ptJxejhTKs9vS/8fGY='; style-src 'sha256-UKYAdk96VOdsDKn4NCTSYgwliSHKCTcIFBdnFK2kIZs='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -359,6 +359,14 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .anh img { width: 108px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--rand); }
 .anh .anhdatei { font-size: 34px; line-height: 80px; }
 .anh .anhname { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anh.offen img, .anh.offen .anhdatei { outline: 2px solid var(--akzent); outline-offset: 1px; border-radius: 8px; }
+.anhvorschau { margin: 6px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.anhvorschau img { max-width: 100%; max-height: 70vh; object-fit: contain; align-self: flex-start; border-radius: 8px; border: 1px solid var(--rand); }
+.anhvorschau iframe { width: 100%; height: 70vh; border: 1px solid var(--rand); border-radius: 8px; background: #fff; }
+.anhvorschau video { width: 100%; max-height: 70vh; border-radius: 8px; }
+.anhvorschau audio { width: 100%; }
+.anhvorschau a.knopf { display: inline-flex; align-items: center; font-size: 13.5px; padding: 6px 12px; border: 1px solid var(--rand); border-radius: 8px; background: var(--chip); text-decoration: none; color: var(--text); }
+.anhvorschau pre { max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 8px 10px; border: 1px solid var(--rand); border-radius: 8px; font-size: 13px; }
 .anh.fehlt { color: var(--rot); width: auto; }
 </style>
 </head>
@@ -2104,6 +2112,21 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   // anhaenge/<id>/ neben der Datei und stehen als Notizzeile "Anhang: anhaenge/<id>/datei (Name TT.MM. HH:MM)".
   const ANHANG_RE = /^\s*(?:[-*]\s+)?Anhang:\s+(anhaenge\/[0-9a-z]{4,12}\/[^\s()]+)(?:\s+\(([^()]*)\))?\s*$/;
   const BILD_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
+  // ^1e3819 (Jonas 30.11. 16:54): Anhaenge in der Karte ansehen statt nur herunterladen. Der Typ kommt aus der Endung und
+  // wird fest gesetzt, so wird z. B. eine als .pdf benannte HTML-Datei nie als Seite ausgefuehrt. SVG und HTML bleiben Download.
+  const ANSICHT = [
+    [BILD_RE, "bild", {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp"}],
+    [/\.pdf$/i, "pdf", {pdf: "application/pdf"}],
+    [/\.(mp4|webm|m4v|mov)$/i, "video", {mp4: "video/mp4", webm: "video/webm", m4v: "video/mp4", mov: "video/quicktime"}],
+    [/\.(mp3|m4a|wav|ogg|opus|aac)$/i, "audio", {mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", aac: "audio/aac"}],
+    [/\.(txt|md|csv|log|json)$/i, "text", {}],
+  ];
+  const TEXT_MAX = 200 * 1024;
+  function ansicht(name) {
+    const end = (name.match(/\.([^.]+)$/) || ["", ""])[1].toLowerCase();
+    for (const [re, art, typen] of ANSICHT) if (re.test(name)) return {art, typ: typen[end] || "text/plain"};
+    return null;
+  }
   let blobUrls = [];
   function ordnerGeht() { return KANN_ORDNER && !!Q && Q.art === "handle"; }
   // Chrome sperrt Downloads, Dokumente und Desktop als ganzen Ordner (^1e3819). Liegt die Board-Datei dort, reicht der
@@ -2186,13 +2209,34 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
           onclick: () => ordnerHandle(true).then(h => h && detail(e.id))}));
         return;
       }
+      const vorschau = el("div", {class: "anhvorschau", hidden: true});
+      inhalt.after(vorschau);
+      let offen = null;
+      const zeigen = async (link, a, f, url, an) => {
+        for (const l of inhalt.querySelectorAll(".anh.offen")) l.classList.remove("offen");
+        if (offen === link) { offen = null; vorschau.hidden = true; vorschau.replaceChildren(); return; }
+        offen = link; link.classList.add("offen");
+        let teil;
+        if (an.art === "bild") teil = el("img", {src: url, alt: a.name});
+        else if (an.art === "pdf") teil = el("iframe", {src: url, title: a.name});
+        else if (an.art === "video") teil = el("video", {src: url, controls: true, preload: "metadata"});
+        else if (an.art === "audio") teil = el("audio", {src: url, controls: true, preload: "metadata"});
+        else teil = el("pre", {text: f.size > TEXT_MAX ? (await f.slice(0, TEXT_MAX).text()) + "\n…" : await f.text()});
+        vorschau.replaceChildren(teil, el("div", {class: "mreihe"},
+          el("a", {class: "knopf", href: url, download: a.name, text: "⬇ Herunterladen"}),
+          el("button", {type: "button", text: "Vorschau schließen", onclick: () => zeigen(link, a, f, url, an)})));
+        vorschau.hidden = false;
+        vorschau.scrollIntoView({block: "nearest"});
+      };
       for (const a of liste) {
         try {
-          const f = await dateiIm(dir, a.pfad), url = URL.createObjectURL(f);
+          const f = await dateiIm(dir, a.pfad), an = ansicht(a.name);
+          const url = URL.createObjectURL(an ? new Blob([f], {type: an.typ}) : f);
           blobUrls.push(url);
-          const link = el("a", {class: "anh", href: url, download: a.name, title: a.titel || a.name},
-            BILD_RE.test(a.name) ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: "📄"}),
+          const link = el("a", {class: "anh", href: url, download: a.name, title: (a.titel || a.name) + (an ? " (antippen für die Vorschau)" : "")},
+            an && an.art === "bild" ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: an ? {pdf: "📕", video: "🎬", audio: "🎵", text: "📝"}[an.art] : "📄"}),
             el("span", {class: "anhname", text: a.name}));
+          if (an) link.addEventListener("click", (ev) => { ev.preventDefault(); zeigen(link, a, f, url, an); });
           inhalt.append(link);
         } catch (err) { inhalt.append(el("div", {class: "anh fehlt", text: "fehlt: " + a.name})); }
       }

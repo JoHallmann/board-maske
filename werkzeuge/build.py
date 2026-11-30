@@ -29,7 +29,7 @@ def sha(text):
 
 
 def csp(js, css):
-    teile = ["default-src 'none'", "style-src " + sha(css), "img-src data: blob:", "media-src blob:", "connect-src 'none'",
+    teile = ["default-src 'none'", "style-src " + sha(css), "img-src data: blob:", "media-src blob:", "frame-src blob:", "connect-src 'none'",
              "form-action 'none'", "base-uri 'none'", "object-src 'none'"]
     if js:
         teile.insert(1, "script-src " + sha(js))

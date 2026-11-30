@@ -429,6 +429,19 @@ async function main() {
   const vorher2 = waehler().length;
   await echtKlick(".anhplus"); await warte(500);
   pruefe("Anhang: danach öffnet ein Klick direkt die Dateiwahl", waehler().length === vorher2 + 1 && await ev("window.__ordnerWahl === 1"));
+  // ^1e3819 Fund 4: Vorschau in der Karte (Bild, PDF), Herunterladen bleibt
+  const pdf = path.join(TMP, "brief.pdf");
+  fs.writeFileSync(pdf, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+  if (waehler().length > vorher2) await c("DOM.setFileInputFiles", {files: [pdf], backendNodeId: waehler().pop().params.backendNodeId});
+  pruefe("Vorschau: PDF ist angehängt", await bis("document.querySelectorAll('.anhliste .anh').length === 2"));
+  await echtKlick(".anhliste .anh img"); await warte(500);
+  pruefe("Vorschau: Bild öffnet sich groß in der Karte, mit Herunterladen", await ev("!!document.querySelector('.anhvorschau:not([hidden]) img') && (document.querySelector('.anhvorschau a[download]') || {}).getAttribute('download') === 'foto_1.png'"));
+  await echtKlick(".anhvorschau button"); await warte(300);
+  pruefe("Vorschau: schließt wieder", await ev("document.querySelector('.anhvorschau').hidden && !document.querySelector('.anh.offen')"));
+  await echtKlick('.anhliste a.anh:nth-of-type(2)'); await warte(1200);
+  pruefe("Vorschau: PDF öffnet sich eingebettet (Typ application/pdf)", await ev("(() => { const f = document.querySelector('.anhvorschau:not([hidden]) iframe'); return !!f && f.getAttribute('title') === 'brief.pdf' && (f.contentDocument || {}).contentType === 'application/pdf'; })()"),
+    await ev("(() => { const f = document.querySelector('.anhvorschau iframe'); return f ? f.getAttribute('title') + ' ' + (f.contentDocument || {}).contentType : 'kein iframe'; })()"));
+  await foto("pc_anhang_vorschau_pdf");
   await c("Page.setInterceptFileChooserDialog", {enabled: false});
   await c("Page.removeScriptToEvaluateOnNewDocument", {identifier: stubId});
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);

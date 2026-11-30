@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-qHe2pSK1+xjwLRkyw6EytGRh5ymtdZWSoNEh3EXcF+w='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-UKYAdk96VOdsDKn4NCTSYgwliSHKCTcIFBdnFK2kIZs='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -357,6 +357,14 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .anh img { width: 108px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--rand); }
 .anh .anhdatei { font-size: 34px; line-height: 80px; }
 .anh .anhname { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anh.offen img, .anh.offen .anhdatei { outline: 2px solid var(--akzent); outline-offset: 1px; border-radius: 8px; }
+.anhvorschau { margin: 6px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.anhvorschau img { max-width: 100%; max-height: 70vh; object-fit: contain; align-self: flex-start; border-radius: 8px; border: 1px solid var(--rand); }
+.anhvorschau iframe { width: 100%; height: 70vh; border: 1px solid var(--rand); border-radius: 8px; background: #fff; }
+.anhvorschau video { width: 100%; max-height: 70vh; border-radius: 8px; }
+.anhvorschau audio { width: 100%; }
+.anhvorschau a.knopf { display: inline-flex; align-items: center; font-size: 13.5px; padding: 6px 12px; border: 1px solid var(--rand); border-radius: 8px; background: var(--chip); text-decoration: none; color: var(--text); }
+.anhvorschau pre { max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 8px 10px; border: 1px solid var(--rand); border-radius: 8px; font-size: 13px; }
 .anh.fehlt { color: var(--rot); width: auto; }
 </style>
 </head>
