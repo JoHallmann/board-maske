@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8K4TDJjt1SBRwJ+ItHQoazBMok6hpxm6/Wr37S6kkl0='; style-src 'sha256-qHe2pSK1+xjwLRkyw6EytGRh5ymtdZWSoNEh3EXcF+w='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-B22ctxsnjTECSqyIC8sM1tRfCQp82B1S9AMvYB0dkVI='; style-src 'sha256-qHe2pSK1+xjwLRkyw6EytGRh5ymtdZWSoNEh3EXcF+w='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -1454,6 +1454,8 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
 
   // Offene Frage an mich: letzte Zeile "BRAUCHT <ich>" in der Notiz, danach noch keine Antwortzeile von mir.
   const ENT_ZEILE = /^\s*(?:[-*]\s+)?([A-Z]{0,2}\d{1,3})[.):]?\s+(\S.*)$/;
+  // Vermerk beim Wiederoeffnen (statusSetzen): danach gilt keine fruehere Frage mehr, fuer keinen Namen
+  const WIEDER_RE = /\(Board\): Wieder geöffnet, die Frage von davor ist erledigt\./;
   function frageInfo(e, name = ich()) {
     if (!name || BM.ZU(e.status) || !e.notiz) return null;
     const z = e.notiz.split("\n");
@@ -2016,7 +2018,6 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   // Status setzen. Wird eine geschlossene Karte wieder geoeffnet, gilt eine Frage von vor dem Schliessen als erledigt
   // (^1e3819): sonst lebt sie als "Frage an Dich" wieder auf und verdraengt das Notizfeld. Die Zeile "(Board)" zaehlt
   // auch im Original-Board als Antwort, in der Maske beendet sie die Frage fuer alle Namen.
-  const WIEDER_RE = /\(Board\): Wieder geöffnet, die Frage von davor ist erledigt\./;
   function statusSetzen(x, s) {
     const war = BM.ZU(x.status);
     x.status = s;

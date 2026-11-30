@@ -556,6 +556,8 @@
 
   // Offene Frage an mich: letzte Zeile "BRAUCHT <ich>" in der Notiz, danach noch keine Antwortzeile von mir.
   const ENT_ZEILE = /^\s*(?:[-*]\s+)?([A-Z]{0,2}\d{1,3})[.):]?\s+(\S.*)$/;
+  // Vermerk beim Wiederoeffnen (statusSetzen): danach gilt keine fruehere Frage mehr, fuer keinen Namen
+  const WIEDER_RE = /\(Board\): Wieder geöffnet, die Frage von davor ist erledigt\./;
   function frageInfo(e, name = ich()) {
     if (!name || BM.ZU(e.status) || !e.notiz) return null;
     const z = e.notiz.split("\n");
@@ -1118,7 +1120,6 @@
   // Status setzen. Wird eine geschlossene Karte wieder geoeffnet, gilt eine Frage von vor dem Schliessen als erledigt
   // (^1e3819): sonst lebt sie als "Frage an Dich" wieder auf und verdraengt das Notizfeld. Die Zeile "(Board)" zaehlt
   // auch im Original-Board als Antwort, in der Maske beendet sie die Frage fuer alle Namen.
-  const WIEDER_RE = /\(Board\): Wieder geöffnet, die Frage von davor ist erledigt\./;
   function statusSetzen(x, s) {
     const war = BM.ZU(x.status);
     x.status = s;
