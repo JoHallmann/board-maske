@@ -53,7 +53,7 @@ const BM = (() => {
   const KURZ_ID_RE = /^k[0-9a-f]{6}$/;
   // Quests (E2, 30.11.2026): hoechstens drei Ziele im Kopf, je eine Zeile "Quest: Name (projekt1, projekt2)".
   // Eine Karte gehoert ueber ihr Projekt zur Quest.
-  const QUEST_RE = /^(>\s*)?(?:[-*]\s+)?\**Quest\**\s*:\**\s*(.*?)\s*\(([^()]*)\)\s*$/i;
+  const QUEST_RE = /^(>\s*)?\**Quest\**\s*:\**\s*(.*?)\s*\(([^()]*)\)\s*$/i;
   const QUEST_MAX = 3;
   function kopfLesen(kopf) {
     const k = {titel: "", namen: [], projekte: [], quests: [], prompt: "", claude: false, inbox: "", online: "", kurz: []};
@@ -299,7 +299,7 @@ const BM = (() => {
           const karten = new Map();
           for (const p of m[4].trim().split(" ").filter(Boolean)) { const [id, h] = p.split("="); karten.set(id, h); }
           st.gesehen.set(m[1].trim(), {ab: m[2], blick: m[3], karten});
-        } else rest.push(z);   // fremde Zeile im Abschnitt: bleibt erhalten, rutscht davor
+        } else if (!/^Gesehen /.test(z)) rest.push(z);   // fremde Zeile im Abschnitt: bleibt erhalten, rutscht davor
       }
       frei[s] = f.slice(0, i).concat(rest);
     }
@@ -313,7 +313,7 @@ const BM = (() => {
       z.push("Gesehen " + name + ": ab " + g.ab + " blick " + g.blick + [...g.karten].map(([id, h]) => " " + id + "=" + h).join(""));
     return z;
   }
-  const werWort = (w) => einzeilig(w).replace(/\s/g, "_").slice(0, 40) || "Datei";
+  const werWort = (w) => einzeilig(w).replace(/[\s:()]/g, "_").slice(0, 40) || "Datei";
   // Pruefsumme einer Karte (FNV-1a, 32 Bit): Status, Zeile, Beschreibung und Notiz
   function pruefsumme(e) {
     const s = e.status + "\n" + zeileAus(e) + "\n" + (e.beschreibung || "") + "\n" + (e.notiz || "");
