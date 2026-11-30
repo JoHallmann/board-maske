@@ -442,6 +442,28 @@ async function main() {
   pruefe("Vorschau: PDF öffnet sich eingebettet (Typ application/pdf)", await ev("(() => { const f = document.querySelector('.anhvorschau:not([hidden]) iframe'); return !!f && f.getAttribute('title') === 'brief.pdf' && (f.contentDocument || {}).contentType === 'application/pdf'; })()"),
     await ev("(() => { const f = document.querySelector('.anhvorschau iframe'); return f ? f.getAttribute('title') + ' ' + (f.contentDocument || {}).contentType : 'kein iframe'; })()"));
   await foto("pc_anhang_vorschau_pdf");
+  // Review: Vorschau bleibt nach Neuaufbau der Karte (eigene Notiz) offen
+  await tippe(".nbox textarea", "PDF angesehen"); await ev("document.activeElement.blur()"); await klickText(".nbox button", "➤ Senden"); await warte(1500);
+  pruefe("Vorschau: bleibt offen, wenn die Karte neu gebaut wird", await bis("(() => { const f = document.querySelector('.anhvorschau:not([hidden]) iframe'); return !!f && f.getAttribute('title') === 'brief.pdf' && document.querySelectorAll('.anh.offen').length === 1; })()"));
+  // Text, HTML und SVG: Text als Vorschau, HTML und SVG nur Download
+  fs.writeFileSync(path.join(TMP, "notiz.txt"), "Zeile eins\n<b>kein HTML</b>\n");
+  fs.writeFileSync(path.join(TMP, "seite.html"), "<script>parent.__boese = 1</script>");
+  fs.writeFileSync(path.join(TMP, "bild.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><script>parent.__boese = 1</script></svg>');
+  const vorher3 = waehler().length;
+  await echtKlick(".anhplus"); await warte(500);
+  if (waehler().length > vorher3) await c("DOM.setFileInputFiles", {files: ["notiz.txt", "seite.html", "bild.svg"].map(n => path.join(TMP, n)), backendNodeId: waehler().pop().params.backendNodeId});
+  pruefe("Vorschau: Text, HTML und SVG sind angehängt", await bis("document.querySelectorAll('.anhliste .anh').length === 5"));
+  const kachel = (n) => `[...document.querySelectorAll('.anhliste a.anh')].find(x => x.querySelector('.anhname').textContent === ${JSON.stringify(n)})`;
+  pruefe("Vorschau: HTML und SVG ohne Vorschau, nur Download", await ev(`["seite.html", "bild.svg"].every(n => { const k = ${kachel("NAME")}; return k && !/Vorschau/.test(k.title) && k.hasAttribute('download'); })`.replace(/"NAME"/g, "n")));
+  await ev(`${kachel("notiz.txt")}.click()`); await warte(500);
+  pruefe("Vorschau: Wechsel von PDF zu Text zeigt den Text, nur eine Kachel markiert", await ev("(() => { const v = document.querySelector('.anhvorschau:not([hidden])'); return !!v && !v.querySelector('iframe') && (v.querySelector('pre') || {}).textContent === 'Zeile eins\\n<b>kein HTML</b>\\n' && !v.querySelector('pre b') && document.querySelectorAll('.anh.offen').length === 1; })()"),
+    await ev("(document.querySelector('.anhvorschau pre') || {}).textContent"));
+  await klickText(".anhvorschau button", "Vorschau schließen"); await warte(300);
+  await ev(`(() => { const k = ${kachel("notiz.txt")}; k.click(); k.click(); })()`); await warte(500);
+  pruefe("Vorschau: Doppelklick auf Text bleibt stimmig (auf, gleich wieder zu)", await ev("document.querySelector('.anhvorschau').hidden && !document.querySelector('.anh.offen')"));
+  await ev(`${kachel("notiz.txt")}.click()`); await warte(500);
+  await klickText(".anhvorschau button", "Vorschau schließen"); await warte(300);
+  pruefe("Vorschau: danach öffnet und schließt sie normal, nichts ausgeführt", await ev("document.querySelector('.anhvorschau').hidden && !document.querySelector('.anh.offen') && !window.__boese"));
   await c("Page.setInterceptFileChooserDialog", {enabled: false});
   await c("Page.removeScriptToEvaluateOnNewDocument", {identifier: stubId});
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
