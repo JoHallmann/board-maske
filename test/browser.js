@@ -221,9 +221,10 @@ async function main() {
     await ev("[...document.querySelectorAll('.werwahl button')].map(b => b.textContent).join(',')"));
   await foto("pc_neu_an_ki");
   await klick(".knoepfe .anki"); await warte(300);
-  pruefe("1e3819: „An KI“ ohne Titel legt nichts an und sagt warum", await ev("!document.querySelector('.panel .fehltext').hidden && document.querySelector('.panel form') !== null"));
+  pruefe("1e3819: „An KI“ ohne Titel legt nichts an, sagt warum und lässt Wer stehen", await ev("!document.querySelector('.panel .fehltext').hidden && document.querySelector('.panel form') !== null && document.querySelector('.panel input[aria-label=Wer]').value === 'Anna' && !document.querySelector('.panel input[type=checkbox]').checked"));
   await ev(`(() => { const i = document.querySelector('.panel form input'); i.value = 'Für die KI angelegt'; })()`);
-  await klick(".knoepfe .anki"); await warte(1200);
+  await ev("(() => { const b = document.querySelector('.knoepfe .anki'); b.click(); b.click(); })()"); await warte(1200);
+  pruefe("1e3819: Doppelklick auf „An KI“ legt nur einmal an", datei().split("\n").filter(z => z.includes("Für die KI angelegt")).length === 1);
   const neuKi = datei().split("\n").find(z => z.includes("Für die KI angelegt")) || "";
   pruefe("1e3819: „An KI“ legt mit @KI und allein:ja an", /^- \[ \] Für die KI angelegt @KI allein:ja seit:\d{4}-\d{2}-\d{2} \^[0-9a-f]{6}$/.test(neuKi), neuKi);
   await klick("#neuBtn"); await bis("document.querySelector('.panel form') !== null");
@@ -244,6 +245,13 @@ async function main() {
   await klickText(".panel .mreihe button", "Offen"); await warte(200);
   await klickText(".panel button", "Status ändern"); await warte(1200);
   pruefe("1e3819: auch über Status „Offen“ bleibt das Notizfeld", await ev("document.querySelector('.nbox textarea') !== null") && zeilenVon("fe0003").filter(z => /Wieder geöffnet/.test(z)).length === 1, zeilenVon("fe0003").join(" | "));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  // Frage an eine andere Person (Ben), Anna oeffnet wieder: Vermerk trotzdem, sonst lebt Bens Frage bei ihm wieder auf
+  fs.writeFileSync(BOARD, datei().replace("## Erledigt\n", "## Erledigt\n- [x] Alte Frage an Ben #arbeit @Ben erledigt:2026-11-20 ^fe0004\n  Stand 20.11. 10:00: BRAUCHT BEN: Welche Größe? Empfehlung: M\n"));
+  await bis(`document.querySelector('.karte[data-id="fe0004"]') !== null`, 9000);
+  await klick('.karte[data-id="fe0004"]'); await warte(300);
+  await klickText(".dhaupt button", "Wieder öffnen"); await warte(1200);
+  pruefe("1e3819: Wieder öffnen beendet auch die Frage an eine andere Person", /^  Anna \d\d\.\d\d\. \d\d:\d\d \(Board\): Wieder geöffnet, die Frage von davor ist erledigt\.$/.test(zeilenVon("fe0004").pop()), zeilenVon("fe0004").join(" | "));
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
 
   // Fremde Aenderung waehrend die Seite offen ist (KI schreibt in die Datei), dann eigene Aenderung: nichts geht verloren
@@ -412,7 +420,9 @@ async function main() {
   await warte(1500);
   const opfs = await ev(`(async () => { const r = await navigator.storage.getDirectory(); const t = await (await (await r.getFileHandle("board.md")).getFile()).text();
     let da = false; try { await (await (await r.getDirectoryHandle("anhaenge")).getDirectoryHandle("beef01")).getFileHandle("foto_1.png"); da = true; } catch (e) { da = false; }
-    return {zeile: (t.match(/^  Anhang: .*$/m) || [""])[0], da}; })()`);
+    let marke = ""; try { marke = await (await (await (await r.getDirectoryHandle("anhaenge")).getFileHandle(".board-maske")).getFile()).text(); } catch (e) {}
+    return {zeile: (t.match(/^  Anhang: .*$/m) || [""])[0], da, marke}; })()`);
+  pruefe("Anhang: Ordner „anhaenge“ trägt die Marke mit dem Board-Namen", opfs.marke.trim() === "board.md", JSON.stringify(opfs.marke));
   pruefe("Anhang: Datei liegt in anhaenge/beef01, Zeile in der Notiz", opfs.da && /^  Anhang: anhaenge\/beef01\/foto_1\.png \(Anna \d\d\.\d\d\. \d\d:\d\d\)$/.test(opfs.zeile), JSON.stringify(opfs));
   pruefe("Anhang: Bild erscheint in der Karte", await bis("document.querySelector('.anhliste .anh img') !== null"));
   await foto("pc_anhang");

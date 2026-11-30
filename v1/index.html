@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oWn2X5lm/BsWlsrGXizlY/QyoGn9okJrc6otSjvY7PI='; style-src 'sha256-qHe2pSK1+xjwLRkyw6EytGRh5ymtdZWSoNEh3EXcF+w='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8K4TDJjt1SBRwJ+ItHQoazBMok6hpxm6/Wr37S6kkl0='; style-src 'sha256-qHe2pSK1+xjwLRkyw6EytGRh5ymtdZWSoNEh3EXcF+w='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -1454,8 +1454,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
 
   // Offene Frage an mich: letzte Zeile "BRAUCHT <ich>" in der Notiz, danach noch keine Antwortzeile von mir.
   const ENT_ZEILE = /^\s*(?:[-*]\s+)?([A-Z]{0,2}\d{1,3})[.):]?\s+(\S.*)$/;
-  function frageInfo(e) {
-    const name = ich();
+  function frageInfo(e, name = ich()) {
     if (!name || BM.ZU(e.status) || !e.notiz) return null;
     const z = e.notiz.split("\n");
     const braucht = new RegExp("\\bbraucht\\s+" + escRe(name) + "\\b\\s*:?", "i");
@@ -1463,7 +1462,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     let i = -1;
     for (let k = z.length - 1; k >= 0; k--) if (braucht.test(z[k])) { i = k; break; }
     if (i < 0) return null;
-    for (let k = i + 1; k < z.length; k++) if (antwort.test(z[k])) return null;
+    for (let k = i + 1; k < z.length; k++) if (antwort.test(z[k]) || WIEDER_RE.test(z[k])) return null;
     const nach = z[i].slice(z[i].search(braucht)).replace(braucht, "").trim();
     const ep = nach.search(/Empfehlung\s*:/i);
     const info = {frage: (ep >= 0 ? nach.slice(0, ep) : nach).trim(), empf: ep >= 0 ? nach.slice(ep).replace(/^Empfehlung\s*:\s*/i, "").trim() : "", liste: [], notizen: []};
@@ -2016,11 +2015,12 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
 
   // Status setzen. Wird eine geschlossene Karte wieder geoeffnet, gilt eine Frage von vor dem Schliessen als erledigt
   // (^1e3819): sonst lebt sie als "Frage an Dich" wieder auf und verdraengt das Notizfeld. Die Zeile "(Board)" zaehlt
-  // auch im Original-Board als Antwort.
+  // auch im Original-Board als Antwort, in der Maske beendet sie die Frage fuer alle Namen.
+  const WIEDER_RE = /\(Board\): Wieder geöffnet, die Frage von davor ist erledigt\./;
   function statusSetzen(x, s) {
     const war = BM.ZU(x.status);
     x.status = s;
-    if (war && !BM.ZU(s) && ich() && frageInfo(x)) x.notiz += "\n" + ich() + " " + stempel() + " (Board): Wieder geöffnet, die Frage von davor ist erledigt.";
+    if (war && !BM.ZU(s) && ich() && [ich()].concat(namen()).some(n => frageInfo(x, n))) x.notiz += "\n" + ich() + " " + stempel() + " (Board): Wieder geöffnet, die Frage von davor ist erledigt.";
   }
 
   // Statuswechsel fragt nach einer kurzen Notiz (E1, freiwillig)
@@ -2109,6 +2109,15 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   // Ordner "anhaenge" daneben: dann ist nur er verbunden (ordnerNurAnh), [[Wiki]]-Links brauchen weiter den ganzen Ordner.
   let ordnerNurAnh = false;
   const ORDNER_HILFE = "Beim ersten Mal fragt der Browser nach dem Ordner, in dem die Board-Datei liegt. Liegt sie direkt in Downloads, Dokumente oder Desktop, lässt der Browser das nicht zu: dann dort einen Ordner „anhaenge“ anlegen und diesen wählen.";
+  const MARKE = ".board-maske";
+  async function markeLesen(h) {
+    try { return (await (await (await h.getFileHandle(MARKE)).getFile()).text()).trim(); } catch (e) { return null; }
+  }
+  // Gehoert der Ordner zu dieser Board-Datei? Ganzer Ordner: die Datei liegt darin. Ordner "anhaenge": seine Marke nennt sie.
+  async function ordnerPasst(h, nurAnh) {
+    if (nurAnh) return (await markeLesen(h)) === Q.name;
+    try { return await (await h.getFileHandle(Q.name)).isSameEntry(Q.handle); } catch (e) { return false; }
+  }
   async function ordnerHandle(fragen, neu) {
     if (!ordnerGeht()) return null;
     const g = await DB.get("ordner");
@@ -2116,16 +2125,20 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     if (h) {
       let r = await h.queryPermission({mode: "readwrite"});
       if (r !== "granted" && fragen) r = await h.requestPermission({mode: "readwrite"});
-      if (r === "granted") { ordnerNurAnh = !!g.nurAnh; return h; }
+      if (r === "granted" && await ordnerPasst(h, !!g.nurAnh)) { ordnerNurAnh = !!g.nurAnh; return h; }
       if (!fragen) return null;
     }
     if (!fragen) return null;
     try { h = await window.showDirectoryPicker({mode: "readwrite", startIn: Q.handle}); }
     catch (e) { if (e.name !== "AbortError") fehler(e); return null; }
-    let passt = false;
-    try { passt = await (await h.getFileHandle(Q.name)).isSameEntry(Q.handle); } catch (e) { passt = false; }
+    const passt = await ordnerPasst(h, false);
     const nurAnh = !passt && h.name.toLowerCase() === "anhaenge";
     if (!passt && !nurAnh) { hinweis("Bitte den Ordner wählen, in dem „" + Q.name + "“ liegt, oder darin den Ordner „anhaenge“."); return null; }
+    if (nurAnh) {
+      const marke = await markeLesen(h);
+      if (marke && marke !== Q.name) { hinweis("Dieser Ordner „anhaenge“ gehört zu „" + marke + "“. Bitte den Ordner „anhaenge“ neben „" + Q.name + "“ wählen."); return null; }
+      if (!marke) { const w = await (await h.getFileHandle(MARKE, {create: true})).createWritable(); await w.write(Q.name + "\n"); await w.close(); }
+    }
     await DB.set("ordner", {handle: h, fuer: Q.name, nurAnh});
     ordnerNurAnh = nurAnh;
     return h;
@@ -2406,26 +2419,30 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
       allein: f.allein.checked, notiz: BM.mehrzeilig(f.notiz.value),
     });
     const alt = lies();
-    const speichern = () => {
-      const w = lies();
+    let laeuft = false;
+    const speichern = (vorgabe) => {
+      if (laeuft) return;
+      const w = Object.assign(lies(), vorgabe || {});
       if (!w.text) { fehlt.textContent = "Bitte einen Titel eingeben."; fehlt.hidden = false; f.text.focus(); return; }
       if (w.projekt && !BM.PROJ_RE.test("#" + w.projekt)) { fehlt.textContent = "Projekt nur aus Buchstaben, Ziffern, - und _ (mit Buchstabe vorn)."; fehlt.hidden = false; return; }
       const kuerzen = (x) => {
         if (x.text.length > BM.TITEL_LANG) { x.beschreibung = x.text + (x.beschreibung ? "\n" + x.beschreibung : ""); x.text = BM.titelKurz(x.text); }
       };
+      laeuft = true;
+      const fertig = () => { laeuft = false; };
       if (neu) {
         aendern(m => {
           const x = Object.assign(BM.leer(w.status), w, {seit: heute()});
           kuerzen(x);
           m.eintraege.unshift(x);
           return x;
-        }, "Angelegt").then(x => { if (x) { zustand.tab = x.status; ebeneWeg(); render(); } });
+        }, "Angelegt").then(x => { if (x) { zustand.tab = x.status; ebeneWeg(); render(); } }).finally(fertig);
       } else {
         mitEintrag(e.id, x => {
           for (const k of Object.keys(w)) if (w[k] !== alt[k] && k !== "status") x[k] = w[k];
           if (w.status !== alt.status) statusSetzen(x, w.status);
           kuerzen(x);
-        }, "Gespeichert").then(r => r && detail(e.id));
+        }, "Gespeichert").then(r => r && detail(e.id)).finally(fertig);
       }
     };
     // ^1e3819: Zustaendig per Knopf waehlen (die Vorschlagsliste zeigt bei vorbelegtem Namen nur diesen) und direkt an die KI geben
@@ -2436,10 +2453,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     f.wer.addEventListener("input", werMarkieren);
     werMarkieren();
     const anKi = neu && ki ? el("button", {type: "button", class: "anki", text: "An " + ki.charAt(0).toUpperCase() + ki.slice(1),
-      title: "Setzt @" + ki + " und „Allein machbar“ und legt die Aufgabe an", onclick: () => {
-        if (!BM.einzeilig(f.text.value)) { fehlt.textContent = "Erst den Titel eintragen."; fehlt.hidden = false; f.text.focus(); return; }
-        f.wer.value = ki; f.allein.checked = true; werMarkieren(); speichern();
-      }}) : null;
+      title: "Legt die Aufgabe mit @" + ki + " und „Allein machbar“ an", onclick: () => speichern({wer: ki, allein: true})}) : null;
     const feld = (t, x) => [el("label", {text: t}), x];
     const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); speichern(); }},
       feld("Titel", f.text),
