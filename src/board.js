@@ -131,6 +131,7 @@
   }
   async function quelleSchreiben(text) {
     if (Q.art === "handle") {
+      if (Q.lastMod !== undefined && (await Q.handle.getFile()).lastModified !== Q.lastMod) { const e = new Error("Die Datei wurde gerade woanders geändert."); e.konflikt = true; throw e; }
       const w = await Q.handle.createWritable();   // schreibt in eine Zwischendatei, ersetzt erst beim Schliessen
       await w.write(text);
       await w.close();
@@ -413,10 +414,10 @@
 
   // Markdown in Notizen, Beschreibung und Wiki-Seiten (aus dem Original, ohne Inline-Stile wegen der CSP)
   const WIKI_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
-  const wikiA = (n, a) => '<a href="#" class="wiki" data-wiki="' + n.trim() + '">' + a + "</a>";
+  const wikiA = (n, a) => '<a href="#" class="wiki" data-wiki="' + esc(n.trim()) + '">' + a + "</a>";
   function mdInline(s) {
     const ph = [], halte = (h) => "\u0000" + (ph.push(h) - 1) + "\u0000";
-    let t = esc(s);
+    let t = esc(String(s).replace(/\u0000/g, ""));
     t = t.replace(/`([^`]+)`/g, (m, c) => halte("<code>" + c + "</code>"));
     t = t.replace(/!\[\[([^\]]+)\]\]/g, (m, n) => halte('<span class="wpfad">[Bild: ' + n + "]</span>"));
     t = t.replace(WIKI_RE, (m, n, a) => halte(wikiA(n, a || n)));
@@ -1284,7 +1285,7 @@
         const w = await (await ziel.getFileHandle(n, {create: true})).createWritable();
         await w.write(d);
         await w.close();
-        zeilen.push("Anhang: anhaenge/" + id + "/" + n + " (" + ich() + " " + stempel() + ")");
+        zeilen.push("Anhang: anhaenge/" + id + "/" + n + " (" + ich().replace(/[()]/g, "") + " " + stempel() + ")");
       }
     } catch (err) { fehler(err); if (!zeilen.length) return; }
     mitEintrag(id, x => { x.notiz = (x.notiz ? x.notiz + "\n" : "") + zeilen.join("\n"); },

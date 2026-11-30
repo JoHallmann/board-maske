@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Wuatx8C+xQb7snkda32SJ/yEJk3//Q85tNbcKUdozps='; style-src 'sha256-3Tt/MyqT4pnOwA3uusT0QFD7YQNdjRQFYuvdRb0k7Hs='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uEdjUBvzMus8tw8dwUYZSWnXGZNq9ns7G4Q+atqSN+c='; style-src 'sha256-3Tt/MyqT4pnOwA3uusT0QFD7YQNdjRQFYuvdRb0k7Hs='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -459,7 +459,7 @@ const BM = (() => {
   const KURZ_ID_RE = /^k[0-9a-f]{6}$/;
   // Quests (E2, 30.11.2026): hoechstens drei Ziele im Kopf, je eine Zeile "Quest: Name (projekt1, projekt2)".
   // Eine Karte gehoert ueber ihr Projekt zur Quest.
-  const QUEST_RE = /^(>\s*)?(?:[-*]\s+)?\**Quest\**\s*:\**\s*(.*?)\s*\(([^()]*)\)\s*$/i;
+  const QUEST_RE = /^(>\s*)?\**Quest\**\s*:\**\s*(.*?)\s*\(([^()]*)\)\s*$/i;
   const QUEST_MAX = 3;
   function kopfLesen(kopf) {
     const k = {titel: "", namen: [], projekte: [], quests: [], prompt: "", claude: false, inbox: "", online: "", kurz: []};
@@ -705,7 +705,7 @@ const BM = (() => {
           const karten = new Map();
           for (const p of m[4].trim().split(" ").filter(Boolean)) { const [id, h] = p.split("="); karten.set(id, h); }
           st.gesehen.set(m[1].trim(), {ab: m[2], blick: m[3], karten});
-        } else rest.push(z);   // fremde Zeile im Abschnitt: bleibt erhalten, rutscht davor
+        } else if (!/^Gesehen /.test(z)) rest.push(z);   // fremde Zeile im Abschnitt: bleibt erhalten, rutscht davor
       }
       frei[s] = f.slice(0, i).concat(rest);
     }
@@ -719,7 +719,7 @@ const BM = (() => {
       z.push("Gesehen " + name + ": ab " + g.ab + " blick " + g.blick + [...g.karten].map(([id, h]) => " " + id + "=" + h).join(""));
     return z;
   }
-  const werWort = (w) => einzeilig(w).replace(/\s/g, "_").slice(0, 40) || "Datei";
+  const werWort = (w) => einzeilig(w).replace(/[\s:()]/g, "_").slice(0, 40) || "Datei";
   // Pruefsumme einer Karte (FNV-1a, 32 Bit): Status, Zeile, Beschreibung und Notiz
   function pruefsumme(e) {
     const s = e.status + "\n" + zeileAus(e) + "\n" + (e.beschreibung || "") + "\n" + (e.notiz || "");
@@ -1027,6 +1027,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   }
   async function quelleSchreiben(text) {
     if (Q.art === "handle") {
+      if (Q.lastMod !== undefined && (await Q.handle.getFile()).lastModified !== Q.lastMod) { const e = new Error("Die Datei wurde gerade woanders geändert."); e.konflikt = true; throw e; }
       const w = await Q.handle.createWritable();   // schreibt in eine Zwischendatei, ersetzt erst beim Schliessen
       await w.write(text);
       await w.close();
@@ -1309,10 +1310,10 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
 
   // Markdown in Notizen, Beschreibung und Wiki-Seiten (aus dem Original, ohne Inline-Stile wegen der CSP)
   const WIKI_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
-  const wikiA = (n, a) => '<a href="#" class="wiki" data-wiki="' + n.trim() + '">' + a + "</a>";
+  const wikiA = (n, a) => '<a href="#" class="wiki" data-wiki="' + esc(n.trim()) + '">' + a + "</a>";
   function mdInline(s) {
     const ph = [], halte = (h) => "\u0000" + (ph.push(h) - 1) + "\u0000";
-    let t = esc(s);
+    let t = esc(String(s).replace(/\u0000/g, ""));
     t = t.replace(/`([^`]+)`/g, (m, c) => halte("<code>" + c + "</code>"));
     t = t.replace(/!\[\[([^\]]+)\]\]/g, (m, n) => halte('<span class="wpfad">[Bild: ' + n + "]</span>"));
     t = t.replace(WIKI_RE, (m, n, a) => halte(wikiA(n, a || n)));
@@ -2180,7 +2181,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
         const w = await (await ziel.getFileHandle(n, {create: true})).createWritable();
         await w.write(d);
         await w.close();
-        zeilen.push("Anhang: anhaenge/" + id + "/" + n + " (" + ich() + " " + stempel() + ")");
+        zeilen.push("Anhang: anhaenge/" + id + "/" + n + " (" + ich().replace(/[()]/g, "") + " " + stempel() + ")");
       }
     } catch (err) { fehler(err); if (!zeilen.length) return; }
     mitEintrag(id, x => { x.notiz = (x.notiz ? x.notiz + "\n" : "") + zeilen.join("\n"); },
