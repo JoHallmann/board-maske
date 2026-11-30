@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uEdjUBvzMus8tw8dwUYZSWnXGZNq9ns7G4Q+atqSN+c='; style-src 'sha256-3Tt/MyqT4pnOwA3uusT0QFD7YQNdjRQFYuvdRb0k7Hs='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oWn2X5lm/BsWlsrGXizlY/QyoGn9okJrc6otSjvY7PI='; style-src 'sha256-qHe2pSK1+xjwLRkyw6EytGRh5ymtdZWSoNEh3EXcF+w='; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -172,6 +172,8 @@ main { padding: 12px 12px 90px; }
   border-radius: 9px; padding: 6px 10px; min-height: 38px; cursor: pointer; }
 .mreihe button.an { background: var(--akzent); border-color: var(--akzent); color: var(--aufakzent); font-weight: 600; }
 .mreihe button.weg { color: var(--rot); }
+.werwahl { margin: 6px 0 4px; }
+.knoepfe button.anki { background: var(--karte); border-color: var(--akzent); color: var(--akzent); font-weight: 600; }
 .panel label.datumwahl { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--text); border: 1px solid var(--rand);
   background: var(--chip); border-radius: 9px; padding: 0 4px 0 10px; min-height: 38px; }
 .panel label.datumwahl input { width: auto; padding: 4px 6px; font-size: 16px; border-radius: 7px; min-height: 30px; }
@@ -1811,7 +1813,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     punkte.push(knopf("▶ Jetzt: eins nach dem anderen", () => jetztZeigen(0)));
     punkte.push(knopf("Zuletzt geöffnet …", zuletztZeigen));
     punkte.push(knopf("Bilanz (7 Tage) …", bilanzZeigen));
-    if (ordnerGeht()) punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
+    if (ordnerGeht()) punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true, true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
     punkte.push(el("hr"));
     punkte.push(knopf("Herunterladen (Sicherung)", herunterladen));
     if (Q && Q.art === "kopie" && navigator.canShare) punkte.push(knopf("Datei teilen …", teilen));
@@ -1959,7 +1961,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     const haupt = el("div", {class: "dhaupt"},
       el("button", {type: "button", text: "Bearbeiten", onclick: () => formular(e)}),
       !zu && e.status !== "Zurückgestellt" ? el("button", {type: "button", text: e.fokus ? "★ Stern weg" : "☆ Stern", onclick: () => sternUm(id).then(r => r && detail(id))}) : null,
-      zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { x.status = "Offen"; }, "Wieder offen").then(r => r && detail(id))})
+      zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { statusSetzen(x, "Offen"); }, "Wieder offen").then(r => r && detail(id))})
         : el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)}));
     inhalt.push(haupt);
     const klein = el("div", {class: "dklein"});
@@ -2012,6 +2014,15 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     }
   }
 
+  // Status setzen. Wird eine geschlossene Karte wieder geoeffnet, gilt eine Frage von vor dem Schliessen als erledigt
+  // (^1e3819): sonst lebt sie als "Frage an Dich" wieder auf und verdraengt das Notizfeld. Die Zeile "(Board)" zaehlt
+  // auch im Original-Board als Antwort.
+  function statusSetzen(x, s) {
+    const war = BM.ZU(x.status);
+    x.status = s;
+    if (war && !BM.ZU(s) && ich() && frageInfo(x)) x.notiz += "\n" + ich() + " " + stempel() + " (Board): Wieder geöffnet, die Frage von davor ist erledigt.";
+  }
+
   // Statuswechsel fragt nach einer kurzen Notiz (E1, freiwillig)
   function statusWechsel(id, s) {
     const ta = el("textarea", {autofocus: true, maxlength: String(NOTIZ_TEXT_MAX), placeholder: "Warum? (freiwillig, landet als Notiz)", "aria-label": "Notiz zum Statuswechsel"});
@@ -2019,7 +2030,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
       const t = BM.einzeilig(ta.value).slice(0, NOTIZ_TEXT_MAX);
       if (t && !ich()) { hinweis("Erst wählen, wer Du bist. Dann nochmal."); waehleIch(() => statusWechsel(id, s)); return; }
       mitEintrag(id, x => {
-        x.status = s;
+        statusSetzen(x, s);
         if (t) x.notiz = (x.notiz ? x.notiz + "\n" : "") + ich() + " " + stempel() + " (Board, Notiz): Status " + s + ": " + t;
       }, "Status: " + s).then(r => r && detail(id));
     };
@@ -2094,28 +2105,35 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   const BILD_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
   let blobUrls = [];
   function ordnerGeht() { return KANN_ORDNER && !!Q && Q.art === "handle"; }
-  async function ordnerHandle(fragen) {
+  // Chrome sperrt Downloads, Dokumente und Desktop als ganzen Ordner (^1e3819). Liegt die Board-Datei dort, reicht der
+  // Ordner "anhaenge" daneben: dann ist nur er verbunden (ordnerNurAnh), [[Wiki]]-Links brauchen weiter den ganzen Ordner.
+  let ordnerNurAnh = false;
+  const ORDNER_HILFE = "Beim ersten Mal fragt der Browser nach dem Ordner, in dem die Board-Datei liegt. Liegt sie direkt in Downloads, Dokumente oder Desktop, lässt der Browser das nicht zu: dann dort einen Ordner „anhaenge“ anlegen und diesen wählen.";
+  async function ordnerHandle(fragen, neu) {
     if (!ordnerGeht()) return null;
     const g = await DB.get("ordner");
-    let h = g && g.fuer === Q.name ? g.handle : null;
+    let h = !neu && g && g.fuer === Q.name ? g.handle : null;
     if (h) {
       let r = await h.queryPermission({mode: "readwrite"});
       if (r !== "granted" && fragen) r = await h.requestPermission({mode: "readwrite"});
-      if (r === "granted") return h;
+      if (r === "granted") { ordnerNurAnh = !!g.nurAnh; return h; }
       if (!fragen) return null;
     }
     if (!fragen) return null;
-    try { h = await window.showDirectoryPicker({id: "board-ordner", mode: "readwrite"}); }
+    try { h = await window.showDirectoryPicker({mode: "readwrite", startIn: Q.handle}); }
     catch (e) { if (e.name !== "AbortError") fehler(e); return null; }
     let passt = false;
     try { passt = await (await h.getFileHandle(Q.name)).isSameEntry(Q.handle); } catch (e) { passt = false; }
-    if (!passt) { hinweis("Bitte den Ordner wählen, in dem „" + Q.name + "“ liegt."); return null; }
-    await DB.set("ordner", {handle: h, fuer: Q.name});
+    const nurAnh = !passt && h.name.toLowerCase() === "anhaenge";
+    if (!passt && !nurAnh) { hinweis("Bitte den Ordner wählen, in dem „" + Q.name + "“ liegt, oder darin den Ordner „anhaenge“."); return null; }
+    await DB.set("ordner", {handle: h, fuer: Q.name, nurAnh});
+    ordnerNurAnh = nurAnh;
     return h;
   }
   async function dateiIm(dir, pfad) {
     const teile = pfad.split("/").filter(Boolean);
     if (teile.some(t => t === ".." || t === ".")) throw new Error("Ungültiger Pfad");
+    if (ordnerNurAnh && teile[0] === "anhaenge") teile.shift();
     let d = dir;
     for (const t of teile.slice(0, -1)) d = await d.getDirectoryHandle(t);
     return (await d.getFileHandle(teile[teile.length - 1])).getFile();
@@ -2127,8 +2145,9 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     const box = el("div", {class: "anhaenge"});
     const liste = anhaenge(e);
     if (!ordnerGeht()) {
-      if (liste.length) box.append(el("div", {class: "dlabel", text: "Anhänge (" + liste.length + ")"}),
-        el("p", {class: "hilfe", text: "Anhänge zeigt die Maske nur am PC in Chrome oder Edge mit direkt geöffneter Datei."}));
+      // ^1e3819: vorher stand hier ohne Anhaenge gar nichts, man suchte den Knopf vergeblich
+      box.append(el("div", {class: "dlabel", text: "Anhänge" + (liste.length ? " (" + liste.length + ")" : "")}),
+        el("p", {class: "hilfe", text: "Anhänge hinzufügen und zeigen geht nur am PC in Chrome oder Edge mit direkt geöffneter Datei (Menü: Datei öffnen)."}));
       return box;
     }
     for (const u of blobUrls) URL.revokeObjectURL(u);
@@ -2136,10 +2155,19 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     const wahl = el("input", {type: "file", multiple: true, hidden: true, onchange: () => { anhangAblegen(e.id, wahl.files); wahl.value = ""; }});
     const kopf = el("div", {class: "dlabel", text: "Anhänge" + (liste.length ? " (" + liste.length + ")" : "")});
     const inhalt = el("div", {class: "anhliste"});
-    const kn = el("div", {class: "mreihe"}, el("button", {type: "button", text: "📎 Anhang hinzufügen", onclick: () => wahl.click()}), wahl);
-    box.append(kopf, inhalt, kn);
+    // ^1e3819: Ordnerwahl im Klick (der Browser zeigt sie nur direkt nach einem Klick), danach erst die Dateiwahl.
+    // Vorher kam die Ordnerwahl erst nach der Dateiwahl und scheiterte still.
+    const plus = async () => {
+      if (!ich()) { hinweis("Erst wählen, wer Du bist."); waehleIch(() => detail(e.id)); return; }
+      if (await ordnerHandle(false)) { wahl.click(); return; }
+      if (await ordnerHandle(true)) { hilfe.hidden = true; hinweis("Ordner verbunden.", {text: "Datei wählen", tun: () => wahl.click()}); }
+    };
+    const hilfe = el("p", {class: "hilfe", hidden: true, text: ORDNER_HILFE});
+    const kn = el("div", {class: "mreihe"}, el("button", {type: "button", class: "anhplus", text: "📎 Anhang hinzufügen", onclick: plus}), wahl);
+    box.append(kopf, inhalt, kn, hilfe);
     ordnerHandle(false).then(async dir => {
       if (!dir) {
+        hilfe.hidden = false;
         if (liste.length) inhalt.append(el("button", {type: "button", class: "mehr", text: "Ordner verbinden, um " + liste.length + " Anhänge zu zeigen",
           onclick: () => ordnerHandle(true).then(h => h && detail(e.id))}));
         return;
@@ -2171,11 +2199,12 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     const gross = dateien.find(d => d.size > INBOX_MAX);
     if (gross) { hinweis("„" + gross.name + "“ ist größer als 25 MB."); return; }
     if (!ich()) { hinweis("Erst wählen, wer Du bist."); waehleIch(() => detail(id)); return; }
-    const dir = await ordnerHandle(true);
-    if (!dir) return;
+    const dir = await ordnerHandle(false);
+    if (!dir) { hinweis("Der Ordner ist nicht verbunden. Bitte nochmal auf „📎 Anhang hinzufügen“ tippen."); return; }
     const zeilen = [];
     try {
-      const ziel = await (await dir.getDirectoryHandle("anhaenge", {create: true})).getDirectoryHandle(id, {create: true});
+      const wurzel = ordnerNurAnh ? dir : await dir.getDirectoryHandle("anhaenge", {create: true});
+      const ziel = await wurzel.getDirectoryHandle(id, {create: true});
       for (const d of dateien) {
         const n = await anhangFrei(ziel, sichererName(d.name).replace(/[\s()]+/g, "_"));
         const w = await (await ziel.getFileHandle(n, {create: true})).createWritable();
@@ -2207,6 +2236,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     if (!ordnerGeht()) { hinweis("[[" + name + "]] öffnet die Maske nur am PC in Chrome oder Edge mit direkt geöffneter Datei."); return; }
     const dir = await ordnerHandle(true);
     if (!dir) return;
+    if (ordnerNurAnh) { hinweis("Verbunden ist nur der Ordner „anhaenge“. Für [[" + name + "]] im Menü den Ordner der Board-Datei verbinden."); return; }
     try {
       const fh = await wikiSuchen(dir, name);
       if (!fh) { hinweis("„" + name + ".md“ steht nicht im Ordner " + dir.name + "."); return; }
@@ -2392,16 +2422,30 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
         }, "Angelegt").then(x => { if (x) { zustand.tab = x.status; ebeneWeg(); render(); } });
       } else {
         mitEintrag(e.id, x => {
-          for (const k of Object.keys(w)) if (w[k] !== alt[k]) x[k] = w[k];
+          for (const k of Object.keys(w)) if (w[k] !== alt[k] && k !== "status") x[k] = w[k];
+          if (w.status !== alt.status) statusSetzen(x, w.status);
           kuerzen(x);
         }, "Gespeichert").then(r => r && detail(e.id));
       }
     };
+    // ^1e3819: Zustaendig per Knopf waehlen (die Vorschlagsliste zeigt bei vorbelegtem Namen nur diesen) und direkt an die KI geben
+    const ki = namen().find(n => KI_NAMEN.test(n)) || (claudeAn() ? "Claude" : "");
+    const werKnoepfe = el("div", {class: "mreihe werwahl"}, namen().slice(0, 6).map(n => el("button", {type: "button", text: n, "data-wer": n,
+      onclick: () => { f.wer.value = n; werMarkieren(); }})));
+    const werMarkieren = () => { for (const b of werKnoepfe.children) b.classList.toggle("an", b.dataset.wer.toLowerCase() === BM.einzeilig(f.wer.value).replace(/^@/, "").toLowerCase()); };
+    f.wer.addEventListener("input", werMarkieren);
+    werMarkieren();
+    const anKi = neu && ki ? el("button", {type: "button", class: "anki", text: "An " + ki.charAt(0).toUpperCase() + ki.slice(1),
+      title: "Setzt @" + ki + " und „Allein machbar“ und legt die Aufgabe an", onclick: () => {
+        if (!BM.einzeilig(f.text.value)) { fehlt.textContent = "Erst den Titel eintragen."; fehlt.hidden = false; f.text.focus(); return; }
+        f.wer.value = ki; f.allein.checked = true; werMarkieren(); speichern();
+      }}) : null;
     const feld = (t, x) => [el("label", {text: t}), x];
     const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); speichern(); }},
       feld("Titel", f.text),
       feld("Beschreibung", f.beschreibung),
       el("div", {class: "zeile2"}, el("div", null, feld("Projekt", f.projekt)), el("div", null, feld("Wer (zuständig)", f.wer))),
+      werKnoepfe,
       datalist("dlProj", projekte()), datalist("dlWer", namen()),
       el("div", {class: "zeile2"}, el("div", null, feld("Status", f.status)), el("div", null, feld("Aufwand", f.aufwand))),
       el("div", {class: "zeile2"}, el("div", null, feld("Ab (vorher ausgeblendet)", f.ab)), el("div", null, feld("Frist", f.frist))),
@@ -2409,7 +2453,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
       el("label", {class: "haekchen"}, f.allein, "Allein machbar (ohne Rückfrage)"),
       feld("Notiz", f.notiz),
       fehlt,
-      el("div", {class: "knoepfe"}, el("button", {type: "submit", class: "speichern", text: neu ? "Anlegen" : "Speichern"}),
+      el("div", {class: "knoepfe"}, el("button", {type: "submit", class: "speichern", text: neu ? "Anlegen" : "Speichern"}), anKi,
         el("button", {type: "button", text: "Abbrechen", onclick: () => neu ? ebeneZu() : detail(e.id)})));
     ebeneZeigen(panel(neu ? "Neue Aufgabe" : "Bearbeiten", inhalt));
   }
