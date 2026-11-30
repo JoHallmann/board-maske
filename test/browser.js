@@ -9,7 +9,7 @@ const fs = require("fs"), os = require("os"), path = require("path");
 const WURZEL = path.resolve(__dirname, "..");
 const VERSION = process.argv[2] || "v1";
 const BILDER = path.resolve(process.argv[3] || path.join(os.tmpdir(), "bm_bilder"));
-const PORT_DIENST = 8791, PORT_OHNE_INBOX = 8792, PORT_CDP = 9339;
+const PORT_DIENST = 8791, PORT_OHNE_INBOX = 8792, PORT_STATIK = 8793, PORT_CDP = 9339;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "bm_browser_"));
 const BOARD = path.join(TMP, "board.md");
 fs.copyFileSync(path.join(WURZEL, "src", "beispiel.md"), BOARD);
@@ -31,6 +31,7 @@ function cdp(method, params = {}, sessionId) {
 async function main() {
   const dienst = spawn("python", [path.join(WURZEL, VERSION, "board_lokal.py"), "--datei", BOARD, "--port", String(PORT_DIENST), "--inbox"], {stdio: ["ignore", "pipe", "pipe"]});
   const ohneInbox = spawn("python", [path.join(WURZEL, VERSION, "board_lokal.py"), "--datei", BOARD, "--port", String(PORT_OHNE_INBOX)], {stdio: "ignore"});
+  const statik = spawn("python", ["-m", "http.server", String(PORT_STATIK), "--bind", "127.0.0.1", "--directory", path.join(WURZEL, VERSION)], {stdio: "ignore"});
   let dienstLog = "";
   dienst.stderr.on("data", d => { dienstLog += d; });
   const profil = path.join(TMP, "profil");
@@ -214,6 +215,36 @@ async function main() {
   await warte(1200);
   const neu = datei().split("\n").find(z => z.includes("Testaufgabe aus dem Browser")) || "";
   pruefe("Neue Aufgabe mit #projekt, aufwand, seit, ^id", /^- \[ \] Testaufgabe aus dem Browser #garten @Anna aufwand:u30m seit:\d{4}-\d{2}-\d{2} \^[0-9a-f]{6}$/.test(neu), neu);
+  // ^1e3819 Fehler 3: beim Anlegen direkt an die KI geben, Wer per Knopf
+  await klick("#neuBtn"); await bis("document.querySelector('.panel form') !== null");
+  pruefe("1e3819: Formular zeigt Wer-Knöpfe (Anna markiert) und „An KI“", await ev("[...document.querySelectorAll('.werwahl button')].map(b => b.textContent + (b.classList.contains('an') ? '*' : '')).join(',').startsWith('Anna*,Ben,KI') && (document.querySelector('.knoepfe .anki') || {}).textContent === 'An KI'"),
+    await ev("[...document.querySelectorAll('.werwahl button')].map(b => b.textContent).join(',')"));
+  await foto("pc_neu_an_ki");
+  await klick(".knoepfe .anki"); await warte(300);
+  pruefe("1e3819: „An KI“ ohne Titel legt nichts an und sagt warum", await ev("!document.querySelector('.panel .fehltext').hidden && document.querySelector('.panel form') !== null"));
+  await ev(`(() => { const i = document.querySelector('.panel form input'); i.value = 'Für die KI angelegt'; })()`);
+  await klick(".knoepfe .anki"); await warte(1200);
+  const neuKi = datei().split("\n").find(z => z.includes("Für die KI angelegt")) || "";
+  pruefe("1e3819: „An KI“ legt mit @KI und allein:ja an", /^- \[ \] Für die KI angelegt @KI allein:ja seit:\d{4}-\d{2}-\d{2} \^[0-9a-f]{6}$/.test(neuKi), neuKi);
+  await klick("#neuBtn"); await bis("document.querySelector('.panel form') !== null");
+  await klickText(".werwahl button", "Ben");
+  pruefe("1e3819: Wer-Knopf setzt den Namen ins Feld", await ev("document.querySelector('.panel input[aria-label=Wer]').value === 'Ben' && document.querySelector('.werwahl button.an').textContent === 'Ben'"));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  // ^1e3819 Fehler 1: geschlossene Karte mit alter Frage wieder oeffnen, Notizfeld muss da sein
+  fs.writeFileSync(BOARD, datei().replace("## Erledigt\n", "## Erledigt\n- [x] Alte Frage an Anna #arbeit @Anna erledigt:2026-11-20 ^fe0003\n  Stand 20.11. 10:00: BRAUCHT ANNA: Welche Farbe? Empfehlung: Blau\n"));
+  await bis(`document.querySelector('.karte[data-id="fe0003"]') !== null`, 9000);
+  await klick('.karte[data-id="fe0003"]'); await warte(300);
+  await klickText(".dhaupt button", "Wieder öffnen"); await warte(1200);
+  pruefe("1e3819: Wieder öffnen zeigt das Notizfeld, nicht die alte Frage", await ev("document.querySelector('.nbox textarea') !== null && !document.querySelector('.fdbox:not(.nbox)')"),
+    await ev("(document.querySelector('.panel') || {}).innerText.slice(0, 300)"));
+  pruefe("1e3819: Wieder öffnen schreibt Offen und die Erledigt-Zeile zur alten Frage", /^- \[ \] Alte Frage an Anna/.test(zeilenVon("fe0003")[0]) && /^  Anna \d\d\.\d\d\. \d\d:\d\d \(Board\): Wieder geöffnet, die Frage von davor ist erledigt\.$/.test(zeilenVon("fe0003").pop()), zeilenVon("fe0003").join(" | "));
+  await foto("pc_wieder_offen_notiz");
+  await klickText(".dhaupt button", "✓ Erledigt"); await warte(1200);
+  await klick('.karte[data-id="fe0003"]'); await warte(300);
+  await klickText(".panel .mreihe button", "Offen"); await warte(200);
+  await klickText(".panel button", "Status ändern"); await warte(1200);
+  pruefe("1e3819: auch über Status „Offen“ bleibt das Notizfeld", await ev("document.querySelector('.nbox textarea') !== null") && zeilenVon("fe0003").filter(z => /Wieder geöffnet/.test(z)).length === 1, zeilenVon("fe0003").join(" | "));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
 
   // Fremde Aenderung waehrend die Seite offen ist (KI schreibt in die Datei), dann eigene Aenderung: nichts geht verloren
   fs.writeFileSync(BOARD, datei().replace("## Wartet auf", "- [ ] Von der KI eingetragen #arbeit @KI ^fe0001\n- [ ] KI ist dran #arbeit @KI ^fe0002\n  Stand 30.11. 12:00: LAEUFT: Ich sortiere **September**. Nächster Schritt: Oktober.\n\n## Wartet auf"));
@@ -340,6 +371,58 @@ async function main() {
   pruefe("Dienst: fremder Host-Kopf bekommt 403", r4 === 403, String(r4));
   pruefe("Datei nicht überschrieben", !datei().startsWith("kaputt") && datei() !== "x");
 
+  // ---------------- D: Anhaenge (^1e3819) in der Datei-Variante. showOpenFilePicker/showDirectoryPicker liefern Ordner aus dem
+  // privaten Browser-Speicher (OPFS). Wie Chrome lehnt die Ordnerwahl ohne frischen Klick ab; die Wahl liefert den Ordner
+  // "anhaenge" (so wie bei einer Datei in Downloads, wo Chrome den ganzen Ordner sperrt).
+  const statikUrl = "http://127.0.0.1:" + PORT_STATIK + "/index.html";
+  const {identifier: stubId} = await c("Page.addScriptToEvaluateOnNewDocument", {source: `(() => {
+    const wurzel = () => navigator.storage.getDirectory();
+    window.__ordnerWahl = 0;
+    window.showOpenFilePicker = async () => [await (await wurzel()).getFileHandle("board.md")];
+    window.showDirectoryPicker = async () => {
+      window.__ordnerWahl++;
+      if (!navigator.userActivation.isActive) throw new DOMException("Must be handling a user gesture to show a file picker.", "SecurityError");
+      return (await wurzel()).getDirectoryHandle("anhaenge", {create: true});
+    };
+  })();`});
+  await geh(statikUrl);
+  await ev(`(async () => { const r = await navigator.storage.getDirectory(); const w = await (await r.getFileHandle("board.md", {create: true})).createWritable(); await w.write(${JSON.stringify(fs.readFileSync(path.join(WURZEL, "src", "beispiel.md"), "utf8"))}); await w.close(); localStorage.setItem('bm.ich', JSON.stringify('Anna')); return true; })()`);
+  await geh(statikUrl);
+  await klick("#oeffnenBtn");
+  pruefe("Anhang: Datei-Variante lädt (Chrome-Dateizugriff)", await bis("document.querySelectorAll('.karte').length >= 7"));
+  const echtKlick = async (sel) => {
+    const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({block: 'center'}); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+    if (!r) return false;
+    for (const type of ["mousePressed", "mouseReleased"]) await c("Input.dispatchMouseEvent", {type, x: r[0], y: r[1], button: "left", clickCount: 1});
+    return true;
+  };
+  await klick('.karte[data-id="beef01"]'); await bis("document.querySelector('.anhplus') !== null");
+  pruefe("Anhang: Knopf und Ordner-Hilfe sichtbar", await bis("!document.querySelector('.anhaenge .hilfe').hidden"));
+  await c("Page.setInterceptFileChooserDialog", {enabled: true});
+  const waehler = () => ereignisse.filter(e => e.method === "Page.fileChooserOpened");
+  await echtKlick(".anhplus"); await warte(800);
+  pruefe("Anhang: erster Klick verbindet den Ordner im Klick", await ev("window.__ordnerWahl === 1 && document.getElementById('hinweis').textContent.startsWith('Ordner verbunden')"),
+    await ev("window.__ordnerWahl + ' ' + document.getElementById('hinweis').textContent"));
+  const vorher = waehler().length;
+  await echtKlick("#hinweis button"); await warte(500);
+  pruefe("Anhang: „Datei wählen“ öffnet die Dateiwahl", waehler().length === vorher + 1);
+  const bild = path.join(TMP, "foto 1.png");
+  fs.writeFileSync(bild, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+  if (waehler().length > vorher) await c("DOM.setFileInputFiles", {files: [bild], backendNodeId: waehler().pop().params.backendNodeId});
+  await warte(1500);
+  const opfs = await ev(`(async () => { const r = await navigator.storage.getDirectory(); const t = await (await (await r.getFileHandle("board.md")).getFile()).text();
+    let da = false; try { await (await (await r.getDirectoryHandle("anhaenge")).getDirectoryHandle("beef01")).getFileHandle("foto_1.png"); da = true; } catch (e) { da = false; }
+    return {zeile: (t.match(/^  Anhang: .*$/m) || [""])[0], da}; })()`);
+  pruefe("Anhang: Datei liegt in anhaenge/beef01, Zeile in der Notiz", opfs.da && /^  Anhang: anhaenge\/beef01\/foto_1\.png \(Anna \d\d\.\d\d\. \d\d:\d\d\)$/.test(opfs.zeile), JSON.stringify(opfs));
+  pruefe("Anhang: Bild erscheint in der Karte", await bis("document.querySelector('.anhliste .anh img') !== null"));
+  await foto("pc_anhang");
+  const vorher2 = waehler().length;
+  await echtKlick(".anhplus"); await warte(500);
+  pruefe("Anhang: danach öffnet ein Klick direkt die Dateiwahl", waehler().length === vorher2 + 1 && await ev("window.__ordnerWahl === 1"));
+  await c("Page.setInterceptFileChooserDialog", {enabled: false});
+  await c("Page.removeScriptToEvaluateOnNewDocument", {identifier: stubId});
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+
   // ---------------- Handy-Breite
   await groesse(390, 844, true); await farbe(false);
   await geh(dienstUrl);
@@ -366,6 +449,7 @@ async function main() {
   await foto("handy_detail_hell");
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await klick('.karte[data-id="beef01"]'); await bis("document.querySelector('.nbox textarea') !== null");
+  pruefe("1e3819: Handy zeigt bei Anhängen einen Hinweis statt nichts", await ev("/nur am PC in Chrome oder Edge/.test((document.querySelector('.anhaenge .hilfe') || {}).textContent || '')"));
   pruefe("Handy: Notizfeld ohne waagerechte Scrollleiste", await ev("document.querySelector('.panel').scrollWidth <= document.querySelector('.panel').clientWidth + 1"));
   await ev("document.querySelector('.nbox').scrollIntoView({block: 'center'})"); await warte(150);
   await foto("handy_notiz_hell");
@@ -384,12 +468,13 @@ async function main() {
     || (e.method === "Runtime.consoleAPICalled" && e.params.type === "error"));
   pruefe("Keine Konsolenfehler und keine CSP-Verstöße", !fehler.length, JSON.stringify(fehler.map(e => e.params.entry ? e.params.entry.text : e.params.exceptionDetails ? e.params.exceptionDetails.text : e.params.args)).slice(0, 600));
   const fremd = ereignisse.filter(e => e.method === "Network.requestWillBeSent").map(e => e.params.request.url)
-    .filter(u => !u.startsWith("file:") && !u.startsWith("data:") && !u.startsWith("blob:") && !u.startsWith("about:") && !u.startsWith(dienstUrl));
+    .filter(u => !u.startsWith("file:") && !u.startsWith("data:") && !u.startsWith("blob:") && !u.startsWith("about:") && !u.startsWith(dienstUrl) && u !== statikUrl);
   pruefe("Keine Netzanfragen außer Datei und eigenem Dienst", !fremd.length, fremd.join(", "));
 
   await cdp("Browser.close").catch(() => {});
   dienst.kill();
   ohneInbox.kill();
+  statik.kill();
   await warte(500);
   try { fs.rmSync(TMP, {recursive: true, force: true}); } catch (e) { /* Profil evtl. noch gesperrt */ }
   const schlecht = ergebnisse.filter(e => !e[1]);
