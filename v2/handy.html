@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-EOcuayGTKhJ5WUzSeVU/twap96ADgBPusxOzDkoARso='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-5eiyiyUYrcLZpSC97pI9FyZM9KoTDKGC8Vf3m/2qxvM='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -188,7 +188,7 @@ main { padding: 12px 12px 90px; }
 .verlauf { padding: 4px 9px; }
 .verlauf .vz { padding: 4px 0; border-top: 1px solid var(--rand); }
 .verlauf > .vz:first-child, .verlauf > details:first-child + .vz { border-top: 0; }
-.verlauf .vz.person { border-left: 3px solid var(--rand); padding-left: 7px; margin-left: -2px; }
+.verlauf .vz.person { display: block; white-space: pre-wrap; border-left: 3px solid var(--rand); padding-left: 7px; margin-left: -2px; }
 .verlauf .vz.person.ich { border-left-color: var(--akzent); }
 .verlauf .vz.vfrage { font-weight: 600; }
 .verlauf .valt summary { cursor: pointer; color: var(--leise); font-size: 13px; padding: 12px 0; }

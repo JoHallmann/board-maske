@@ -1,0 +1,616 @@
+#!/usr/bin/env python3
+"""Board-Maske, allgemeiner Dienst mit Einstellungsdatei: Personen, KIs, Assistent und Bausteine statt fester Pfade.
+
+Erweitert board_lokal.py (gleiche Sicherheitsregeln) um Anhaenge, Archiv, eine kleine Schnittstelle fuer KIs
+und das Ereignisprotokoll fuer den Wecker. Nur Python-Standardbibliothek (ab 3.11), kein Zugriff nach aussen.
+
+  python board_dienst.py --einstellungen board.toml            # starten
+  python board_dienst.py --einstellungen board.toml --prompt   # Einrichtungstext fuer Assistent und KIs ausgeben
+
+Alle Einstellungen stehen kommentiert in beispiel.board.toml. Lizenz MIT, kein Support.
+"""
+import argparse
+import hmac
+import http.server
+import ipaddress
+import json
+import os
+import re
+import socket
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+from datetime import date, datetime
+from html import escape
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+HIER = Path(__file__).resolve().parent
+sys.path.insert(0, str(HIER))
+import board_format as bf        # noqa: E402
+import board_lokal as basis      # noqa: E402
+
+basis.SPERRE = threading.RLock()      # Lesen, Aendern, Schreiben als ein Schritt, auch verschachtelt
+
+ORDNERNAME_RE = re.compile(r"^(?:\d{8}_[0-9a-z-]{0,40}_)?[0-9a-z]{4,12}$")
+ANHANG_RE = re.compile(r"^\s*(?:[-*]\s+)?Anhang:\s+(anhaenge/((?:\d{8}_[0-9a-z-]{0,40}_)?[0-9a-z]{4,12})/([^\s()]+))"
+                       r"(?:\s+\(([^()]*)\))?\s*$")
+STAND_RE = re.compile(r"^Stand\s+\d{1,2}\.\d{1,2}\.[^:]*(?::\d{2})?:?\s*(.*)$")
+MAX_ANFRAGE = 1024 * 1024
+AKTIONEN = ("neu", "aendern", "abhaken", "verschieben", "loeschen", "anhang_verweis", "anhang_weg", "archivieren")
+# Nie als Anhang einlesen: Schluessel- und Zugangsordner sowie Dateien, die wie Geheimnisse heissen.
+QUELLEN_SPERRE = {".secrets", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".claude", ".git", "appdata"}
+NAME_SPERRE = re.compile(r"(api|zugangs?|privat|private|ssh|geheim)[_ .-]?(schl(ue|ü)ssel|key)|geheim|passw|kennwort|secret|"
+                         r"credential|id_rsa|id_ed25519|mnemonic|seed.?phrase|^\.env|\.(pem|key|ppk|kdbx|pfx|p12)$", re.I)
+BILDER = ("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp")
+
+
+class Einstellungen:
+    """board.toml lesen. Relative Pfade gelten ab dem Ordner der Einstellungsdatei."""
+
+    def __init__(self, pfad):
+        self.pfad = Path(pfad).expanduser().resolve()
+        with open(self.pfad, "rb") as f:
+            d = tomllib.load(f)
+        ordner = self.pfad.parent
+
+        def p(wert):
+            w = Path(os.path.expandvars(str(wert))).expanduser()
+            return (w if w.is_absolute() else ordner / w).resolve()
+
+        self.datei = p(d.get("datei", "board.md"))
+        self.archiv = p(d["archiv"]) if d.get("archiv") else self.datei.with_name(bf.archiv_name(self.datei.name))
+        self.anhaenge = p(d.get("anhaenge") or self.datei.parent / "anhaenge") if d.get("anhaenge", "x") != "" else None
+        self.inbox = str(d.get("inbox", ""))
+        self.zustand = p(d.get("zustand") or ordner / "zustand")
+        self.seite = p(d.get("seite") or HIER.parent / "v2")
+        self.host = str(d.get("host", "127.0.0.1"))
+        self.port = int(d.get("port", 8790))
+        self.erlaube = [str(x) for x in d.get("erlaube", [])]
+        self.namen = [str(x) for x in d.get("namen", [])]
+        self.schluessel = str(d.get("schluessel", ""))
+        self.api_netze = [str(x) for x in d.get("api_netze", [])]
+        self.personen = [str(x) for x in d.get("personen", [])]
+        self.projekte = [str(x) for x in d.get("projekte", [])]
+        self.kis = [dict(name=str(k["name"]), art=str(k.get("art", "")), aufgabe=str(k.get("aufgabe", "")))
+                    for k in d.get("ki", [])]
+        a = d.get("assistent", {})
+        self.assistent = str(a.get("name", "")) if a.get("an", bool(a)) else ""
+        self.assistent_wo = str(a.get("wo", "server"))
+        b = d.get("bausteine", {})
+        self.archivieren = bool(b.get("archivieren", False))
+        self.wecker = bool(b.get("wecker", False))
+        self.waechter = bool(b.get("waechter", False))
+        self.waechter_datei = p(b.get("waechter_datei") or self.zustand / "fertig.log")
+
+    @property
+    def ki_namen(self):
+        return [k["name"] for k in self.kis] + ([self.assistent] if self.assistent else [])
+
+    def neue_datei(self):
+        kopf = ["# " + self.datei.stem, "",
+                "> Board-Datei der Board-Maske. Jede Aufgabe ist eine Zeile, eingerückte Zeilen darunter gehören dazu."]
+        if self.personen or self.ki_namen:
+            kopf.append("> Namen: " + ", ".join(self.personen + self.ki_namen))
+        if self.projekte:
+            kopf.append("> Projekte: " + ", ".join(self.projekte))
+        self.datei.parent.mkdir(parents=True, exist_ok=True)
+        bf.speichern(self.datei, kopf, [], {s: [] for s in bf.STATUS})
+
+
+def art_von(name):
+    end = name.rsplit(".", 1)[-1].lower()
+    if end in BILDER:
+        return "bild"
+    return {"pdf": "pdf", "html": "html", "htm": "html", "mp4": "video", "webm": "video", "mov": "video",
+            "mp3": "audio", "m4a": "audio", "wav": "audio", "txt": "text", "md": "text"}.get(end, "datei")
+
+
+def anhaenge_von(cfg, e):
+    """Anhang-Zeilen der Notiz als Liste; n ist die laufende Nummer."""
+    out = []
+    for z in e["notiz"].split("\n"):
+        m = ANHANG_RE.match(z)
+        if not m or not cfg.anhaenge:
+            continue
+        datei = cfg.anhaenge / m.group(2) / m.group(3)
+        if datei.resolve().parent.parent != cfg.anhaenge:
+            continue
+        st = datei.stat() if datei.is_file() else None
+        out.append({"n": len(out) + 1, "name": m.group(3), "titel": "", "art": art_von(m.group(3)),
+                    "groesse": st.st_size if st else 0, "von": (m.group(4) or "").split(" ")[0],
+                    "zeit": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M") if st else "",
+                    "url": "/ordner/" + m.group(2) + "/" + m.group(3), "alt": False, "zeile": z})
+    return out
+
+
+def quelle_fehler(quelle):
+    """None, wenn die Datei angehaengt werden darf. Der Temp-Ordner liegt unter AppData und zaehlt ab dort."""
+    teile = [t.lower() for t in quelle.parts]
+    temp = [t.lower() for t in Path(tempfile.gettempdir()).resolve().parts]
+    if teile[:len(temp)] == temp:
+        teile = teile[len(temp):]
+    if set(teile[:-1]) & QUELLEN_SPERRE:
+        return "Aus diesem Ordner (Zugangsdaten, Programmeinstellungen) wird nichts angehängt"
+    if NAME_SPERRE.search(quelle.name):
+        return "Der Dateiname klingt nach Zugangsdaten, so etwas wird nicht angehängt"
+    return None
+
+
+def frage_von(cfg, e):
+    """(fuer_dich, frage, empfehlung): letzte Stand-Zeile beginnt mit BRAUCHT <Person>."""
+    staende = [m.group(1) for m in (STAND_RE.match(z) for z in e["notiz"].split("\n")) if m]
+    if not staende or not cfg.personen or e["status"] in bf.ZU:
+        return False, "", ""
+    namen = "|".join(re.escape(n) for n in cfg.personen)
+    if not re.match(r"(?i)[*_]*braucht (%s)\b" % namen, staende[-1]):
+        return False, "", ""
+    frage, _, empfehlung = staende[-1].partition("Empfehlung:")
+    return True, frage.strip(), empfehlung.strip()
+
+
+def eintrag_aussen(cfg, e):
+    fuer, frage, empfehlung = frage_von(cfg, e)
+    anh = [{k: v for k, v in a.items() if k != "zeile"} for a in anhaenge_von(cfg, e)]
+    return dict(e, anhaenge=anh, fuer_dich=fuer, frage=frage, empfehlung=empfehlung)
+
+
+def ordner_fuer(cfg, e):
+    """Vorhandener Ordner mit der Kennung, sonst JJJJMMTT_titel_id (wie die Maske)."""
+    if cfg.anhaenge.is_dir():
+        da = [d.name for d in cfg.anhaenge.iterdir()
+              if d.is_dir() and ORDNERNAME_RE.match(d.name) and (d.name == e["id"] or d.name.endswith("_" + e["id"]))]
+        if da:
+            return sorted(da, key=len, reverse=True)[0]
+    t = e["text"].lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        t = t.replace(a, b)
+    t = re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:40].strip("-")
+    return (e["seit"] or date.today().isoformat()).replace("-", "") + "_" + t + "_" + e["id"]
+
+
+# ---------------------------------------------------------------- Ereignisse fuer den Wecker
+
+LEISE = {"verschoben", "stern", "geloescht", "archiviert"}
+
+
+def ereignisse(alt, neu):
+    """Was sich durch ein Speichern in der Maske geaendert hat (also durch einen Menschen)."""
+    def lesen(daten):
+        kopf, eintraege, _ = bf.lesen_text(daten.decode("utf-8", "replace"))
+        return kopf, {e["id"]: e for e in eintraege if e["id"]}
+    (kopf_a, a), (kopf_n, n) = lesen(alt), lesen(neu)
+    out = []
+    for i, e in n.items():
+        v = a.get(i)
+        if v is None:
+            out.append((i, "neu", e["text"]))
+            continue
+        if v["status"] != e["status"]:
+            out.append((i, "haken" if e["status"] == "Erledigt" else "status", e["status"] + ": " + e["text"]))
+        elif v["zuletzt"] != e["zuletzt"]:
+            out.append((i, "haken", e["text"]))
+        for feld in ("text", "beschreibung", "wer", "allein", "frist", "projekt"):
+            if v[feld] != e[feld]:
+                out.append((i, feld, str(e[feld])[:300]))
+        if v["notiz"] != e["notiz"]:
+            dazu = [z for z in e["notiz"].split("\n") if z not in v["notiz"].split("\n")]
+            if dazu:
+                out.append((i, "notiz", " / ".join(dazu)[:600]))
+        if v["ab"] != e["ab"] and v["zuletzt"] == e["zuletzt"]:
+            out.append((i, "verschoben", e["ab"]))
+        if v["fokus"] != e["fokus"]:
+            out.append((i, "stern", e["fokus"]))
+    out += [(i, "geloescht", v["text"]) for i, v in a.items() if i not in n]
+    # "Kurz an Claude": neue Zeilen unter "### An Claude" im Kopf
+    if "### An Claude" in kopf_n:
+        dazu = [z for z in kopf_n[kopf_n.index("### An Claude") + 1:] if z.startswith("- ") and z not in kopf_a]
+        out += [("", "kurz", z[2:][:600]) for z in dazu]
+    return out
+
+
+class Dienst(basis.Dienst):
+    server_version = "BoardDienst/1"
+    cfg = None
+    api_netze = []
+
+    # ------------------------------------------------------------ Zugang
+
+    def ip(self):
+        ip = ipaddress.ip_address(self.client_address[0].split("%")[0])
+        return ip.ipv4_mapped if ip.version == 6 and ip.ipv4_mapped else ip
+
+    def erlaubt(self):
+        if not super().erlaubt():
+            return False
+        if not self.cfg.schluessel or self.ip().is_loopback:
+            return True
+        keks = re.search(r"(?:^|;)\s*bm=([^;]+)", self.headers.get("Cookie") or "")
+        return bool(keks) and hmac.compare_digest(unquote(keks.group(1)).encode(), self.cfg.schluessel.encode())
+
+    def api_erlaubt(self):
+        """Schnittstelle: nur dieser Rechner (oder api_netze) und nie aus einer Webseite heraus."""
+        if not self.erlaubt() or self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
+            return False
+        ip = self.ip()
+        return ip.is_loopback or any(ip in n for n in self.api_netze if n.version == ip.version)
+
+    def antwort(self, status, obj):
+        self.senden(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8",
+                    {"Connection": "close"} if self.command == "POST" else {})
+
+    # ------------------------------------------------------------ Lesen
+
+    def do_GET(self):
+        teile = urlsplit(self.path)
+        pfad, frage = teile.path, parse_qs(teile.query)
+        k = frage.get("k", [""])[0]
+        if k and self.cfg.schluessel and basis.Dienst.erlaubt(self):
+            if not hmac.compare_digest(k.encode(), self.cfg.schluessel.encode()):
+                return self.senden(403, b"falscher Schluessel\n")
+            keks = "bm=%s; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax" % self.cfg.schluessel
+            return self.senden(303, kopf={"Location": pfad, "Set-Cookie": keks})
+        if pfad.startswith("/api/"):
+            if not self.api_erlaubt():
+                return self.senden(403, b"verboten\n")
+            return self.api_lesen(pfad, frage)
+        if not self.erlaubt():
+            return self.senden(403, b"verboten: diese Adresse braucht den Link mit Schluessel\n")
+        if pfad in ("/", "/index.html"):
+            return self.seite()
+        if pfad == "/handy.html" and (self.cfg.seite / "handy.html").is_file():
+            return self.senden(200, (self.cfg.seite / "handy.html").read_bytes(), "text/html; charset=utf-8")
+        if pfad.startswith("/ordner/") and self.cfg.anhaenge:
+            return self.ordner_lesen(unquote(pfad[len("/ordner/"):]), "liste" in frage)
+        if pfad == "/archiv":
+            daten = self.cfg.archiv.read_bytes() if self.cfg.archiv.is_file() else None
+            if daten is None:
+                return self.senden(404, b"noch kein Archiv\n")
+            return self.senden(200, daten, "text/markdown; charset=utf-8", {"ETag": basis.etag(daten)})
+        return super().do_GET()
+
+    def seite(self):
+        c = self.cfg
+        html = basis.seite_fuer_dienst((c.seite / "index.html").read_text(encoding="utf-8"), c.inbox if self.inbox else "")
+        metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen),
+                 "board-anhaenge": "1" if c.anhaenge else "", "board-archiv": "auto" if c.archivieren else "lesen"}
+        zusatz = "".join('<meta name="%s" content="%s">\n' % (n, escape(v, quote=True)) for n, v in metas.items() if v)
+        html = html.replace("<head>", "<head>\n" + zusatz, 1)
+        return self.senden(200, html.encode("utf-8"), "text/html; charset=utf-8")
+
+    def unter_anhaengen(self, rel):
+        teile = [t for t in rel.split("/") if t]
+        if len(teile) > 2 or (teile and not ORDNERNAME_RE.match(teile[0])):
+            return None
+        if len(teile) == 2 and (teile[1] != basis.sicherer_name(teile[1])):
+            return None
+        return self.cfg.anhaenge.joinpath(*teile)
+
+    def ordner_lesen(self, rel, liste):
+        ziel = self.unter_anhaengen(rel)
+        if ziel is None:
+            return self.senden(404, b"nicht gefunden\n")
+        if ziel.is_dir():
+            if not liste:
+                return self.senden(404, b"nicht gefunden\n")
+            return self.antwort(200, [{"name": p.name, "kind": "directory" if p.is_dir() else "file"} for p in sorted(ziel.iterdir())])
+        if not ziel.is_file() or ziel.resolve().parent.parent != self.cfg.anhaenge:
+            return self.senden(404, b"nicht gefunden\n")
+        # Immer als Download: die Maske holt die Bytes und bestimmt den Typ selbst, HTML wird so nie ausgefuehrt.
+        return self.senden(200, ziel.read_bytes(), "application/octet-stream",
+                           {"Content-Disposition": "attachment", "Content-Security-Policy": "sandbox"})
+
+    def api_lesen(self, pfad, frage):
+        c = self.cfg
+        if pfad == "/api/daten":
+            with basis.SPERRE:
+                kopf, eintraege, _, _ = bf.laden(c.datei)
+                if bf.normalisieren(eintraege):
+                    self.aendern_datei(lambda es: True)
+                    kopf, eintraege, _, _ = bf.laden(c.datei)
+            return self.antwort(200, {"status": bf.STATUS, "projekte": bf.kopf_liste(kopf, "Projekte") or c.projekte,
+                                      "fokus_max": bf.FOKUS_MAX, "heute": date.today().isoformat(), "assistent": c.assistent,
+                                      "personen": c.personen, "ki": c.ki_namen,
+                                      "eintraege": [eintrag_aussen(c, e) for e in eintraege]})
+        if pfad == "/api/archiv":
+            eintraege = bf.laden(c.archiv)[1] if c.archiv.is_file() else []
+            if frage.get("id"):
+                eintraege = [e for e in eintraege if e["id"] == frage["id"][0].lstrip("^")]
+            else:
+                q = frage.get("q", [""])[0].lower().split()
+                eintraege = [e for e in eintraege
+                             if all(w in " ".join([e["text"], e["beschreibung"], e["notiz"], e["id"]]).lower() for w in q)][:50]
+            return self.antwort(200, {"eintraege": [eintrag_aussen(c, e) for e in eintraege]})
+        return self.senden(404, b"nicht gefunden\n")
+
+    # ------------------------------------------------------------ Schreiben
+
+    def geschrieben(self, alt, neu):
+        if not self.cfg.wecker:
+            return
+        try:
+            zeit = time.strftime("%Y-%m-%d %H:%M:%S")
+            zeilen = [json.dumps({"t": zeit, "id": i, "art": art, "leise": art in LEISE, "text": text}, ensure_ascii=False)
+                      for i, art, text in ereignisse(alt, neu)]
+            if zeilen:
+                self.cfg.zustand.mkdir(parents=True, exist_ok=True)
+                with open(self.cfg.zustand / "ereignisse.jsonl", "a", encoding="utf-8", newline="\n") as f:
+                    f.write("\n".join(zeilen) + "\n")
+        except Exception as fehler:          # das Protokoll darf ein Speichern nie scheitern lassen
+            sys.stderr.write("Ereignis nicht protokolliert: %s\n" % type(fehler).__name__)
+
+    def do_PUT(self):
+        pfad = urlsplit(self.path).path
+        if not (pfad.startswith("/ordner/") or pfad == "/archiv"):
+            return super().do_PUT()
+        herkunft = self.headers.get("Origin")
+        if not self.erlaubt() or (herkunft and herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower()):
+            return self.senden(403, b"verboten\n")
+        try:
+            laenge = int(self.headers.get("Content-Length") or "-1")
+        except ValueError:
+            laenge = -1
+        grenze = basis.MAX_GROESSE if pfad == "/archiv" else basis.MAX_INBOX
+        if laenge < 0 or laenge > grenze:
+            return self.senden(413, b"zu gross oder ohne Laenge\n")
+        daten = self.rfile.read(laenge)
+        if len(daten) != laenge:
+            return self.senden(400, b"unvollstaendig\n")
+        if pfad == "/archiv":
+            if not self.cfg.archivieren:
+                return self.senden(403, b"Archivieren ist ausgeschaltet\n")
+            with basis.SPERRE:
+                alt = self.cfg.archiv.read_bytes() if self.cfg.archiv.is_file() else b""
+                if self.headers.get("If-Match") not in (basis.etag(alt), "*"):
+                    return self.senden(412, b"Archiv wurde inzwischen geaendert\n")
+                bf.atomar(self.cfg.archiv, daten)
+            return self.senden(204, kopf={"ETag": basis.etag(daten)})
+        ziel = self.unter_anhaengen(unquote(pfad[len("/ordner/"):])) if self.cfg.anhaenge else None
+        if ziel is None or ziel.parent.parent != self.cfg.anhaenge:
+            return self.senden(400, b"Pfad nicht erlaubt\n")
+        with basis.SPERRE:
+            if ziel.exists():
+                return self.senden(409, b"gibt es schon\n")
+            ziel.parent.mkdir(parents=True, exist_ok=True)
+            bf.atomar(ziel, daten)
+        return self.senden(201)
+
+    def aendern_datei(self, tun):
+        """Frisch lesen, aendern, speichern. tun(eintraege) liefert False, wenn nichts zu schreiben ist."""
+        c = self.cfg
+        with basis.SPERRE:
+            kopf, eintraege, frei, crlf = bf.laden(c.datei)
+            ergebnis = tun(eintraege)
+            if ergebnis is not False:
+                archiv = [e["id"] for e in bf.laden(c.archiv)[1]] if c.archiv.is_file() else []
+                bf.normalisieren(eintraege, archiviert=archiv)
+                bf.speichern(c.datei, kopf, eintraege, frei, crlf)
+            return ergebnis
+
+    def do_POST(self):
+        self.close_connection = True
+        if not self.api_erlaubt() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
+        try:
+            laenge = int(self.headers.get("Content-Length") or "-1")
+            if not 0 <= laenge <= MAX_ANFRAGE:
+                return self.senden(413, b"zu gross oder ohne Laenge\n")
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            assert isinstance(daten, dict)
+        except (ValueError, AssertionError):
+            return self.antwort(400, {"ok": False, "fehler": "kein JSON-Objekt"})
+        name = urlsplit(self.path).path[len("/api/"):]
+        aktion = getattr(self, "api_" + name) if name in AKTIONEN else None
+        if aktion is None:
+            return self.antwort(404, {"ok": False, "fehler": "diese Schnittstelle gibt es hier nicht"})
+        try:
+            status, ergebnis = aktion(daten)
+        except ValueError as f:
+            status, ergebnis = 400, {"ok": False, "fehler": str(f)}
+        except OSError as f:
+            status, ergebnis = 503, {"ok": False, "fehler": f.strerror or "Datei nicht erreichbar"}
+        return self.antwort(status, ergebnis)
+
+    def auf_karte(self, daten, tun):
+        """tun(e) auf der Karte daten["id"]; liefert (status, antwort)."""
+        aid, out = str(daten.get("id", "")).lstrip("^"), {}
+
+        def alle(eintraege):
+            for e in eintraege:
+                if e["id"] == aid:
+                    r = tun(e, eintraege)
+                    if r is False:
+                        return False
+                    out.update(r or {})
+                    out["gefunden"] = True
+                    return True
+            return False
+        self.aendern_datei(alle)
+        if not out.pop("gefunden", False):
+            return 404, {"ok": False, "fehler": "Karte nicht gefunden"}
+        return 200, dict(out, ok=True)
+
+    def projekte(self):
+        return set(p.lower() for p in bf.kopf_liste(bf.laden(self.cfg.datei)[0], "Projekte") or self.cfg.projekte)
+
+    def api_neu(self, daten):
+        felder = bf.bereinigen(daten, self.projekte())
+        if not felder.get("text"):
+            raise ValueError("text fehlt")
+        neu = bf.leer()
+        lang = felder.pop("_lang", "")
+        neu.update(felder, seit=date.today().isoformat())
+        if lang:
+            neu["beschreibung"] = bf.mehrzeilig(lang + "\n" + neu["beschreibung"])
+
+        def dazu(eintraege):
+            eintraege.append(neu)
+            return True
+        self.aendern_datei(dazu)
+        return 200, {"ok": True, "id": neu["id"]}
+
+    def api_aendern(self, daten):
+        felder = bf.bereinigen(daten, self.projekte())
+
+        def tun(e, eintraege):
+            lang = felder.pop("_lang", "")
+            if "notiz" in felder:
+                # Anhang-Zeilen ueberleben das Ersetzen der Notiz
+                behalten = [a["zeile"] for a in anhaenge_von(self.cfg, e) if a["zeile"] not in felder["notiz"].split("\n")]
+                felder["notiz"] = "\n".join(([felder["notiz"]] if felder["notiz"] else []) + behalten)
+            fokus = sum(1 for x in eintraege if x["fokus"] and x is not e)
+            if felder.get("fokus") and fokus >= bf.FOKUS_MAX:
+                raise ValueError("Höchstens %d Sterne" % bf.FOKUS_MAX)
+            e.update(felder)
+            if lang:
+                e["beschreibung"] = bf.mehrzeilig(lang + "\n" + e["beschreibung"])
+            if "notiz" in felder and frage_von(self.cfg, e)[0]:
+                # Rueckgabe: eine Frage an eine Person gibt die Karte an diese Person zurueck
+                for name in self.cfg.personen:
+                    if re.search(r"(?i)braucht %s\b" % re.escape(name), e["notiz"]):
+                        e["wer"], e["allein"] = name, False
+                        break
+        return self.auf_karte(daten, tun)
+
+    def api_abhaken(self, daten):
+        return self.auf_karte(daten, lambda e, _: {"ab": bf.karte_abhaken(e)})
+
+    def api_verschieben(self, daten):
+        def tun(e, _):
+            ab = bf.karte_verschieben(e, daten.get("um", ""), str(daten.get("ab", "")))
+            if ab is None:
+                raise ValueError("um (z. B. 2w) oder ab (JJJJ-MM-TT) fehlt")
+            return {"ab": ab}
+        return self.auf_karte(daten, tun)
+
+    def api_loeschen(self, daten):
+        return self.auf_karte(daten, lambda e, eintraege: eintraege.remove(e))
+
+    def api_anhang_verweis(self, daten):
+        if not self.ip().is_loopback:
+            return 403, {"ok": False, "fehler": "Dateien vom Dienstrechner nur von dort aus"}
+        if not self.cfg.anhaenge:
+            return 404, {"ok": False, "fehler": "Anhänge sind ausgeschaltet"}
+        roh = str(daten.get("pfad", ""))
+        if roh.startswith(("\\\\", "//")) or not Path(roh).is_absolute():
+            raise ValueError("nur vollständige Pfade dieses Rechners, keine Netzpfade")
+        quelle = Path(roh).resolve()
+        fehler = quelle_fehler(quelle)
+        if fehler:
+            raise ValueError(fehler)
+        if not quelle.is_file():
+            raise ValueError("Datei nicht gefunden")
+        if quelle.stat().st_size > basis.MAX_INBOX:
+            raise ValueError("Datei größer als 25 MB")
+        inhalt = quelle.read_bytes()
+
+        def tun(e, _):
+            ordner = self.cfg.anhaenge / ordner_fuer(self.cfg, e)
+            ordner.mkdir(parents=True, exist_ok=True)
+            name = basis.freier_name(ordner, re.sub(r"[\s()]+", "_", basis.sicherer_name(quelle.name)))
+            bf.atomar(ordner / name, inhalt)
+            zeile = "Anhang: anhaenge/%s/%s (%s %s)" % (ordner.name, name, (self.cfg.ki_namen or ["KI"])[0].replace(" ", "_"),
+                                                      time.strftime("%d.%m. %H:%M"))
+            e["notiz"] = (e["notiz"] + "\n" if e["notiz"] else "") + zeile
+            return {"n": len(anhaenge_von(self.cfg, e)), "art": art_von(name), "pfad": str(ordner / name), "name": name}
+        return self.auf_karte(daten, tun)
+
+    def api_anhang_weg(self, daten):
+        def tun(e, _):
+            treffer = [a for a in anhaenge_von(self.cfg, e) if a["n"] == int(daten.get("n", 0))]
+            if not treffer:
+                raise ValueError("Anhang nicht gefunden")
+            zeilen = e["notiz"].split("\n")
+            zeilen.remove(treffer[0]["zeile"])
+            e["notiz"] = "\n".join(zeilen)
+        return self.auf_karte(daten, tun)
+
+    def api_archivieren(self, daten):
+        if not self.cfg.archivieren:
+            return 403, {"ok": False, "fehler": "Archivieren ist ausgeschaltet (Baustein archivieren)"}
+        with basis.SPERRE:
+            ids = bf.archivieren(self.cfg.datei, self.cfg.archiv, trocken=bool(daten.get("trocken")))
+        return 200, {"ok": True, "ids": ids, "anzahl": len(ids)}
+
+
+def prompt_text(c):
+    """Einrichtungstext fuer Assistent und KIs, aus den Einstellungen."""
+    url = "http://127.0.0.1:%d" % c.port
+    werkzeug = 'python "%s"' % (HIER / "board_warte.py")
+    z = ["# Arbeiten mit dem Board", "",
+         "Board-Datei: %s (Archiv: %s). Menschen: %s. KIs: %s." % (c.datei, c.archiv.name, ", ".join(c.personen) or "-",
+                                                                   ", ".join(c.ki_namen) or "-"), "",
+         "## Regeln für alle KIs",
+         "- Deine Aufgaben: Karten mit @DeinName. Mit allein:ja arbeitest Du ohne Rückfrage.",
+         "- Die Datei nicht direkt bearbeiten, solange der Dienst läuft, sondern über die Schnittstelle (nur von diesem Rechner):",
+         "  - lesen: GET %s/api/daten · Archiv: GET %s/api/archiv?q=Wort" % (url, url),
+         "  - POST (Content-Type: application/json) %s/api/neu {text, projekt, wer}" % url,
+         "  - POST /api/aendern {id, notiz | status | wer | allein | ab | frist | beschreibung}",
+         "  - POST /api/abhaken {id} · /api/verschieben {id, um: \"2w\"} · /api/anhang_verweis {id, pfad}",
+         "- Die erste Zeile Deiner Notiz beginnt mit \"Stand TT.MM. HH:MM:\" und einem von ERLEDIGT, BRAUCHT <NAME>:, LAEUFT,",
+         "  WARTET BIS <Datum>. Bei ERLEDIGT zusätzlich abhaken. BRAUCHT <NAME>: enthält eine Frage mit \"Empfehlung:\"."]
+    for k in c.kis:
+        if k["aufgabe"] or k["art"]:
+            z.append("- %s (%s): %s" % (k["name"], k["art"] or "KI", k["aufgabe"]))
+    if c.assistent:
+        z += ["", "## Assistent: %s (%s)" % (c.assistent, "auf dem Dienstrechner" if c.assistent_wo == "server" else "auf einem anderen Rechner"),
+              "Du verteilst und prüfst, Du arbeitest große Aufgaben nicht selbst ab."]
+        if c.assistent_wo != "server":
+            z.append("Du läufst nicht auf dem Dienstrechner: die Adresse des Dienstrechners statt 127.0.0.1 nehmen; Deine Adresse "
+                     "muss in api_netze stehen. Wecker und Wächter laufen dort, wo die Board-Datei liegt.")
+        if c.wecker:
+            z.append("- Wecker (im Hintergrund starten, endet bei Änderungen am Board, danach neu starten): "
+                     "%s wecker --einstellungen \"%s\"" % (werkzeug, c.pfad))
+        if c.waechter:
+            z.append("- Wächter (endet, wenn eine Arbeitssitzung fertig meldet): %s waechter --einstellungen \"%s\". "
+                     "Arbeitssitzungen hängen am Ende eine Zeile an %s an." % (werkzeug, c.pfad, c.waechter_datei))
+    return "\n".join(z) + "\n"
+
+
+def starten(c):
+    """Server bauen (ohne serve_forever), auch fuer Tests."""
+    if not (c.seite / "index.html").is_file():
+        sys.exit("index.html fehlt in %s" % c.seite)
+    if not c.datei.exists():
+        c.neue_datei()
+    klasse = type("D", (Dienst,), {
+        "cfg": c, "datei": c.datei,
+        "inbox": (c.datei.parent / c.inbox).resolve() if c.inbox else None,
+        "inbox_name": c.inbox,
+        "netze": [ipaddress.ip_network(n, strict=False) for n in basis.STANDARD_NETZE + c.erlaube],
+        "api_netze": [ipaddress.ip_network(n, strict=False) for n in c.api_netze],
+        "namen": {n.lower() for n in c.namen}})
+
+    class Server(http.server.ThreadingHTTPServer):
+        allow_reuse_address = os.name != "nt"      # Windows liesse sonst einen zweiten Dienst auf denselben Port
+        address_family = socket.AF_INET6 if ":" in c.host else socket.AF_INET
+    return Server((c.host, c.port), klasse)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Board-Maske als Dienst mit Einstellungsdatei.")
+    ap.add_argument("--einstellungen", default="board.toml", help="Pfad zur Einstellungsdatei (Standard board.toml)")
+    ap.add_argument("--prompt", action="store_true", help="Einrichtungstext für Assistent und KIs ausgeben und beenden")
+    ap.add_argument("--protokoll", metavar="DATEI", help="Meldungen in diese Datei statt ins Fenster (Start ohne Konsole)")
+    a = ap.parse_args()
+    if a.protokoll:
+        sys.stdout = sys.stderr = open(a.protokoll, "a", encoding="utf-8", buffering=1)
+    if not Path(a.einstellungen).is_file():
+        sys.exit("Einstellungsdatei fehlt: %s (Vorlage: beispiel.board.toml)" % a.einstellungen)
+    c = Einstellungen(a.einstellungen)
+    if a.prompt:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(prompt_text(c), end="")
+        return
+    srv = starten(c)
+    print("%s Board-Dienst: http://%s:%d/  Datei: %s" % (time.strftime("%d.%m. %H:%M"), c.host, c.port, c.datei), flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

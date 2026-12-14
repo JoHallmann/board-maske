@@ -1,0 +1,43 @@
+# Einstellungen fuer board_dienst.py. Kopieren nach board.toml, anpassen, dann:
+#   python board_dienst.py --einstellungen board.toml
+# Relative Pfade gelten ab dem Ordner dieser Datei. In Windows-Pfaden '...' statt "..." nehmen.
+
+datei = "board.md"              # die Board-Datei (wird angelegt, wenn es sie nicht gibt)
+# archiv = "board-Archiv.md"    # Standard: <Name>-Archiv.md neben der Board-Datei
+# anhaenge = "anhaenge"         # Standard: Ordner neben der Board-Datei; "" schaltet Anhaenge aus
+# inbox = "inbox"               # Ordner fuer Dateien vom Handy; weglassen = aus
+# zustand = "zustand"           # Protokoll fuer Wecker und Waechter
+
+host = "127.0.0.1"              # "0.0.0.0", wenn Handy oder Laptop ueber das eigene VPN zugreifen
+port = 8790
+# erlaube = ["10.77.0.0/24"]    # weitere Netze (Tailscale und dieser PC sind immer erlaubt)
+# namen = ["pc.heimnetz"]       # weitere Hostnamen (*.ts.net ist immer erlaubt)
+# schluessel = "langes-zufallswort"   # andere Geraete brauchen einmal den Link .../?k=<schluessel>
+# api_netze = ["100.101.102.103/32"]  # Schnittstelle zusaetzlich fuer diese Geraete (sonst nur dieser PC)
+
+# Nur fuer neue Board-Dateien und die Auswahl in der Maske
+personen = ["Anna", "Ben"]
+projekte = ["haushalt", "garten", "sonstiges"]
+
+# Beliebig viele KIs
+[[ki]]
+name = "Claude"
+art = "Claude Code"
+aufgabe = "Recherche, Texte, Programmieren"
+
+[[ki]]
+name = "Laptop-KI"
+art = "Claude Code am Laptop"
+aufgabe = "was Grafikkarte oder Laptop braucht"
+
+# Ein Assistent, der die KIs koordiniert (Abschnitt weglassen = kein Assistent)
+[assistent]
+an = true
+name = "Assistent"
+wo = "server"                   # "server" (dort laeuft der Dienst) oder "laptop"
+
+[bausteine]
+archivieren = true              # Erledigtes nach 14, Verworfenes nach 30 Tagen ins Archiv
+wecker = true                   # Aenderungen am Board wecken den Assistenten
+waechter = false                # Arbeitssitzungen melden sich ueber waechter_datei fertig
+# waechter_datei = "zustand/fertig.log"
