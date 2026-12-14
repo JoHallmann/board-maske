@@ -258,7 +258,8 @@ async function main() {
   fs.writeFileSync(BOARD, datei().replace("## Wartet auf", "- [ ] Von der KI eingetragen #arbeit @KI ^fe0001\n- [ ] KI ist dran #arbeit @KI ^fe0002\n  Stand 30.11. 12:00: LAEUFT: Ich sortiere **September**. Nächster Schritt: Oktober.\n\n## Wartet auf"));
   pruefe("Fremde Änderung erscheint ohne Neuladen", await bis(`document.querySelector('.karte[data-id="fe0001"]') !== null`, 9000));
   pruefe("E5: fremde neue Karte trägt den Neu-Punkt, Chip „Neu“ zählt", await ev(`document.querySelector('.karte[data-id="fe0001"] .npunkt') !== null && [...document.querySelectorAll('.chip.neuchip')].some(c => /Neu [1-9]/.test(c.textContent))`));
-  pruefe("E2: „Läuft“ als Schild auf der Karte, kein Neu-Punkt", await ev(`(document.querySelector('.karte[data-id="fe0002"] .tag.nz-laeuft') || {}).textContent === '▶ Läuft' && !document.querySelector('.karte[data-id="fe0002"] .npunkt')`));
+  // v2: jede Antwort setzt den Punkt, auch LAEUFT (wie das Original seit 13.12.2026, ^bb0275)
+  pruefe("E2: „Läuft“ als Schild auf der Karte, mit Neu-Punkt (v2)", await ev(`(document.querySelector('.karte[data-id="fe0002"] .tag.nz-laeuft') || {}).textContent === '▶ Läuft' && !!document.querySelector('.karte[data-id="fe0002"] .npunkt')`));
   await foto("pc_neu_hell");
   await ev(`document.querySelector('.karte[data-id="c0ffee"] .stern').click()`); await warte(1200);
   pruefe("Eigene Änderung danach behält die fremde Zeile", datei().includes("^fe0001") && /fokus:\d{4}-\d{2}-\d{2} \^c0ffee/.test(datei()));
@@ -419,11 +420,12 @@ async function main() {
   if (waehler().length > vorher) await c("DOM.setFileInputFiles", {files: [bild], backendNodeId: waehler().pop().params.backendNodeId});
   await warte(1500);
   const opfs = await ev(`(async () => { const r = await navigator.storage.getDirectory(); const t = await (await (await r.getFileHandle("board.md")).getFile()).text();
-    let da = false; try { await (await (await r.getDirectoryHandle("anhaenge")).getDirectoryHandle("beef01")).getFileHandle("foto_1.png"); da = true; } catch (e) { da = false; }
+    let da = false, ordner = ""; try { const a = await r.getDirectoryHandle("anhaenge"); for await (const [n, h] of a.entries()) if (h.kind === "directory" && n.endsWith("_beef01")) ordner = n;
+      await (await a.getDirectoryHandle(ordner)).getFileHandle("foto_1.png"); da = true; } catch (e) { da = false; }
     let marke = ""; try { marke = await (await (await (await r.getDirectoryHandle("anhaenge")).getFileHandle(".board-maske")).getFile()).text(); } catch (e) {}
     return {zeile: (t.match(/^  Anhang: .*$/m) || [""])[0], da, marke}; })()`);
   pruefe("Anhang: Ordner „anhaenge“ trägt die Marke mit dem Board-Namen", opfs.marke.trim() === "board.md", JSON.stringify(opfs.marke));
-  pruefe("Anhang: Datei liegt in anhaenge/beef01, Zeile in der Notiz", opfs.da && /^  Anhang: anhaenge\/beef01\/foto_1\.png \(Anna \d\d\.\d\d\. \d\d:\d\d\)$/.test(opfs.zeile), JSON.stringify(opfs));
+  pruefe("Anhang (v2): Datei liegt in anhaenge/JJJJMMTT_titel_beef01, Zeile in der Notiz", opfs.da && /^  Anhang: anhaenge\/\d{8}_[a-z0-9-]+_beef01\/foto_1\.png \(Anna \d\d\.\d\d\. \d\d:\d\d\)$/.test(opfs.zeile), JSON.stringify(opfs));
   pruefe("Anhang: Bild erscheint in der Karte", await bis("document.querySelector('.anhliste .anh img') !== null"));
   await foto("pc_anhang");
   const vorher2 = waehler().length;
@@ -464,9 +466,33 @@ async function main() {
   await ev(`${kachel("notiz.txt")}.click()`); await warte(500);
   await klickText(".anhvorschau button", "Vorschau schließen"); await warte(300);
   pruefe("Vorschau: danach öffnet und schließt sie normal, nichts ausgeführt", await ev("document.querySelector('.anhvorschau').hidden && !document.querySelector('.anh.offen') && !window.__boese"));
+  // ---------------- v2 (^3a58b7): Wecken (WARTET BIS erreicht) und Archiv in eigener Datei
+  await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(300);
+  await ev(`(async () => { const r = await navigator.storage.getDirectory(); const fh = await r.getFileHandle("board.md"); const t = await (await fh.getFile()).text();
+    const neu = t.replace("## Erledigt\\n", "## Erledigt\\n- [x] Uralt erledigt #arbeit @Anna erledigt:2025-01-05 ^a0a001\\n")
+      .replace("## Wartet auf\\n", "## Wartet auf\\n- [ ] Wartet auf den Saal #arbeit @Ben ^a0a002\\n  Stand 01.12.2025 10:00: WARTET BIS 02.12.2025: Antwort vom Saal\\n- [ ] Wartet noch #arbeit @Ben ^a0a003\\n  Stand 01.12.2025 10:00: WARTET BIS 02.12.2099: später\\n");
+    const w = await fh.createWritable(); await w.write(neu); await w.close(); return true; })()`);
+  const opfsText = (n) => ev(`(async () => { try { const r = await navigator.storage.getDirectory(); const teile = ${JSON.stringify(n)}.split("/"); let d = r;
+    for (const x of teile.slice(0, -1)) d = await d.getDirectoryHandle(x); return await (await (await d.getFileHandle(teile.pop())).getFile()).text(); } catch (e) { return ""; } })()`);
+  const abschnitt = (t, id) => { let s = ""; for (const z of t.split("\n")) { if (z.startsWith("## ")) s = z.slice(3); if (z.includes("^" + id)) return s; } return ""; };
+  pruefe("Wecken (v2): WARTET BIS erreicht holt die Karte nach Offen, mit Notizzeile", await bis(`document.querySelector('#spalten .s-offen .karte[data-id="a0a002"]') !== null`, 12000));
+  const nachWecken = await opfsText("board.md");
+  pruefe("Wecken (v2): Datei trägt Offen und genau eine Zeile „Wieder offen“", abschnitt(nachWecken, "a0a002") === "Offen" && (nachWecken.match(/\(Board\): Wieder offen, WARTET BIS ist erreicht\./g) || []).length === 1, abschnitt(nachWecken, "a0a002"));
+  pruefe("Wecken (v2): WARTET BIS in der Zukunft bleibt wartend", abschnitt(nachWecken, "a0a003") === "Wartet auf");
+  await klick("#menuBtn"); await warte(200);
+  pruefe("Archiv (v2): Menüpunkt „Archivieren“", await klickText("#menu button", "Archivieren")); await warte(1500);
+  const nachArchiv = await opfsText("board.md"), archiv = await opfsText("anhaenge/board-Archiv.md");
+  pruefe("Archiv (v2): alte Erledigte stehen in board-Archiv.md und nicht mehr im Board", !nachArchiv.includes("^a0a001") && !nachArchiv.includes("^aa11bb") && archiv.includes("^a0a001") && archiv.includes("^aa11bb") && /^## Erledigt$/m.test(archiv),
+    archiv.slice(0, 300));
+  pruefe("Archiv (v2): Verworfenes nach 30 Tagen unter ## Verworfen im Archiv, Offenes bleibt", abschnitt(archiv, "ee33ff") === "Verworfen" && !archiv.includes("^a0a002") && nachArchiv.includes("^a0a002"));
+  await tippe("#suche", "Winterreifen"); await warte(400);
+  pruefe("Archiv (v2): Suche bietet „Auch im Archiv suchen“", await klickText("#spalten .banner button", "Auch im Archiv suchen")); await warte(800);
+  pruefe("Archiv (v2): Archivsuche zeigt den Treffer nur lesend", await ev("[...document.querySelectorAll('.panel .archivkarte summary')].some(s => s.textContent.includes('Winterreifen'))"));
+  await foto("pc_archiv_suche");
+  await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await tippe("#suche", ""); await warte(300);
   await c("Page.setInterceptFileChooserDialog", {enabled: false});
   await c("Page.removeScriptToEvaluateOnNewDocument", {identifier: stubId});
-  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(200);
 
   // ---------------- Handy-Breite
   await groesse(390, 844, true); await farbe(false);

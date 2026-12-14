@@ -357,3 +357,13 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .anhvorschau a.knopf { display: inline-flex; align-items: center; font-size: 13.5px; padding: 6px 12px; border: 1px solid var(--rand); border-radius: 8px; background: var(--chip); text-decoration: none; color: var(--text); }
 .anhvorschau pre { max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 8px 10px; border: 1px solid var(--rand); border-radius: 8px; font-size: 13px; }
 .anh.fehlt { color: var(--rot); width: auto; }
+
+/* v2 (wie das Original seit 29.11.2026): Erledigt gruen mit Balken, Spaeteres gestrichelt mit Uhr */
+.karte.erl { border-left: 4px solid var(--gruen); padding-left: 8px; opacity: .8; }
+.karte.zeit { border-style: dashed; }
+.karte.zeit .ktext::after { content: " ⏳"; font-size: 11px; }
+.karte.zeit.zurueck .ktext::after { content: " ⏸"; }
+.banner.leise-banner { border-color: var(--rand); color: var(--leise); }
+.archivkarte { border: 1px solid var(--rand); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
+.archivkarte summary { cursor: pointer; font-size: 13.5px; }
+#titel { cursor: pointer; }

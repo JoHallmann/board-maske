@@ -106,11 +106,17 @@ Gesehen Anna: ab 2026-11-30 08:00 blick 2026-11-30 10:15 c0ffee=81d2e4aa
 
 **Stand und Gesehen:** Den Abschnitt am Ende pflegt nur die Maske. Er hält je Karte fest, wann und von wem sie zuletzt geändert wurde, und je Person, wann sie zuletzt da war und welche Karten sie seitdem geöffnet hat. Daraus entstehen „Neu“ (seit Deinem letzten Besuch von jemand anderem geändert), „Angefasst“, „Heute geschafft“ und „unverändert N T“, auf jedem Gerät gleich, weil es in der Datei steht. Für andere Programme sind das freie Zeilen.
 
-**Anhänge und Wiki (nur am PC mit Ordnerzugriff):** Im Menü „Ordner verbinden“ den Ordner wählen, in dem die Board-Datei liegt. Dann zeigt die Karte Anhänge aus `anhaenge/<id>/` (Bilder als Vorschau), nimmt über „Anhang hinzufügen“ neue an (Notizzeile `Anhang: anhaenge/<id>/datei`) und öffnet `[[Wiki-Links]]` als Textansicht der passenden `.md`-Datei im Ordner.
+**Anhänge und Wiki (nur am PC mit Ordnerzugriff):** Im Menü „Ordner verbinden“ den Ordner wählen, in dem die Board-Datei liegt. Dann zeigt die Karte Anhänge aus ihrem Ordner unter `anhaenge/` (Bilder als Vorschau), nimmt über „Anhang hinzufügen“ neue an (Notizzeile `Anhang: anhaenge/<Ordner>/datei`) und öffnet `[[Wiki-Links]]` als Textansicht der passenden `.md`-Datei im Ordner.
 
 **An Claude:** Jede Nachricht ist eine Zeile `- JJJJ-MM-TT HH:MM Name: Text [karte:id] ^kxxxxxx`. Darunter, zwei Leerzeichen eingerückt, die Antworten `Claude JJJJ-MM-TT HH:MM: …` (Folgezeilen ebenfalls eingerückt) und `gelesen JJJJ-MM-TT HH:MM`, das die Maske beim Tippen auf „Gelesen“ setzt.
 
 Die Maske lässt alles stehen, was sie nicht versteht: freie Zeilen, fremde Felder, Zeilenenden (LF oder CRLF).
+
+**Ab v2: Anhang-Ordner mit Datum und Titel.** Neue Ordner heißen `JJJJMMTT_titel_id`, z. B. `anhaenge/20261213_board-maske_3a58b7/`. Das Datum ist das Erstellungsdatum der Karte (`seit:`), damit der Ordner nicht wandert; die Kennung am Ende hält ihn bei einem neuen Titel zusammen. Ein vorhandener Ordner der Karte (auch der alte `anhaenge/<id>/` aus v1) wird weiter benutzt.
+
+**Ab v2: Archiv.** Erledigtes nach 14 Tagen und Verworfenes nach 30 Tagen verschiebt die Maske einmal am Tag (und über das Menü „Archivieren“) in die Datei `<Name>-Archiv.md` im verbundenen Ordner, im selben Format. Erst wird ins Archiv geschrieben, dann aus dem Board genommen. Bei einer Suche bietet die Maske „Auch im Archiv suchen“ an; die Treffer sind nur zum Lesen. So bleibt die Board-Datei klein, auch für die KI.
+
+**Ab v2: Wecken.** Steht in der letzten Stand-Zeile einer wartenden Karte `WARTET BIS TT.MM. [HH:MM]` und ist der Zeitpunkt erreicht, holt die Maske sie nach Offen und schreibt darunter `Name TT.MM. HH:MM (Board): Wieder offen, …`. Ohne Datum geschieht das nach 7 Tagen ohne Änderung (Wiedervorlage); Karten einer KI mit `allein:ja` wachen erst mit ihrem `ab:` auf.
 
 ## Datenschutz und Sicherheit
 
@@ -134,7 +140,8 @@ Ausnahmen bisher: v1 wurde am 25.11.2026 um die optionale Claude-Anbindung ergä
 ```
 python werkzeuge/build.py v1          # baut v1/ aus src/ (mit ZIP); freigegebene Version nur mit --nachtrag "Text"
 python test/rundlauf.py               # Formatlogik: Rundlauf, Einrichtung, CRLF, fremde Wörter
-node test/browser.js v1 <bildordner>  # Edge/Chrome headless: Klickwege, Dienst, CSP, Netz, Bildschirmfotos
+node test/v2.js                       # v2-Formatlogik: Ordnernamen, Archiv, WARTET BIS
+node test/browser.js v2 <bildordner>  # Edge/Chrome headless: Klickwege, Dienst, CSP, Netz, Bildschirmfotos
 ```
 
 Gebraucht werden Python 3.9+, für die Tests Node 22 und Edge oder Chrome. `test/rundlauf.py --original <server.py> --datei <board.md>` vergleicht die Formatlogik zusätzlich mit einer Python-Fassung (nur auf einer Kopie der Datei).

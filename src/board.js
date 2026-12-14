@@ -226,6 +226,79 @@
     zustand.fehler = false;
     setzeModell(m, text);
     besuch();
+    wecken();
+    archivAuto();
+  }
+
+  // ------------------------------------------------------------------ v2: Wecken (^93ce29 ^2995ec im Original)
+  // "WARTET BIS <Datum>" erreicht, ab: einer KI-allein-Karte erreicht oder 7 Tage still auf "Wartet auf": zurueck nach Offen.
+  // Nur wer einen Namen gewaehlt hat und schreiben darf, weckt; die Notizzeile verhindert doppeltes Wecken.
+  let weckLaeuft = false;
+  function wecken() {
+    if (weckLaeuft || !ich() || !zustand.m || !Q || Q.beispiel || !zustand.recht || zustand.fehler) return;
+    const still = (m, e) => { const k = m.stand && m.stand.karten.get(e.id); return k ? -BM.tageBis(k.t.slice(0, 10), heute()) : 0; };
+    const jetzt = zeitJetzt();
+    if (!zustand.m.eintraege.some(e => BM.weckGrund(e, jetzt, still(zustand.m, e), KI_NAMEN))) return;
+    weckLaeuft = true;
+    aendern(m => {
+      let n = 0;
+      for (const e of m.eintraege) {
+        const grund = BM.weckGrund(e, zeitJetzt(), still(m, e), KI_NAMEN);
+        if (!grund) continue;
+        e.status = "Offen";
+        e.notiz = (e.notiz ? e.notiz + "\n" : "") + ich() + " " + stempel() + " (Board): Wieder offen, " + grund + ".";
+        n++;
+      }
+      return n || false;
+    }, (n) => hinweis(n === 1 ? "Eine wartende Karte ist wieder offen." : n + " wartende Karten sind wieder offen."))
+      .catch(() => {}).finally(() => { weckLaeuft = false; });
+  }
+
+  // ------------------------------------------------------------------ v2: Archiv (^ebcf16 im Original)
+  // Erledigt nach 14 Tagen, Verworfen nach 30 Tagen wandern nach <Name>-Archiv.md neben der Board-Datei (bzw. in den
+  // verbundenen Ordner "anhaenge"). Erst ins Archiv schreiben, dann aus dem Board nehmen: so geht nichts verloren.
+  async function archivDatei(fragen, anlegen) {
+    const dir = await ordnerHandle(fragen);
+    if (!dir) return null;
+    try { return await dir.getFileHandle(BM.archivName(Q.name), {create: !!anlegen}); } catch (e) { return null; }
+  }
+  async function archivieren(auto) {
+    if (!ordnerGeht() || !zustand.m) { if (!auto) hinweis("Archivieren geht am PC in Chrome oder Edge mit direkt geöffneter Datei."); return 0; }
+    const faellig = BM.archivFaellig(zustand.m, heute());
+    if (!faellig.length) { if (!auto) hinweis("Nichts zu archivieren: Erledigtes bleibt " + BM.ARCHIV_ERL + " Tage, Verworfenes " + BM.ARCHIV_VERW + " Tage sichtbar."); return 0; }
+    const fh = await archivDatei(!auto, true);
+    if (!fh) { if (!auto) hinweis("Ohne verbundenen Ordner kann ich kein Archiv anlegen."); return null; }
+    const alt = await (await fh.getFile()).text();
+    const {text} = BM.archivText(alt, faellig, Q.name);
+    if (text !== alt) { const w = await fh.createWritable(); await w.write(text); await w.close(); }
+    const drin = new Set(BM.lesen(text).eintraege.map(e => e.id));
+    return await aendern(m => {
+      const weg = new Set(BM.archivFaellig(m, heute()).map(e => e.id).filter(id => drin.has(id)));
+      if (!weg.size) return false;
+      m.eintraege = m.eintraege.filter(e => !weg.has(e.id));
+      return weg.size;
+    }, (n) => hinweis(n + (n === 1 ? " Karte" : " Karten") + " ins Archiv „" + BM.archivName(Q.name) + "“ verschoben."));
+  }
+  function archivAuto() {
+    if (!ordnerGeht() || !zustand.recht || LS.get("archivTag:" + Q.name, "") === heute()) return;
+    const name = Q.name;   // nur abhaken, wenn der Lauf wirklich lief (ohne verbundenen Ordner morgen bzw. beim naechsten Laden erneut)
+    archivieren(true).then((n) => { if (n !== null) LS.set("archivTag:" + name, heute()); }, () => {});
+  }
+  async function archivSuchen() {
+    const fh = await archivDatei(true, false);
+    if (!fh) { hinweis("Noch kein Archiv „" + BM.archivName(Q.name) + "“ im verbundenen Ordner."); return; }
+    const m = BM.lesen(await (await fh.getFile()).text());
+    const q = zustand.suche.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const treffer = m.eintraege.filter(e => {
+      const heu = [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase();
+      return q.every(w => heu.includes(w));
+    }).slice(0, 50);
+    const inhalt = treffer.length ? treffer.map(e => el("details", {class: "archivkarte"},
+      el("summary", {text: e.text + " · " + e.status + (e.erledigt_am || e.verworfen_am ? " " + (e.erledigt_am || e.verworfen_am) : "") + " · ^" + e.id}),
+      e.beschreibung ? htmlEl("div", "md", mdHtml(e.beschreibung)) : null,
+      e.notiz ? htmlEl("div", "md", mdHtml(e.notiz)) : null))
+      : [el("p", {text: "Im Archiv passt nichts zu „" + zustand.suche.trim() + "“."})];
+    ebeneZeigen(panel("Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen. " + m.eintraege.length + " Karten im Archiv."}), ...inhalt]));
   }
 
   // Fremde Aenderungen (z. B. Deine KI schreibt in die Datei) alle 4 Sekunden nachladen
@@ -241,6 +314,7 @@
         await kette;
         const text = await quelleLesen();
         if (text !== zustand.text) setzeModell(BM.lesen(text), text);
+        wecken();
       } else {
         const r = await fetch("board.md", {cache: "no-store", headers: {"If-None-Match": Q.etag || ""}});
         if (r.status !== 200) return;
@@ -307,9 +381,8 @@
   }
   function istNeu(e) {
     const g = meinGesehen();
-    if (!g || !e._t || e._t <= g.ab || e._wer === BM.werWort(ich()) || g.karten.get(e.id) === e._h) return false;
-    const ns = notizStand(e);
-    return !(ns && (ns.art === "laeuft" || ns.art === "warten"));
+    // v2 (wie das Original seit 13.12.2026, ^bb0275): jede Antwort an einer Karte setzt den Punkt, auch LAEUFT und WARTET BIS
+    return !(!g || !e._t || e._t <= g.ab || e._wer === BM.werWort(ich()) || g.karten.get(e.id) === e._h);
   }
   // Besuch: beim Laden, beim Zurueckkehren in den Tab und beim Arbeiten (hoechstens alle 10 Minuten ein Schreibvorgang).
   // Nach 30 Minuten Pause beginnt ein neuer Besuch: was davor geaendert war, gilt als gesehen.
@@ -742,6 +815,8 @@
       for (const e of g) { const w = werHat(e); if (gleich(w, name)) z.du++; else if (w && KI_NAMEN.test(w)) z.ki++; else z.andere++; }
       teile.push(el("div", {class: "banner gut"}, "Heute geschafft: " + g.length + " (Du " + z.du + " · KI " + z.ki + " · andere " + z.andere + ")"));
     }
+    if (zustand.suche.trim() && ordnerGeht()) teile.push(el("div", {class: "banner leise-banner"}, "Ältere erledigte Karten liegen im Archiv.",
+      el("button", {type: "button", text: "Auch im Archiv suchen", onclick: archivSuchen})));
     if (Q && Q.beispiel) teile.push(el("div", {class: "banner"}, "Das ist das Beispiel-Board. Änderungen bleiben nur in diesem Browser.",
       el("button", {type: "button", text: "Eigene Datei öffnen", onclick: oeffnen})));
     const spalte = (s, titel, cls) => {
@@ -821,7 +896,11 @@
   function karte(e) {
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const qi = zu ? -1 : questVon(e);
-    const cls = "karte" + (qi >= 0 ? " q q" + qi : "") + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu" : "") + (e.status === "Verworfen" ? " zu verworfen" : "");
+    // v2 (wie das Original seit 29.11.2026, ^e9c0dc): Erledigt gruen mit Balken, Spaeteres (ab: in der Zukunft, Wartet auf,
+    // Zurueckgestellt) gestrichelt mit Uhr; so sieht man sofort, was fertig ist und was nur ruht.
+    const zeit = !zu && ((e.ab && e.ab > heute()) || e.status === "Wartet auf" || e.status === "Zurückgestellt");
+    const cls = "karte" + (qi >= 0 ? " q q" + qi : "") + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu erl" : "") + (e.status === "Verworfen" ? " zu verworfen" : "")
+      + (zeit ? " zeit" + (e.status === "Zurückgestellt" ? " zurueck" : "") : "");
     const k = el("div", {class: cls, tabindex: "0", role: "button", "data-id": e.id, "aria-label": e.text,
       onclick: () => detail(e.id), onkeydown: (ev) => { if (ev.key === "Enter" && ev.target === k) detail(e.id); }});
     const reihe = el("div", {class: "kreihe"});
@@ -919,6 +998,7 @@
     punkte.push(knopf("Bilanz (7 Tage) …", bilanzZeigen));
     if (ordnerGeht()) punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true, true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
     punkte.push(el("hr"));
+    if (ordnerGeht()) punkte.push(knopf("Archivieren (Erledigtes nach " + BM.ARCHIV_ERL + " Tagen)", () => archivieren(false)));
     punkte.push(knopf("Herunterladen (Sicherung)", herunterladen));
     if (Q && Q.art === "kopie" && navigator.canShare) punkte.push(knopf("Datei teilen …", teilen));
     punkte.push(knopf("Prompt für Deine KI kopieren", promptZeigen));
@@ -1204,8 +1284,9 @@
   }
 
   // Anhaenge und [[Wiki]]-Links (E3 b, nur am PC): ueber Zugriff auf den Ordner der Board-Datei. Anhaenge liegen in
-  // anhaenge/<id>/ neben der Datei und stehen als Notizzeile "Anhang: anhaenge/<id>/datei (Name TT.MM. HH:MM)".
-  const ANHANG_RE = /^\s*(?:[-*]\s+)?Anhang:\s+(anhaenge\/[0-9a-z]{4,12}\/[^\s()]+)(?:\s+\(([^()]*)\))?\s*$/;
+  // anhaenge/<Ordner>/ neben der Datei und stehen als Notizzeile "Anhang: anhaenge/<Ordner>/datei (Name TT.MM. HH:MM)".
+  // Ordner seit v2: JJJJMMTT_titel_id (BM.ordnerName); v1-Ordner anhaenge/<id>/ werden weiter gefunden und genutzt.
+  const ANHANG_RE = /^\s*(?:[-*]\s+)?Anhang:\s+(anhaenge\/(?:\d{8}_[0-9a-z-]{0,40}_)?[0-9a-z]{4,12}\/[^\s()]+)(?:\s+\(([^()]*)\))?\s*$/;
   const BILD_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
   // ^1e3819 (Jonas 30.11. 16:54): Anhaenge in der Karte ansehen statt nur herunterladen. Der Typ kommt aus der Endung und
   // wird fest gesetzt, so wird z. B. eine als .pdf benannte HTML-Datei nie als Seite ausgefuehrt. SVG und HTML bleiben Download.
@@ -1354,6 +1435,14 @@
     });
     return box;
   }
+  // Ordnername der Karte: vorhandener Ordner mit ihrem Kuerzel (v1 "id" oder v2 "..._id"), sonst neu JJJJMMTT_titel_id
+  async function kartenOrdner(wurzel, id) {
+    const namen = [];
+    for await (const [n, h] of wurzel.entries()) if (h.kind === "directory" && BM.ordnerFuer(n, id)) namen.push(n);
+    if (namen.length) return namen.sort((a, b) => b.length - a.length)[0];
+    const e = zustand.m && zustand.m.eintraege.find(x => x.id === id);
+    return BM.ordnerName(e || {id, text: "", seit: ""}, heute());
+  }
   async function anhangFrei(dir, name) {
     const punkt = name.lastIndexOf("."), stamm = punkt > 0 ? name.slice(0, punkt) : name, end = punkt > 0 ? name.slice(punkt) : "";
     for (let i = 1; i < 1000; i++) {
@@ -1373,13 +1462,14 @@
     const zeilen = [];
     try {
       const wurzel = ordnerNurAnh ? dir : await dir.getDirectoryHandle("anhaenge", {create: true});
-      const ziel = await wurzel.getDirectoryHandle(id, {create: true});
+      const ordner = await kartenOrdner(wurzel, id);
+      const ziel = await wurzel.getDirectoryHandle(ordner, {create: true});
       for (const d of dateien) {
         const n = await anhangFrei(ziel, sichererName(d.name).replace(/[\s()]+/g, "_"));
         const w = await (await ziel.getFileHandle(n, {create: true})).createWritable();
         await w.write(d);
         await w.close();
-        zeilen.push("Anhang: anhaenge/" + id + "/" + n + " (" + ich().replace(/[()]/g, "") + " " + stempel() + ")");
+        zeilen.push("Anhang: anhaenge/" + ordner + "/" + n + " (" + ich().replace(/[()]/g, "") + " " + stempel() + ")");
       }
     } catch (err) { fehler(err); if (!zeilen.length) return; }
     mitEintrag(id, x => { x.notiz = (x.notiz ? x.notiz + "\n" : "") + zeilen.join("\n"); },
@@ -1734,7 +1824,9 @@
     "- Mit Claude-Anbindung stehen im Kopf auch „Claude: an“, „Inbox: ordner“, „Claude online: JJJJ-MM-TT HH:MM“ und der Abschnitt „### An Claude“.",
     "- Quests im Kopf, je Zeile: Quest: Name (projekt1, projekt2). Höchstens drei.",
     "- Ganz unten pflegt die Maske den Abschnitt „### Board-Maske: Stand und Gesehen (nicht bearbeiten)“: wer wann welche Karte zuletzt geändert hat und wer was gesehen hat. Lesen ja, ändern nie.",
-    "- Anhänge als Notizzeile: Anhang: anhaenge/<id>/datei.ext (Name TT.MM. HH:MM). Die Datei liegt im Ordner anhaenge/<id>/ neben der Board-Datei.",
+    "- Anhänge als Notizzeile: Anhang: anhaenge/<Ordner>/datei.ext (Name TT.MM. HH:MM). Ordner neben der Board-Datei: JJJJMMTT_titel_id (Datum aus seit:, Titel klein mit Bindestrichen, z. B. anhaenge/20261213_board-maske_3a58b7/). Gibt es schon einen Ordner, der auf _id endet oder id heißt, diesen nehmen.",
+    "- Warten mit Datum: Notizzeile „Stand TT.MM. HH:MM: WARTET BIS TT.MM. [HH:MM]: Grund“ und Karte unter ## Wartet auf. Ist das Datum erreicht, holt die Maske sie nach Offen; ohne Datum nach 7 Tagen Stille.",
+    "- Erledigtes nach " + BM.ARCHIV_ERL + " Tagen und Verworfenes nach " + BM.ARCHIV_VERW + " Tagen verschiebt die Maske in die Datei <Name>-Archiv.md daneben (gleiches Format). Dort nur nachsehen, wenn nach Altem gefragt ist.",
   ].join("\n");
   function promptText() {
     const c = cfg();
@@ -2145,6 +2237,8 @@
   });
   $("neuBtn").addEventListener("click", () => formular(null));
   // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf (E1)
+  // Titel antippen laedt die Datei neu (wie das Original seit 02.12.2026, ^6ff5af)
+  $("titel").addEventListener("click", () => { if (Q && zustand.m) neuLesen(); });
   $("suche").addEventListener("input", () => {
     zustand.suche = $("suche").value;
     if (zustand.suche.trim() && zustand.m) {
