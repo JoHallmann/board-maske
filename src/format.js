@@ -481,8 +481,108 @@ const BM = (() => {
     return schreiben({kopf, eintraege: [], frei, crlf: false});
   }
 
+  // ---------------------------------------------------------------- v2 (^3a58b7, 14.12.2026)
+  // Anhang-Ordner je Karte: JJJJMMTT_titel_id (Jonas 13.12.2026: "yyyyMMdd_title"). Datum = Erstellungsdatum (seit:), damit
+  // der Ordner nicht bei jeder Notiz wandert; das Kartenkuerzel am Ende, damit ein spaeterer Titelwechsel nichts zerreisst.
+  // Gefunden wird ein Ordner immer ueber das Kuerzel (alte Ordner anhaenge/<id>/ aus v1 gelten weiter).
+  function slug(t) {
+    const s = String(t || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    if (s.length <= 40) return s || "karte";
+    const kurz = s.slice(0, 41).replace(/-[^-]*$/, "");
+    return (kurz.length >= 12 ? kurz : s.slice(0, 40)).replace(/-+$/, "");
+  }
+  function ordnerName(e, heute) {
+    const tag = ISO_RE.test(e.seit || "") ? e.seit : heute;
+    return tag.replace(/-/g, "") + "_" + slug(e.text) + "_" + e.id;
+  }
+  // Passt ein Ordnername zur Karte? "id" (v1) oder "..._id" (v2).
+  function ordnerFuer(name, id) { return name === id || name.endsWith("_" + id); }
+
+  // Archiv (Jonas 13.12.2026: "Archiv muss dabei sein, damit der Kontext nicht explodiert"): Erledigt nach 14 Tagen und
+  // Verworfen nach 30 Tagen wandern in eine eigene Datei <Name>-Archiv.md im selben Format. Sie wird nur bei Bedarf gelesen.
+  const ARCHIV_ERL = 14, ARCHIV_VERW = 30;
+  function archivFaellig(m, heute) {
+    return m.eintraege.filter(e => (e.status === "Erledigt" && e.erledigt_am && tageBis(e.erledigt_am, heute) <= -ARCHIV_ERL)
+      || (e.status === "Verworfen" && e.verworfen_am && tageBis(e.verworfen_am, heute) <= -ARCHIV_VERW));
+  }
+  function archivName(boardName) { return String(boardName || "Board.md").replace(/\.(md|markdown|txt)$/i, "") + "-Archiv.md"; }
+  // Neuer Archivtext: alter Text plus die Karten, deren Kennung dort noch fehlt (ein abgebrochener Lauf doppelt nichts).
+  function archivText(alt, karten, boardName) {
+    const m = String(alt || "").trim() ? lesen(alt) : {kopf: ["# " + archivName(boardName).replace(/\.md$/, ""), "",
+      "> Von der Board-Maske archivierte Karten aus „" + boardName + "“: Erledigt nach " + ARCHIV_ERL + " Tagen, Verworfen nach " + ARCHIV_VERW + " Tagen.",
+      "> Nur lesen. Die Suche der Maske findet sie hier."], eintraege: [], frei: {}, crlf: false, stand: standLeer()};
+    STATUS.forEach(s => { m.frei[s] = m.frei[s] || []; });
+    const da = new Set(m.eintraege.map(e => e.id));
+    const neu = karten.filter(e => !da.has(e.id));
+    m.eintraege.push(...neu.map(e => Object.assign({}, e)));
+    return {text: schreiben(m), neu: neu.length};
+  }
+
+  // Wecken (wie aufgaben_server.py, ^93ce29 ^2995ec): Eine Karte auf "Wartet auf" geht wieder auf "Offen", wenn ihr letzter
+  // Stand "WARTET BIS <Datum>" erreicht ist. Damit sie nicht bei jedem Laden erneut aufwacht, schreibt die Maske eine
+  // Zeile "(Board): Wieder offen" unter diesen Stand; steht die schon da, bleibt die Karte, wie sie ist.
+  const STAND_ZEILE_RE = /^Stand\s+(\d{1,2})\.(\d{1,2})\.(\d{4})?(?:\s*\d{1,2}:\d{2})?:?\s*(.*)$/;
+  const WARTET_RE = /^[*_]*WARTET BIS\b:?\s*(.*)$/i;
+  const BIS_DATUM_RE = /^(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?,?\s+)?(\d{1,2})\.(\d{1,2})\.(\d{4})?(?:,?\s*(\d{1,2}):(\d{2}))?/;
+  const BIS_WORT_RE = /^(übermorgen|uebermorgen|morgen|heute)\b/i;
+  const GEWECKT_RE = /\(Board\): Wieder offen\b/;
+  function gueltig(j, m, t) { const d = new Date(Date.UTC(j, m - 1, t)); return d.getUTCMonth() === m - 1 && d.getUTCDate() === t ? d : null; }
+  // {wartet: bool, bis: "JJJJ-MM-TT HH:MM" | "", zeile: Index der Stand-Zeile}; jetzt = "JJJJ-MM-TT HH:MM"
+  function wartetBis(notiz, jetzt) {
+    const z = String(notiz || "").split("\n");
+    let i = -1, st = null;
+    z.forEach((s, k) => { const m = STAND_ZEILE_RE.exec(s); if (m) { i = k; st = m; } });
+    if (!st) return {wartet: false, bis: "", zeile: -1};
+    const w = WARTET_RE.exec(st[4]);
+    if (!w) return {wartet: false, bis: "", zeile: i};
+    const heuteD = isoZuDatum(jetzt.slice(0, 10)), jahr = heuteD.getUTCFullYear();
+    let sd = gueltig(st[3] ? +st[3] : jahr, +st[2], +st[1]);
+    if (sd && !st[3] && sd - heuteD > 864e5) sd = gueltig(jahr - 1, +st[2], +st[1]);
+    sd = sd || heuteD;
+    const rest = w[1].trim(), ww = BIS_WORT_RE.exec(rest);
+    const fmt = (d, h, mi) => datumZuIso(d) + " " + String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0");
+    if (ww) {
+      const plus = {heute: 0, morgen: 1}[ww[1].toLowerCase()] ?? 2;
+      return {wartet: true, bis: fmt(new Date(sd.getTime() + plus * 864e5), 0, 0), zeile: i};
+    }
+    const dm = BIS_DATUM_RE.exec(rest);
+    if (!dm) return {wartet: true, bis: "", zeile: i};
+    const t = +dm[1], mo = +dm[2];
+    let ziel;
+    if (dm[3]) ziel = gueltig(+dm[3], mo, t);
+    else {
+      const kand = [-1, 0, 1].map(k => gueltig(sd.getUTCFullYear() + k, mo, t)).filter(Boolean);
+      ziel = kand.sort((a, b) => Math.abs(a - sd) - Math.abs(b - sd))[0] || null;
+    }
+    if (!ziel) return {wartet: true, bis: "", zeile: i};
+    let h = dm[4] ? +dm[4] : 0, mi = dm[5] ? +dm[5] : 0;
+    if (!(h >= 0 && h < 24 && mi >= 0 && mi < 60)) { h = 0; mi = 0; }
+    return {wartet: true, bis: fmt(ziel, h, mi), zeile: i};
+  }
+  function kiAllein(e, kiRe) { return !!e.allein && kiRe.test(e.wer || ""); }
+  // Grund, warum eine wartende Karte jetzt wieder offen sein soll, oder "".
+  //   tageStill: Tage seit der letzten Aenderung der Karte (Wiedervorlage nach 7 Tagen ohne Datum, ^2995ec).
+  function weckGrund(e, jetzt, tageStill, kiRe) {
+    if (e.status !== "Wartet auf") return "";
+    const w = wartetBis(e.notiz, jetzt), heute = jetzt.slice(0, 10);
+    if (w.wartet) {
+      if (!w.bis || w.bis > jetzt) return "";
+      const danach = String(e.notiz || "").split("\n").slice(w.zeile + 1);
+      return danach.some(z => GEWECKT_RE.test(z)) ? "" : "WARTET BIS ist erreicht";
+    }
+    if (e.ab && e.ab > heute) return "";
+    if (kiAllein(e, kiRe) && e.ab && e.ab <= heute) {
+      const z = String(e.notiz || "").split("\n");
+      return z.length && GEWECKT_RE.test(z[z.length - 1]) ? "" : "das Datum ab: ist erreicht";
+    }
+    if (kiAllein(e, kiRe)) return "";
+    return tageStill >= 7 ? "wartet seit 7 Tagen ohne Datum (Wiedervorlage)" : "";
+  }
+
   return {STATUS, KEIN_FOKUS, ZU, AUFWAND, FOKUS_MAX, TITEL_LANG, ISO_RE, ALLE_RE, PROJ_RE, leer, lesen, schreiben, zeileAus,
     normalisieren, naechstes, tageBis, abhaken, verschieben, titelKurz, mehrzeilig, einzeilig, kopfLesen, kopfSchreiben, neueDatei, liste,
-    kurzLesen, kurzNeu, kurzGelesen, KURZ_ID_RE, QUEST_MAX, standLeer, standPflegen, pruefsumme, werWort, letzterTag};
+    kurzLesen, kurzNeu, kurzGelesen, KURZ_ID_RE, QUEST_MAX, standLeer, standPflegen, pruefsumme, werWort, letzterTag,
+    slug, ordnerName, ordnerFuer, archivFaellig, archivName, archivText, ARCHIV_ERL, ARCHIV_VERW, wartetBis, weckGrund};
 })();
 if (typeof module !== "undefined") module.exports = BM;
