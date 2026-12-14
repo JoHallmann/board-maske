@@ -872,7 +872,6 @@
       nav.push(k);
     }
     if (name) {
-      nav.push(navKnopf("▶", "Jetzt", jetztListe().length, false, () => jetztZeigen(0), "jetztchip"));
       nav.push(navKnopf("☻", "Meine", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
     } else if (namen().length) nav.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
     nav.push(el("button", {type: "button", class: "chip nav mehrknopf" + (zustand.projekt || zustand.aufwand || zustand.quest >= 0 || c === "frist" || c === "heute" || c.startsWith("wer:") ? " an" : ""),

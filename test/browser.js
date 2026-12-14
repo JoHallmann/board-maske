@@ -132,7 +132,9 @@ async function main() {
   await klickText("#menu button", "Zuletzt geöffnet"); await warte(200);
   pruefe("E1: Zuletzt geöffnet zeigt die letzten Karten, neueste zuerst", await ev("[...document.querySelectorAll('.panel .karte')].map(k => k.dataset.id).slice(0, 2).join(',') === 'a1b2c3,d4e5f6'"));
   await ev("document.querySelector('.zu-btn').click()"); await warte(150);
-  await klickText(".chip", "▶ Jetzt"); await warte(200);
+  await ev("document.getElementById('menuBtn').click()"); await warte(150);
+  await klickText("#menu button", "▶ Jetzt"); await warte(200);
+  pruefe("Leiste ohne Jetzt", await ev("![...document.querySelectorAll('#chips .chip')].some(x => x.textContent.includes('Jetzt'))"));
   pruefe("E2: Jetzt zeigt eine Karte mit Grund und 1 von n", await ev("document.querySelector('.jkarte .jwarum') !== null && /^‹1 von \\d+›$/.test(document.querySelector('.panel .fdnav').textContent)"));
   await foto("pc_jetzt_hell");
   await ev("document.querySelector('.zu-btn').click()"); await warte(150);
@@ -515,7 +517,8 @@ async function main() {
   await farbe(true); await warte(200); await foto("handy_kurz_dunkel"); await farbe(false);
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await foto("handy_board_hell");
-  await klickText(".chip", "▶ Jetzt"); await warte(200);
+  await ev("document.getElementById('menuBtn').click()"); await warte(150);
+  await klickText("#menu button", "▶ Jetzt"); await warte(200);
   pruefe("Handy: Jetzt ohne waagerechte Scrollleiste", await ev("document.querySelector('.jkarte') !== null && document.querySelector('.panel').scrollWidth <= document.querySelector('.panel').clientWidth + 1"));
   await foto("handy_jetzt_hell");
   await farbe(true); await warte(200); await foto("handy_jetzt_dunkel"); await farbe(false);

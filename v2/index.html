@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hXHQ9cmqA0DYWAEtusS448JCVShgAL5DSFR+6aZ5E5o='; style-src 'sha256-IqYy2nBSiwCrIs3PWx2ip9+wE8FaODVrrthDiAobZTo='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kzBQMW3NDG2Bc3QzGmZ6+ZeAUowDkWw2aro0wmIsMuE='; style-src 'sha256-KxisU3nM5zJ7pi4rlD6P4QcqM7nBYsg0u7osYYB2UaQ='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -287,7 +287,6 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .chip.qchip.an { background: var(--qf); border-color: var(--qf); }
 .npunkt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--neu); vertical-align: middle; position: relative; top: -1px; }
 .chip.neuchip:not(.an) { border-color: var(--neu); color: var(--neu); font-weight: 600; }
-.chip.jetztchip { font-weight: 600; border-color: var(--akzent); color: var(--akzent); }
 .tag.autof { color: var(--gelb); border-color: var(--gelb); }
 .tag.unv { color: var(--leise); border-style: dashed; }
 .tag.nz-braucht { color: var(--gelb); border-color: var(--gelb); }
@@ -2013,7 +2012,6 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
       nav.push(k);
     }
     if (name) {
-      nav.push(navKnopf("▶", "Jetzt", jetztListe().length, false, () => jetztZeigen(0), "jetztchip"));
       nav.push(navKnopf("☻", "Meine", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
     } else if (namen().length) nav.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
     nav.push(el("button", {type: "button", class: "chip nav mehrknopf" + (zustand.projekt || zustand.aufwand || zustand.quest >= 0 || c === "frist" || c === "heute" || c.startsWith("wer:") ? " an" : ""),
