@@ -90,16 +90,17 @@ async function main() {
   await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna')); localStorage.setItem('bm.sprache', JSON.stringify(localStorage.getItem('bm.sprache') ? JSON.parse(localStorage.getItem('bm.sprache')) : 'de'))");
   await geh(dateiUrl);
   pruefe("Beispiel bleibt nach Neuladen", await bis("document.querySelectorAll('.karte').length >= 7"));
-  pruefe("Chip „Fragen an mich 1“", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('Fragen an mich 1'))"));
+  pruefe("Leiste „Für Dich 1“", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('❓ Für Dich 1'))"));
+  pruefe("Liste in einer Spalte, Gruppen Für Dich vor Offen", await ev("(() => { const g = [...document.querySelectorAll('#spalten .spalte')].filter(s => s.offsetParent); return g.length >= 2 && g[0].classList.contains('s-fuer') && new Set(g.map(s => Math.round(s.getBoundingClientRect().left))).size === 1; })()"));
   await foto("pc_board_hell");
   await farbe(true); await warte(200); await foto("pc_board_dunkel"); await farbe(false);
 
   // Filter: Projekt-Chip, Suche
-  const alleKarten = await ev("document.querySelectorAll('.s-offen .karte').length");
-  await klickText(".pchip", "#garten"); await warte(150);
-  const gefiltert = await ev("document.querySelectorAll('.s-offen .karte').length");
+  const alleKarten = await ev("document.querySelectorAll('#spalten .karte').length");
+  await klickText(".pchip", "garten"); await warte(150);
+  const gefiltert = await ev("document.querySelectorAll('#spalten .karte').length");
   pruefe("Projektfilter verkleinert die Liste", gefiltert > 0 && gefiltert < alleKarten, alleKarten + " -> " + gefiltert);
-  await klickText(".pchip", "#garten"); await warte(100);
+  await klickText(".pchip", "garten"); await warte(100);
   await ev("(() => { const s = document.getElementById('suche'); s.value = 'zzzzunbekannt'; s.dispatchEvent(new Event('input')); })()"); await warte(100);
   pruefe("Suche ohne Treffer zeigt Hinweis", await ev("document.querySelector('.s-offen .leer') !== null"));
   await ev("(() => { const s = document.getElementById('suche'); s.value = ''; s.dispatchEvent(new Event('input')); })()");
@@ -107,6 +108,8 @@ async function main() {
   // Detail mit Entscheidungsliste
   await klick('.karte[data-id="d4e5f6"]');
   pruefe("Detail mit Entscheidungsliste (3 Punkte)", await bis("document.querySelectorAll('.entliste .ent').length === 3"));
+  pruefe("Karte öffnet als Seitenfeld rechts, Zeile markiert", await ev("(() => { const p = document.querySelector('#ebene.seite .panel.feld'); if (!p) return false; const r = p.getBoundingClientRect(); return innerWidth - r.right <= 20 && r.width < innerWidth / 2 && !!document.querySelector('.spalten .karte.gewaehlt[data-id=\"d4e5f6\"]'); })()"));
+  pruefe("Seitenfeld zeigt Felder Status, Zuständig, Projekt, Frist, Dateien", await ev("[...document.querySelectorAll('.dfelder .fl')].map(x => x.textContent).join() === 'Status,Zuständig,Projekt,Frist,Dateien'"));
   await foto("pc_detail_hell");
   await ev("history.state && history.state.ebene ? history.back() : document.querySelector('.zu-btn').click()"); await warte(300);
   pruefe("Zurück schließt das Popup", await ev("document.getElementById('ebene').hidden"));
@@ -115,13 +118,11 @@ async function main() {
   pruefe("E1: Frist ≤ 7 Tage zählt als Fokus (Tag „★ Frist bald“, Chip zählt mit)", await ev("document.querySelector('.karte[data-id=\"beef01\"] .tag.autof') !== null")
     && await ev("[...document.querySelectorAll('.chip')].some(c => /^★ Fokus [3-9]$/.test(c.textContent))"), await ev("[...document.querySelectorAll('.chip')].map(c => c.textContent).join('|')"));
   pruefe("E1: Tag „unverändert N T“ an liegengebliebener Karte", await ev("/unverändert \\d+ T/.test((document.querySelector('.karte[data-id=\"abcdef\"] .tag.unv') || {}).textContent || '')"));
-  await klickText(".chip", "Fragen an mich"); await warte(150);
-  pruefe("E1: Fragen an mich getrennt nach Entscheiden und Selbst machen", await ev("[...document.querySelectorAll('.fdgruppe')].some(g => g.textContent.startsWith('Entscheiden · 1'))"));
-  await klickText(".chip", "Fragen an mich"); await warte(100);
+  pruefe("Für Dich: Zeile sagt, was zu tun ist", await ev("(document.querySelector('.s-fuer .karte[data-id=\"d4e5f6\"] .fragetag') || {}).textContent === '3 Punkte'"));
   await ev("(() => { const s = document.getElementById('suche'); s.value = 'Winterreifen'; s.dispatchEvent(new Event('input')); })()"); await warte(150);
   pruefe("E1: Suche klappt den Abschnitt mit Treffer auf", await ev("document.querySelector('.karte[data-id=\"aa11bb\"]') !== null && document.querySelector('.karte[data-id=\"aa11bb\"]').offsetParent !== null"));
   await ev("document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await warte(150);
-  pruefe("E1: Esc leert die Suche", await ev("document.getElementById('suche').value === '' && document.querySelectorAll('.s-offen .karte').length >= 7"));
+  pruefe("E1: Esc leert die Suche", await ev("document.getElementById('suche').value === '' && document.querySelectorAll('.s-fuer .karte, .s-laeuft .karte, .s-offen .karte').length >= 7"));
   await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3");
   pruefe("E1: Beschreibung eingeklappt", await ev("document.querySelector('.dbeschrbox') !== null && !document.querySelector('.dbeschrbox').open"));
   pruefe("E2: Notiz-Stand als Schild (Braucht Dich)", await ev("(document.querySelector('.nstand .nschild') || {}).textContent === '❓ Braucht Dich'"));
@@ -210,7 +211,7 @@ async function main() {
   const antwort = d6.slice(i6, i6 + 20).find(z => /Anna \d\d\.\d\d\. \d\d:\d\d \(Board\):/.test(z)) || "";
   pruefe("Antwortzeile in der Notiz", /E1 a \(aber günstig\), E2 ja, E3 nein/.test(antwort), antwort);
   pruefe("Zuständig zurück an @KI", /@KI\b/.test(d6[i6]), d6[i6]);
-  pruefe("Frage gilt danach als beantwortet", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('Fragen an mich 0'))"));
+  pruefe("Frage gilt danach als beantwortet", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('❓ Für Dich 0'))"));
 
   // Neue Aufgabe
   await klick("#neuBtn"); await bis("document.querySelector('.panel form') !== null");
@@ -262,7 +263,7 @@ async function main() {
   pruefe("Fremde Änderung erscheint ohne Neuladen", await bis(`document.querySelector('.karte[data-id="fe0001"]') !== null`, 9000));
   pruefe("E5: fremde neue Karte trägt den Neu-Punkt, Chip „Neu“ zählt", await ev(`document.querySelector('.karte[data-id="fe0001"] .npunkt') !== null && [...document.querySelectorAll('.chip.neuchip')].some(c => /Neu [1-9]/.test(c.textContent))`));
   // v2: jede Antwort setzt den Punkt, auch LAEUFT (wie das Original seit 13.12.2026, ^bb0275)
-  pruefe("E2: „Läuft“ als Schild auf der Karte, mit Neu-Punkt (v2)", await ev(`(document.querySelector('.karte[data-id="fe0002"] .tag.nz-laeuft') || {}).textContent === '▶ Läuft' && !!document.querySelector('.karte[data-id="fe0002"] .npunkt')`));
+  pruefe("E2: unter „Läuft“ mit Zwischenstand und Neu-Punkt (v2)", await ev(`!!document.querySelector('.s-laeuft .karte[data-id="fe0002"] .laeuftzeile') && !!document.querySelector('.karte[data-id="fe0002"] .npunkt')`));
   await foto("pc_neu_hell");
   await ev(`document.querySelector('.karte[data-id="c0ffee"] .stern').click()`); await warte(1200);
   pruefe("Eigene Änderung danach behält die fremde Zeile", datei().includes("^fe0001") && /fokus:\d{4}-\d{2}-\d{2} \^c0ffee/.test(datei()));
@@ -501,7 +502,11 @@ async function main() {
   await groesse(390, 844, true); await farbe(false);
   await geh(dienstUrl);
   await bis("document.querySelectorAll('.karte').length >= 5");
-  pruefe("Handy: Tabs sichtbar, nur eine Spalte", await ev("getComputedStyle(document.getElementById('tabs')).display !== 'none' && document.querySelectorAll('.spalte:not(.aus)').length === 1"));
+  pruefe("Handy: Reiter oben, Projekte zugeklappt", await ev("(() => { const n = [...document.querySelectorAll('#chips .chip.nav')].slice(0, 3); return n.length === 3 && new Set(n.map(x => Math.round(x.getBoundingClientRect().top))).size === 1 && getComputedStyle(document.getElementById('mehr')).display === 'none'; })()"));
+  await klickText(".chip", "☻ Meine"); await warte(100); await klickText(".chip", "❓ Für Dich"); await warte(100);
+  await klick(".chip.mehrknopf"); await warte(150);
+  pruefe("Handy: „Projekte ▾“ klappt die Projekte auf", await ev("(document.querySelector('.pchip') || {}).offsetParent !== null"));
+  await klick(".chip.mehrknopf"); await warte(150);
   pruefe("Handy: keine waagerechte Scrollleiste", await ev("document.documentElement.scrollWidth <= innerWidth + 1"), await ev("document.documentElement.scrollWidth"));
   pruefe("Handy: Claude-Knopf sichtbar", await ev("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').getBoundingClientRect().right <= innerWidth"));
   await klick("#claudeBtn"); await bis("document.querySelector('.panel textarea') !== null");
@@ -532,8 +537,12 @@ async function main() {
   await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3");
   await farbe(true); await warte(200); await foto("handy_detail_dunkel"); await farbe(false);
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
-  await klickText(".tab", "Erledigt"); await warte(150);
-  pruefe("Handy: Tab „Erledigt“ zeigt erledigte Karten", await ev("document.querySelectorAll('.spalte:not(.aus) .karte.zu').length >= 2"));
+  await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelector('.panel.feld') !== null");
+  pruefe("Handy: Seitenfeld füllt den Bildschirm", await ev("Math.round(document.querySelector('.panel.feld').getBoundingClientRect().width) === innerWidth"));
+  await klick(".zurueckb"); await warte(300);
+  pruefe("Handy: „‹ Liste“ führt zurück", await ev("document.getElementById('ebene').hidden"));
+  await klickText(".chip", "✓ Erledigt"); await warte(150);
+  pruefe("Handy: „Erledigt“ zeigt erledigte Karten", await ev("[...document.querySelectorAll('#spalten .karte.zu')].filter(k => k.offsetParent).length >= 2"));
   await geh("file:///" + path.join(WURZEL, VERSION, "handy.html").replace(/\\/g, "/"));
   await foto("handy_vpn_seite");
 
@@ -572,7 +581,7 @@ async function main() {
     await klick("#beispielBtn"); await bis("document.querySelectorAll('.karte').length >= 7"); await warte(200);
     await ev("document.getElementById('menuBtn').click()"); await warte(150);
     await ev("[...document.querySelectorAll('.sprachwahl button')].find(b => b.textContent === 'Deutsch').click()"); await warte(300);
-    pruefe("EN→DE: zurück auf Deutsch ohne Neuladen", await ev("document.documentElement.lang === 'de' && [...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('Fragen an mich'))"));
+    pruefe("EN→DE: zurück auf Deutsch ohne Neuladen", await ev("document.documentElement.lang === 'de' && [...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('❓ Für Dich'))"));
     await ev("document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))");
     await ev("localStorage.setItem('bm.sprache', JSON.stringify('en'))");
     await groesse(390, 844); await geh(dateiUrl); await bis("document.querySelectorAll('.karte').length >= 1"); await warte(300);

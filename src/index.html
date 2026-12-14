@@ -19,12 +19,16 @@
     <button class="cbtn" id="claudeBtn" type="button" hidden></button>
     <button class="sbtn" id="speicherBtn" type="button" title="Speicherstand"></button>
     <button class="mbtn" id="menuBtn" type="button" aria-haspopup="true" aria-label="Menü">☰</button>
-    <input class="suche" id="suche" type="search" placeholder="Suchen (/) in Text, Notiz, #projekt, @wer, ^id" aria-label="Suchen" autocomplete="off">
   </div>
-  <div class="leiste" id="chips" role="group" aria-label="Ansicht"></div>
-  <div class="leiste pleiste" id="pchips" role="group" aria-label="Nach Projekt filtern"></div>
-  <div class="aufwand" id="aufwand" role="group" aria-label="Nach Aufwand filtern"></div>
-  <div class="tabs" id="tabs" role="tablist"></div>
+  <nav class="leiste" id="chips" aria-label="Ansicht"></nav>
+  <div id="mehr">
+    <div class="navgruppe" id="qbox"><div class="navtitel">Quests</div><div class="leiste" id="qchips"></div></div>
+    <div class="navgruppe" id="pbox"><div class="navtitel">Projekte</div><div class="leiste pleiste" id="pchips" role="group" aria-label="Nach Projekt filtern"></div></div>
+    <details class="navgruppe" id="filterbox"><summary class="navtitel">Filter</summary>
+      <div class="leiste" id="fchips"></div>
+      <div class="aufwand" id="aufwand" role="group" aria-label="Nach Aufwand filtern"></div>
+    </details>
+  </div>
 </header>
 <main id="haupt">
   <section class="start" id="start">
@@ -62,6 +66,7 @@
       <p><a href="handy.html">Connect your phone (via your own VPN)</a> · <a href="beispiel.md" download>Example file</a> · <a href="board-maske-@@VERSION@@.zip">ZIP (with phone service)</a> · Version @@VERSION@@, MIT license · <a href="https://github.com/JoHallmann/board-maske" rel="noreferrer">Source code</a></p>
     </div>
   </section>
+  <div class="suchzeile" id="suchzeile" hidden><input class="suche" id="suche" type="search" placeholder="Suchen (/) in Text, Notiz, #projekt, @wer, ^id" aria-label="Suchen" autocomplete="off"></div>
   <div class="spalten" id="spalten" hidden></div>
 </main>
 <div class="overlay" id="ebene" hidden></div>

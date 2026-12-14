@@ -157,7 +157,6 @@
     return "alle " + n + " " + (n === 1 ? w[0] : w[1]);
   }
   const AUFWAND_TEXT = {u5m: "≤ 5 Min", u30m: "≤ 30 Min", u2h: "≤ 2 Std", ab2h: "> 2 Std"};
-  const KURZ_STATUS = {"Offen": "Offen", "Wartet auf": "Wartet", "Zurückgestellt": "Zurück", "Erledigt": "Erledigt", "Verworfen": "Verw."};
   const URL_RE = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]]/g;
   function mitLinks(text) {
     const teile = [];
@@ -227,7 +226,7 @@
   // ------------------------------------------------------------------ Zustand
   const zustand = {
     m: null, text: "", recht: true, fehler: false,
-    suche: "", chip: "", projekt: "", aufwand: "", tab: "Offen",
+    suche: "", chip: "", projekt: "", aufwand: "", ansicht: "",
     klapp: LS.get("klapp", {}), mehrErledigt: 40, detailId: "", quest: -1, angefasst: "",
   };
   let Q = null;  // Quelle: {art: "handle"|"kopie"|"server", name, handle, lastMod, etag, ungesichert, beispiel}
@@ -341,6 +340,7 @@
   function zeigeBoard(m, text) {
     $("start").hidden = true;
     $("kopf").hidden = false;
+    $("suchzeile").hidden = false;
     $("spalten").hidden = false;
     zustand.fehler = false;
     setzeModell(m, text);
@@ -806,7 +806,6 @@
     if (zustand.projekt && e.projekt !== zustand.projekt) return false;
     if (zustand.aufwand && (e.aufwand || "ohne") !== zustand.aufwand) return false;
     const c = zustand.chip;
-    if (c === "frage" && !info) return false;
     if (c === "meine" && !gleich(e.wer, ich())) return false;
     if (c === "fokus" && !e.fokus && !autoFokus(e)) return false;
     if (c === "neu" && !istNeu(e)) return false;
@@ -849,65 +848,76 @@
   }
   function umschalten(feld, wert) { zustand[feld] = zustand[feld] === wert ? "" : wert; render(); }
 
+  // Leiste links (am Handy Reiter oben): Ansichten, darunter Projekte und Filter (Entwurf B, ^3a58b7)
+  function navKnopf(zeichen, label, n, an, klick, extra) {
+    return el("button", {type: "button", class: "chip nav" + (an ? " an" : "") + (extra ? " " + extra : ""), "aria-pressed": an ? "true" : "false", onclick: klick},
+      el("span", {class: "ni", "aria-hidden": "true", text: zeichen + " "}), el("span", {class: "nl", text: label + " "}), n === null ? null : el("b", {text: String(n)}));
+  }
+  function zeige(ansicht, c) {
+    zustand.ansicht = ansicht; zustand.chip = c;
+    $("kopf").classList.remove("auf");
+    render(); scrollTo(0, 0);
+  }
+
   function renderLeisten() {
     const alle = zustand.m.eintraege, aktiv = alle.filter(e => !BM.ZU(e.status) && e.status !== "Zurückgestellt");
     const name = ich(), fragen = aktiv.filter(e => frageInfo(e)).length;
-    const chips = [];
+    const a = zustand.ansicht, c = zustand.chip;
+    const daheim = () => { zustand.projekt = ""; zustand.aufwand = ""; zustand.quest = -1; zeige("", ""); };
+    const nav = [navKnopf("❓", "Für Dich", fragen, !a && !c, daheim, "fuerknopf")];
+    const neu = alle.filter(istNeu).length;
+    if (name && (neu || c === "neu")) {
+      const k = navKnopf("", "Neu", neu, c === "neu", () => zeige("", c === "neu" ? "" : "neu"), "neuchip");
+      k.querySelector(".ni").replaceChildren(el("span", {class: "npunkt"}), " ");
+      nav.push(k);
+    }
     if (name) {
-      const jetzt = jetztListe().length;
-      chips.push(chip("▶ Jetzt " + jetzt, false, () => jetztZeigen(0), "jetztchip"));
-      const neu = alle.filter(istNeu).length;
-      if (neu || zustand.chip === "neu") {
-        const c = chip("Neu " + neu, zustand.chip === "neu", () => umschalten("chip", "neu"), "neuchip");
-        c.prepend(el("span", {class: "npunkt", "aria-hidden": "true"}), " ");
-        chips.push(c);
-      }
-      chips.push(chip("Fragen an mich " + fragen, zustand.chip === "frage", () => umschalten("chip", "frage"), fragen ? "frage" : ""));
-      chips.push(chip("Meine " + aktiv.filter(e => gleich(e.wer, name)).length, zustand.chip === "meine", () => umschalten("chip", "meine")));
-    } else if (namen().length) {
-      chips.push(chip("Wer bist Du?", false, () => waehleIch(), "ich"));
-    }
-    chips.push(chip("★ Fokus " + aktiv.filter(e => e.fokus || autoFokus(e)).length, zustand.chip === "fokus", () => umschalten("chip", "fokus")));
-    chips.push(chip("Frist ≤ 7 Tage " + aktiv.filter(e => e.frist && BM.tageBis(e.frist, heute()) <= 7).length,
-      zustand.chip === "frist", () => umschalten("chip", "frist")));
-    const geschafft = alle.filter(geschafftHeute).length;
-    chips.push(chip("✓ Heute " + geschafft, zustand.chip === "heute", () => {
-      umschalten("chip", "heute");
-      if (zustand.chip === "heute") { zustand.tab = alle.some(e => e.status === "Erledigt" && geschafftHeute(e)) ? "Erledigt" : "Offen"; render(); }
-    }));
-    const ang = {"": "↕ Angefasst", neu: "↓ Angefasst: neu zuerst", alt: "↑ Angefasst: alt zuerst"}[zustand.angefasst];
-    chips.push(chip(ang, !!zustand.angefasst, () => { zustand.angefasst = {"": "neu", neu: "alt", alt: ""}[zustand.angefasst]; render(); }, "trenn"));
-    for (const w of namen().filter(n => !gleich(n, name)).slice(0, 10)) {
-      const n = aktiv.filter(e => gleich(e.wer, w)).length;
-      if (n) { const c = chip(w + " " + n, zustand.chip === "wer:" + w, () => umschalten("chip", "wer:" + w), "perschip"); c.prepend(personKreis(w)); chips.push(c); }
-    }
-    $("chips").replaceChildren(...chips);
+      nav.push(navKnopf("▶", "Jetzt", jetztListe().length, false, () => jetztZeigen(0), "jetztchip"));
+      nav.push(navKnopf("☻", "Meine", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
+    } else if (namen().length) nav.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
+    nav.push(el("button", {type: "button", class: "chip nav mehrknopf" + (zustand.projekt || zustand.aufwand || zustand.quest >= 0 || c === "frist" || c === "heute" || c.startsWith("wer:") ? " an" : ""),
+      "aria-expanded": $("kopf").classList.contains("auf") ? "true" : "false",
+      onclick: (ev) => { const auf = $("kopf").classList.toggle("auf"); ev.currentTarget.setAttribute("aria-expanded", auf ? "true" : "false"); }},
+      zustand.projekt ? el("span", {translate: "no", text: "#" + zustand.projekt + " ▾"}) : "Projekte ▾"));
+    nav.push(navKnopf("★", "Fokus", aktiv.filter(e => e.fokus || autoFokus(e)).length, c === "fokus", () => zeige("", c === "fokus" ? "" : "fokus"), "spaet"));
+    nav.push(navKnopf("⏳", "Wartet", alle.filter(e => e.status === "Wartet auf").length, a === "wartet", () => zeige(a === "wartet" ? "" : "wartet", ""), "spaet"));
+    nav.push(navKnopf("✓", "Erledigt", alle.filter(e => e.status === "Erledigt").length, a === "erledigt", () => zeige(a === "erledigt" ? "" : "erledigt", ""), "spaet"));
+    $("chips").replaceChildren(...nav);
 
-    const pch = quests().map((q, i) => {
+    const quest = quests().map((q, i) => {
       const n = aktiv.filter(e => questVon(e) === i).length;
       return chip("◆ " + q.name + " " + n, zustand.quest === i, () => { zustand.quest = zustand.quest === i ? -1 : i; render(); }, "qchip q" + i);
     });
-    for (const p of projekte()) {
+    $("qchips").replaceChildren(...quest);
+    $("qbox").hidden = !quest.length;
+
+    const pch = projekte().map(p => {
       const n = aktiv.filter(e => e.projekt === p).length;
-      pch.push(chip("#" + p + " " + n, zustand.projekt === p, () => umschalten("projekt", p), "pchip " + farbe(p)));
-    }
+      return el("button", {type: "button", class: "chip pchip " + farbe(p) + (zustand.projekt === p ? " an" : ""), "aria-pressed": zustand.projekt === p ? "true" : "false",
+        onclick: () => { $("kopf").classList.remove("auf"); umschalten("projekt", p); }},
+        el("span", {class: "pdot", "aria-hidden": "true"}), el("span", {class: "nl", translate: "no", text: p + " "}), el("b", {text: String(n)}));
+    });
     $("pchips").replaceChildren(...pch);
-    $("pchips").hidden = !pch.length;
+    $("pbox").hidden = !pch.length;
+
+    const f = [chip("Frist ≤ 7 Tage " + aktiv.filter(e => e.frist && BM.tageBis(e.frist, heute()) <= 7).length, c === "frist", () => zeige("", c === "frist" ? "" : "frist"))];
+    f.push(chip("✓ Heute " + alle.filter(geschafftHeute).length, c === "heute", () => zeige("", c === "heute" ? "" : "heute")));
+    const ang = {"": "↕ Angefasst", neu: "↓ Angefasst: neu zuerst", alt: "↑ Angefasst: alt zuerst"}[zustand.angefasst];
+    f.push(chip(ang, !!zustand.angefasst, () => { zustand.angefasst = {"": "neu", neu: "alt", alt: ""}[zustand.angefasst]; render(); }, "trenn"));
+    for (const w of namen().filter(n => !gleich(n, name)).slice(0, 10)) {
+      const n = aktiv.filter(e => gleich(e.wer, w)).length;
+      if (n) { const k = chip(w + " " + n, c === "wer:" + w, () => zeige("", c === "wer:" + w ? "" : "wer:" + w), "perschip"); k.prepend(personKreis(w)); f.push(k); }
+    }
+    $("fchips").replaceChildren(...f);
+    if (zustand.aufwand || zustand.angefasst || c === "frist" || c === "heute" || c.startsWith("wer:")) $("filterbox").open = true;
 
     const afw = [el("span", {class: "aufwand-titel", text: "Aufwand"})];
-    for (const a of [...BM.AUFWAND, "ohne"]) {
-      const n = aktiv.filter(e => (e.aufwand || "ohne") === a).length;
-      afw.push(el("button", {type: "button", class: "afw" + (zustand.aufwand === a ? " an" : ""), "aria-pressed": zustand.aufwand === a ? "true" : "false",
-        onclick: () => umschalten("aufwand", a)}, a === "ohne" ? "ohne Angabe" : AUFWAND_TEXT[a], el("b", {text: String(n)})));
+    for (const x of [...BM.AUFWAND, "ohne"]) {
+      const n = aktiv.filter(e => (e.aufwand || "ohne") === x).length;
+      afw.push(el("button", {type: "button", class: "afw" + (zustand.aufwand === x ? " an" : ""), "aria-pressed": zustand.aufwand === x ? "true" : "false",
+        onclick: () => umschalten("aufwand", x)}, x === "ohne" ? "ohne Angabe" : AUFWAND_TEXT[x], el("b", {text: String(n)})));
     }
     $("aufwand").replaceChildren(...afw);
-
-    const tabs = BM.STATUS.map(s => {
-      const n = alle.filter(e => e.status === s && passtFilter(e, frageInfo(e))).length;
-      return el("button", {type: "button", role: "tab", class: "tab st-" + ST_KEY[s] + (zustand.tab === s ? " an" : ""), "aria-selected": zustand.tab === s ? "true" : "false",
-        onclick: () => { zustand.tab = s; render(); scrollTo(0, 0); }}, stPunkt(s), KURZ_STATUS[s], el("b", {text: String(n)}));
-    });
-    $("tabs").replaceChildren(...tabs);
   }
 
   function sortiert(liste, status) {
@@ -946,17 +956,24 @@
       el("button", {type: "button", text: "Auch im Archiv suchen", onclick: archivSuchen})));
     if (Q && Q.beispiel) teile.push(el("div", {class: "banner"}, "Das ist das Beispiel-Board. Änderungen bleiben nur in diesem Browser.",
       el("button", {type: "button", text: "Eigene Datei öffnen", onclick: oeffnen})));
-    const spalte = (s, titel, cls) => {
-      const alle = zustand.m.eintraege.filter(e => e.status === s);
-      const liste = sortiert(alle.filter(e => passtFilter(e, frageInfo(e))), s);
+    // Eine Liste, gruppiert: Fuer Dich (Frage an mich geht vor), Laeuft, Offen, Wartet; darunter das Ruhende zum Aufklappen
+    const gruppe = (e) => {
+      if (e.status !== "Offen" && e.status !== "Wartet auf") return e.status;
+      if (frageInfo(e)) return "fuer";
+      if (e.status === "Wartet auf") return "Wartet auf";
+      const ns = notizStand(e);
+      return ns && ns.art === "laeuft" ? "laeuft" : "Offen";
+    };
+    const gr = new Map();
+    for (const e of zustand.m.eintraege) { const g = gruppe(e); if (!gr.has(g)) gr.set(g, []); gr.get(g).push(e); }
+    const spalte = (s, titel, cls, alle) => {
+      let liste = alle.filter(e => passtFilter(e, frageInfo(e)));
+      if (s === "fuer" && !zustand.angefasst) { const r = fdReihe(); liste.sort((a, b) => r.indexOf(a.id) - r.indexOf(b.id)); }
+      else liste = sortiert(liste, s === "laeuft" || s === "fuer" ? "Offen" : s);
       const grenze = s === "Erledigt" || s === "Verworfen" ? zustand.mehrErledigt : Infinity;
       let karten;
-      if (zustand.chip === "frage" && liste.length) {
-        const ent = liste.filter(e => fdArt(frageInfo(e)) === "ent"), selbst = liste.filter(e => fdArt(frageInfo(e)) !== "ent");
-        karten = [ent.length ? el("div", {class: "fdgruppe", text: "Entscheiden · " + ent.length}) : null, ...ent.map(karte),
-          selbst.length ? el("div", {class: "fdgruppe", text: "Selbst machen · " + selbst.length}) : null, ...selbst.map(karte)].filter(Boolean);
-      } else if (s === "Offen" && quests().length && !filterAktiv()) {
-        const wichtig = (e) => questVon(e) >= 0 || e.fokus || autoFokus(e) || !!frageInfo(e) || istNeu(e);
+      if (s === "Offen" && quests().length && !filterAktiv()) {
+        const wichtig = (e) => questVon(e) >= 0 || e.fokus || autoFokus(e) || istNeu(e);
         const vorn = liste.filter(wichtig), rest = liste.filter(e => !wichtig(e)), auf = !!LS.get("ohneQuestAuf", false);
         karten = vorn.map(karte);
         if (rest.length) {
@@ -966,26 +983,32 @@
         }
       } else karten = liste.slice(0, grenze).map(karte);
       if (!karten.length) karten.push(el("div", {class: "leer", text: alle.length ? "Nichts passt zum Filter." : "Keine Aufgaben."}));
-      const sec = el("section", {class: "spalte " + cls + (zustand.tab === s ? "" : " aus")},
-        el("h2", {}, stPunkt(s), titel + " · " + liste.length), el("div", {class: "liste"}, karten));
+      const sec = el("section", {class: "spalte " + cls}, el("h2", {}, titel + " · " + liste.length), el("div", {class: "liste"}, karten));
       if (liste.length > grenze) sec.append(el("button", {type: "button", class: "mehr", text: "Mehr zeigen (" + (liste.length - grenze) + ")",
         onclick: () => { zustand.mehrErledigt += 100; render(); }}));
       return [sec, liste.length];
     };
-    teile.push(spalte("Offen", "Offen", "s-offen")[0]);
-    teile.push(spalte("Wartet auf", "Wartet auf", "s-wartet")[0]);
-    const rail = el("div", {class: "rail"});
-    for (const [s, cls] of [["Zurückgestellt", "s-zurueck"], ["Erledigt", "s-erledigt"], ["Verworfen", "s-verworfen"]]) {
-      const [sec, n] = spalte(s, s, cls);
-      const offen = !!zustand.klapp[s] || (!!zustand.suche.trim() && n > 0);
-      const k = el("div", {class: "klapp" + (offen ? " offen" : "")},
+    const klapp = (s, cls) => {
+      const [sec, n] = spalte(s, s, cls, gr.get(s) || []);
+      const offen = !!zustand.klapp[s] || ((!!zustand.suche.trim() || zustand.chip === "heute" || zustand.chip === "neu") && n > 0);
+      return el("div", {class: "klapp" + (offen ? " offen" : "")},
         el("button", {type: "button", class: "klappkopf", "aria-expanded": offen ? "true" : "false",
-          onclick: () => { zustand.klapp[s] = !zustand.klapp[s]; LS.set("klapp", zustand.klapp); render(); }},
+          onclick: () => { zustand.klapp[s] = !offen; LS.set("klapp", zustand.klapp); render(); }},
         el("span", {class: "pfeil", text: "▶"}), stPunkt(s), s + " · " + n),
         el("div", {class: "klappinhalt"}, sec));
-      rail.append(k);
+    };
+    if (zustand.ansicht === "wartet") {
+      teile.push(spalte("Wartet auf", "Wartet", "s-wartet", zustand.m.eintraege.filter(e => e.status === "Wartet auf"))[0], klapp("Zurückgestellt", "s-zurueck"));
+    } else if (zustand.ansicht === "erledigt") {
+      teile.push(spalte("Erledigt", "Erledigt", "s-erledigt", gr.get("Erledigt") || [])[0], klapp("Verworfen", "s-verworfen"));
+    } else {
+      // Leere Gruppen weglassen; Offen bleibt immer stehen
+      for (const [s, titel, cls] of [["fuer", "Für Dich", "s-fuer"], ["laeuft", "Läuft", "s-laeuft"], ["Offen", "Offen", "s-offen"], ["Wartet auf", "Wartet", "s-wartet"]]) {
+        const [sec, n] = spalte(s, titel, cls, gr.get(s) || []);
+        if (n || s === "Offen") teile.push(sec);
+      }
+      teile.push(klapp("Zurückgestellt", "s-zurueck"), klapp("Erledigt", "s-erledigt"), klapp("Verworfen", "s-verworfen"));
     }
-    teile.push(rail);
     haupt.replaceChildren(...teile);
   }
 
@@ -1020,26 +1043,96 @@
     return t;
   }
 
+  // Kurzes Signal in der Zeile: was wird von mir verlangt
+  function signalText(info) {
+    if (fdArt(info) === "selbst") return "Dein Teil";
+    if (info.liste.length > 1) return info.liste.length + " Punkte";
+    const o = info.liste.length ? info.liste[0].optionen : null;
+    if (info.liste.length ? !(o && o.length) : /^ja\b/i.test(info.empf || "")) return "Ja oder nein";
+    return "Frage an Dich";
+  }
+  const projektName = (p) => el("span", {class: "pname " + farbe(p), translate: "no"}, el("span", {class: "pdot", "aria-hidden": "true"}), p);
+
+  // Zweite Zeile in der Liste: nur, was man zum Ueberfliegen braucht; der Rest steht im Seitenfeld
+  function zeilenTeile(e, info, ns) {
+    const t = [], h = heute(), zu = BM.ZU(e.status);
+    if (e.projekt) t.push(projektName(e.projekt));
+    if (info) t.push(el("span", {class: "tag fragetag", text: signalText(info)}));
+    else if (ns && !(ns.art === "laeuft" && e.status === "Offen")) t.push(el("span", {class: "tag nz nz-" + nzArt(e, ns), text: nzSchild(e, ns, true)}));
+    const qi = questVon(e);
+    if (qi >= 0 && !zu) t.push(el("span", {class: "tag qtag q" + qi, text: "◆ " + quests()[qi].name}));
+    if (e.wer) t.push(person(e.wer));
+    if (e.frist && !zu) {
+      const d = BM.tageBis(e.frist, h), bald = autoFokus(e);
+      t.push(el("span", {class: "frist" + (d <= 3 ? " knapp" : "") + (bald ? " tag autof" : ""), title: bald ? "Frist in höchstens 7 Tagen: zählt wie ein Stern" : null,
+        text: "Frist " + kurz(e.frist) + (d < 0 ? " (vorbei)" : d === 0 ? " (heute)" : "")}));
+    }
+    if (e.ab && e.ab > h && !zu) t.push(el("span", {text: "ab " + kurz(e.ab)}));
+    const anh = anhaenge(e).length;
+    if (anh) t.push(el("span", {class: "nanh", title: "Anhänge", text: "📎 " + anh}));
+    const unv = unveraendertTage(e);
+    if (unv) t.push(el("span", {class: "tag unv", title: "Seit " + unv + " Tagen nicht angefasst", text: "unverändert " + unv + " T"}));
+    if (e.status === "Erledigt" && e.erledigt_am) t.push(el("span", {text: "erledigt " + kurz(e.erledigt_am)}));
+    if (e.status === "Verworfen" && e.verworfen_am) t.push(el("span", {text: "verworfen " + kurz(e.verworfen_am)}));
+    return t;
+  }
+
+  // Felder im Seitenfeld (wie To Do und Asana): Bezeichnung links, Wert rechts
+  function felderTeile(e, info) {
+    const zu = BM.ZU(e.status), t = [];
+    const feld = (zeichen, label, ...wert) => el("div", {class: "dfeld"}, el("span", {class: "fz", "aria-hidden": "true", text: zeichen}), el("span", {class: "fl", text: label}), el("span", {class: "fw"}, ...wert));
+    const dazu = (klick) => el("button", {type: "button", class: "dazu", text: "hinzufügen", onclick: klick});
+    t.push(feld("◔", "Status", el("span", {class: "stpill st-" + (ST_KEY[e.status] || "offen")}, stPunkt(e.status), e.status),
+      info ? el("span", {class: "tag fragetag", text: signalText(info)}) : null, el("span", {class: "kid", text: "^" + e.id})));
+    t.push(feld("☻", "Zuständig", e.wer ? person(e.wer) : dazu(() => formular(e))));
+    t.push(feld("●", "Projekt", e.projekt ? projektName(e.projekt) : dazu(() => formular(e))));
+    t.push(feld("▦", "Frist", e.frist ? el("span", {class: "frist", text: kurz(e.frist)}) : dazu(() => formular(e))));
+    const anh = anhaenge(e).length;
+    t.push(feld("📎", "Dateien", el("button", {type: "button", class: anh ? "dazu da" : "dazu", text: anh ? anh + (anh === 1 ? " Datei" : " Dateien") : "hinzufügen",
+      onclick: (ev) => { const p = ev.target.closest(".panel"), plus = !anh && p.querySelector(".anhplus"); if (plus) plus.click(); else p.querySelector(".anhaenge").scrollIntoView({block: "nearest"}); }})));
+    const mehr = [];
+    const qi = questVon(e);
+    if (qi >= 0 && !zu) mehr.push(el("span", {class: "tag qtag q" + qi, text: "◆ " + quests()[qi].name}));
+    if (autoFokus(e)) mehr.push(el("span", {class: "tag autof", title: "Frist in höchstens 7 Tagen: zählt wie ein Stern", text: "★ Frist bald"}));
+    if (e.ab && e.ab > heute() && !zu) mehr.push(el("span", {text: "ab " + kurz(e.ab)}));
+    if (e.alle) mehr.push(el("span", {class: "tag", text: "↻ " + alleText(e.alle)}));
+    if (e.aufwand) mehr.push(el("span", {class: "tag aufw", text: AUFWAND_TEXT[e.aufwand]}));
+    if (e.allein) mehr.push(el("span", {class: "tag allein", text: "allein"}));
+    const unv = unveraendertTage(e);
+    if (unv) mehr.push(el("span", {class: "tag unv", title: "Seit " + unv + " Tagen nicht angefasst", text: "unverändert " + unv + " T"}));
+    if (e.status === "Erledigt" && e.erledigt_am) mehr.push(el("span", {text: "erledigt " + kurz(e.erledigt_am)}));
+    if (e.status === "Verworfen" && e.verworfen_am) mehr.push(el("span", {text: "verworfen " + kurz(e.verworfen_am)}));
+    if (e.seit) mehr.push(el("span", {text: "seit " + kurz(e.seit)}));
+    if (e.zuletzt) mehr.push(el("span", {text: "zuletzt " + kurz(e.zuletzt)}));
+    if (mehr.length) t.push(el("div", {class: "meta"}, mehr));
+    return t;
+  }
+
   function karte(e) {
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const qi = zu ? -1 : questVon(e);
+    const ns = !info && !zu ? notizStand(e) : null;
     // v2 (wie das Original seit 29.11.2026, ^e9c0dc): Erledigt gruen mit Balken, Spaeteres (ab: in der Zukunft, Wartet auf,
     // Zurueckgestellt) gestrichelt mit Uhr; so sieht man sofort, was fertig ist und was nur ruht.
     const zeit = !zu && ((e.ab && e.ab > heute()) || e.status === "Wartet auf" || e.status === "Zurückgestellt");
     const cls = "karte st-" + (ST_KEY[e.status] || "offen") + (qi >= 0 ? " q q" + qi : "") + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu erl" : "") + (e.status === "Verworfen" ? " zu verworfen" : "")
-      + (zeit ? " zeit" + (e.status === "Zurückgestellt" ? " zurueck" : "") : "");
+      + (zeit ? " zeit" + (e.status === "Zurückgestellt" ? " zurueck" : "") : "") + (zustand.detailId === e.id ? " gewaehlt" : "");
     const k = el("div", {class: cls, tabindex: "0", role: "button", "data-id": e.id, "aria-label": e.text,
       onclick: () => detail(e.id), onkeydown: (ev) => { if (ev.key === "Enter" && ev.target === k) detail(e.id); }});
     const reihe = el("div", {class: "kreihe"});
+    reihe.append(zu ? el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"})
+      : el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓", onclick: (ev) => { ev.stopPropagation(); haken(e.id); }}));
+    const neu = istNeu(e);
+    const inhalt = el("div", {class: "kinhalt"}, el("div", {class: "ktext", translate: "no"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, e.text),
+      el("div", {class: "meta"}, zeilenTeile(e, info, ns)));
+    // Laeuft: zeigen, woran gerade gearbeitet wird und von wann der Stand ist
+    if (ns && ns.art === "laeuft" && e.status === "Offen") inhalt.append(el("div", {class: "laeuftzeile"},
+      ns.zeit ? el("span", {class: "lz-zeit", text: "Stand " + ns.zeit}) : null, " ", el("span", {translate: "no", text: (ns.kern || "").replace(/^\(\d{1,2}\.\d{1,2}\.[^)]*\):?\s*/, "").replace(/\*\*|`|\[\[|\]\]/g, "")})));
+    reihe.append(inhalt);
     if (!zu && e.status !== "Zurückgestellt") {
       reihe.append(el("button", {type: "button", class: "stern" + (e.fokus ? " an" : ""), "aria-label": e.fokus ? "Stern entfernen" : "Stern setzen",
         title: "Fokus", text: e.fokus ? "★" : "☆", onclick: (ev) => { ev.stopPropagation(); sternUm(e.id); }}));
     }
-    const neu = istNeu(e);
-    reihe.append(el("div", {class: "kinhalt"}, el("div", {class: "ktext", translate: "no"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, e.text),
-      el("div", {class: "meta"}, metaTeile(e, info, false))));
-    if (!zu) reihe.append(el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓",
-      onclick: (ev) => { ev.stopPropagation(); haken(e.id); }}));
     k.append(reihe);
     return k;
   }
@@ -1068,6 +1161,8 @@
     const eb = $("ebene");
     eb.replaceChildren(panel);
     eb._art = "";
+    eb.className = "overlay";
+    document.body.classList.remove("mit-feld");
     if (eb.hidden) {
       eb.hidden = false;
       document.body.classList.add("still");
@@ -1081,11 +1176,13 @@
     if (eb.hidden) return;
     eb.hidden = true;
     eb.replaceChildren();
-    document.body.classList.remove("still");
+    document.body.classList.remove("still", "mit-feld");
     zustand.detailId = "";
+    markiere();
     blobsWeg(); anhOffen = "";
     if (eb._fertig) { const f = eb._fertig; eb._fertig = null; f(""); }
   }
+  function markiere() { document.querySelectorAll(".spalten .karte[data-id]").forEach(k => k.classList.toggle("gewaehlt", k.dataset.id === zustand.detailId)); }
   function ebeneZu() {
     if (history.state && history.state.ebene) history.back(); else ebeneWeg();
   }
@@ -1173,9 +1270,9 @@
     if (p && a && p.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && eb._kern === detailKern(e)) {
       const alt = p.querySelector(".verlauf"), neu = e.notiz && e.notiz.split("\n").some(textZeile) ? verlaufHtml(e) : null;
       if (alt && neu) { const o = alt.querySelector(".valt"); if (o && o.open && neu.querySelector(".valt")) neu.querySelector(".valt").open = true; alt.replaceWith(neu); }
-      else if (!alt && neu && p.querySelector(".nbox")) p.querySelector(".nbox").before(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), neu);
-      const m = p.querySelector(".meta");
-      if (m) m.replaceChildren(...metaTeile(e, frageInfo(e), true));
+      else if (!alt && neu && p.querySelector(".anhaenge")) p.querySelector(".anhaenge").before(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), neu);
+      const m = p.querySelector(".dfelder");
+      if (m) m.replaceChildren(...felderTeile(e, frageInfo(e)));
       eb._sig = detailSig(e);
       return;
     }
@@ -1233,12 +1330,14 @@
     });
   }
   function notizBox(e) {
-    const ta = notizFeld(e, "Notiz schreiben: Stand, Info, Rückfrage oder Auftrag" + (claudeAn() ? " (Claude liest mit)" : ""));
+    const ta = notizFeld(e, claudeAn() ? "Notiz an Claude …" : "Notiz schreiben …");
     const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const los = () => notizSenden(e.id, ta.value, fehlt, ta);
     ta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); los(); } });
     return el("div", {class: "fdbox nbox"}, el("div", {class: "dlabel", text: "Notiz schreiben"}), ta,
-      el("div", {class: "dhaupt"}, el("button", {type: "button", class: "senden", text: "➤ Senden", title: "Hängt Deinen Text mit Name und Uhrzeit an die Notiz (Strg+Enter)", onclick: los})), fehlt);
+      el("div", {class: "dhaupt"}, el("button", {type: "button", class: "senden", text: "➤ Senden", title: "Hängt Deinen Text mit Name und Uhrzeit an die Notiz (Strg+Enter)", onclick: los}),
+        ordnerGeht() ? el("button", {type: "button", class: "nklammer", "aria-label": "Anhang hinzufügen", title: "Anhang hinzufügen", text: "📎",
+          onclick: (ev) => { const b = ev.target.closest(".panel").querySelector(".anhplus"); if (b) b.click(); }}) : null), fehlt);
   }
 
   function detail(id) {
@@ -1251,6 +1350,7 @@
     const cursor = ae && typeof ae.selectionStart === "number" ? [ae.selectionStart, ae.selectionEnd] : null;
     const altOffen = !!(altP && altP.querySelector(".valt[open]"));
     const beschrOffen = !!(altP && altP.querySelector(".dbeschrbox[open]"));
+    const mehrOffen = !!(altP && altP.querySelector(".dmehr[open]"));
     if (zustand.detailId !== id || !altP) {
       zuletztMerken(id);
       if (istNeu(e)) gesehenSetzen(id);
@@ -1258,8 +1358,10 @@
     zustand.detailId = id;
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const inhalt = [];
-    inhalt.push(el("div", {class: "dtext", translate: "no", text: e.text}));
-    inhalt.push(el("div", {class: "meta"}, metaTeile(e, info, true)));
+    inhalt.push(el("div", {class: "dtitel"}, zu ? el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"})
+      : el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓", onclick: () => haken(id)}),
+      el("div", {class: "dtext", translate: "no", text: e.text})));
+    inhalt.push(el("div", {class: "dfelder"}, felderTeile(e, info)));
     if (e.beschreibung) {
       const b = el("details", {class: "dbeschrbox"}, el("summary", {class: "dlabel", text: "Beschreibung (" + e.beschreibung.split("\n").length + (e.beschreibung.includes("\n") ? " Zeilen)" : " Zeile)")}),
         htmlEl("p", "dbeschr", e.beschreibung.split("\n").map(mdInline).join("<br>")));
@@ -1271,13 +1373,11 @@
     if (sb) inhalt.push(sb);
     if (e.notiz && e.notiz.split("\n").some(textZeile)) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
     inhalt.push(anhangBox(e));
-    if (!info) inhalt.push(notizBox(e));
     const haupt = el("div", {class: "dhaupt"},
       el("button", {type: "button", text: "Bearbeiten", onclick: () => formular(e)}),
       !zu && e.status !== "Zurückgestellt" ? el("button", {type: "button", text: e.fokus ? "★ Stern weg" : "☆ Stern", onclick: () => sternUm(id).then(r => r && detail(id))}) : null,
       zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { statusSetzen(x, "Offen"); }, "Wieder offen").then(r => r && detail(id))})
         : el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)}));
-    inhalt.push(haupt);
     const klein = el("div", {class: "dklein"});
     if (!zu) {
       klein.append(el("div", {class: "mlabel", text: "Verschieben (ab wann wieder sichtbar)"}),
@@ -1303,18 +1403,31 @@
       aendern(m => { const i = m.eintraege.findIndex(x => x.id === id); if (i < 0) return false; m.eintraege.splice(i, 1); return true; }, "Gelöscht").then(r => r && ebeneZu());
     });
     klein.append(el("div", {class: "mlabel", text: "Lieber „Verworfen“ als löschen: dann bleibt nachvollziehbar, was nicht gemacht wurde."}), el("div", {class: "mreihe"}, weg));
-    inhalt.push(klein);
+    const mehr = el("details", {class: "dmehr"}, el("summary", {class: "dlabel", text: "Bearbeiten, verschieben, Status"}), haupt, klein);
+    if (mehrOffen) mehr.open = true;
+    inhalt.push(mehr);
+    if (!info) inhalt.push(notizBox(e));
     const p = panel("", inhalt);
-    p.querySelector("h3").replaceWith(el("span", {class: "pstatus"}, el("span", {class: "stpill st-" + (ST_KEY[e.status] || "offen")}, stPunkt(e.status), e.status), " · ^" + e.id));
+    p.classList.add("feld");
+    p.setAttribute("aria-modal", "false");
+    p.setAttribute("aria-label", e.text);
+    p.querySelector("h3").replaceWith(el("button", {type: "button", class: "zurueckb", text: "‹ Liste", onclick: ebeneZu}));
+    if (!zu && e.status !== "Zurückgestellt") p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym stern" + (e.fokus ? " an" : ""),
+      "aria-label": e.fokus ? "Stern entfernen" : "Stern setzen", title: "Fokus", text: e.fokus ? "★" : "☆", onclick: () => sternUm(id).then(r => r && detail(id))}));
+    p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym pmehr", "aria-label": "Weitere Aktionen", title: "Weitere Aktionen", text: "⋯",
+      onclick: () => { mehr.open = true; mehr.scrollIntoView({block: "start"}); }}));
     if (info) {
       const reihe = fdReihe(), i = reihe.indexOf(id);
-      if (i >= 0 && reihe.length > 1) p.querySelector(".zu-btn").before(el("span", {class: "fdnav"},
+      if (i >= 0 && reihe.length > 1) p.querySelector(".zurueckb").after(el("span", {class: "fdnav"},
         el("button", {type: "button", "aria-label": "Vorige Frage", text: "‹", disabled: i === 0, onclick: () => detail(reihe[i - 1])}),
         (i + 1) + " von " + reihe.length,
         el("button", {type: "button", "aria-label": "Nächste Frage", text: "›", disabled: i === reihe.length - 1, onclick: () => detail(reihe[i + 1])})));
     }
     ebeneZeigen(p);
     eb._art = "detail";
+    eb.classList.add("seite");
+    document.body.classList.add("mit-feld");
+    markiere();
     eb._sig = detailSig(e);
     eb._kern = detailKern(e);
     if (altP) {
@@ -1857,7 +1970,7 @@
           kuerzen(x);
           m.eintraege.unshift(x);
           return x;
-        }, "Angelegt").then(x => { if (x) { zustand.tab = x.status; ebeneWeg(); render(); } }).finally(fertig);
+        }, "Angelegt").then(x => { if (x) { zustand.ansicht = x.status === "Erledigt" ? "erledigt" : ""; ebeneWeg(); render(); } }).finally(fertig);
       } else {
         mitEintrag(e.id, x => {
           for (const k of Object.keys(w)) if (w[k] !== alt[k] && k !== "status") x[k] = w[k];
@@ -2383,6 +2496,7 @@
     await DB.del("inbox");
     await DB.del("ordner");
     $("kopf").hidden = true;
+    $("suchzeile").hidden = true;
     $("spalten").hidden = true;
     $("start").hidden = false;
     document.title = "Board-Maske";
@@ -2416,12 +2530,8 @@
   $("titel").addEventListener("click", () => { if (Q && zustand.m) neuLesen(); });
   $("suche").addEventListener("input", () => {
     zustand.suche = $("suche").value;
-    if (zustand.suche.trim() && zustand.m) {
-      const n = (s) => zustand.m.eintraege.filter(e => e.status === s && passtFilter(e, frageInfo(e))).length;
-      if (!n(zustand.tab)) { const t = BM.STATUS.find(s => n(s)); if (t) zustand.tab = t; }
-    }
-    renderLeisten();
-    renderSpalten();
+    if (zustand.suche.trim()) zustand.ansicht = "";   // Suche geht immer ueber alle Gruppen
+    renderLeisten(); renderSpalten();
   });
   $("oeffnenBtn").addEventListener("click", oeffnen);
   $("anlegenBtn").addEventListener("click", anlegen);
