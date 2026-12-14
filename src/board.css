@@ -367,3 +367,39 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .archivkarte { border: 1px solid var(--rand); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
 .archivkarte summary { cursor: pointer; font-size: 13.5px; }
 #titel { cursor: pointer; }
+
+/* ---------- v2 (^3a58b7, Jonas 14.12.2026): Farbsprache je Art ----------
+   Status = farbiger Streifen links an der Karte und Punkt an Tab, Spalte und Detail.
+   Projekt = gefuelltes Rechteck (.proj), Person = runder Kreis mit Anfangsbuchstabe,
+   Merkmal (Aufwand, allein, wiederkehrend, unveraendert) = grau umrandet, Signal (Frage an Dich, Frist) = warm gefuellt. */
+:root { --st-offen:#1f5fad; --st-wartet:#a86b00; --st-zurueck:#7a7a74; --st-erl:#1e7d4f; --st-verw:#a33a3a; --signal:#fbe7b5; --signaltext:#6b4a00; }
+@media (prefers-color-scheme: dark) { :root { --st-offen:#7fb0f0; --st-wartet:#e0a83a; --st-zurueck:#9a9a93; --st-erl:#5fbf8b; --st-verw:#e48a84; --signal:#4a3a12; --signaltext:#f3d27a; } }
+.st-offen { --st:var(--st-offen); } .st-wartet { --st:var(--st-wartet); } .st-zurueck { --st:var(--st-zurueck); }
+.st-erl { --st:var(--st-erl); } .st-verw { --st:var(--st-verw); }
+.stdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--st); margin-right: 5px; vertical-align: 1px; flex: none; }
+.karte[class*="st-"] { border-left: 4px solid var(--st); padding-left: 8px; }
+.karte.zeit[class*="st-"] { border-left-style: dashed; }
+.tab .stdot { margin-right: 4px; }
+.tab.an { border-color: var(--st, var(--akzent)); box-shadow: inset 0 -3px 0 var(--st, var(--akzent)); }
+.stpill { display: inline-flex; align-items: center; border: 1px solid var(--st); color: var(--text); border-radius: 999px; padding: 1px 8px 1px 6px; font-weight: 600; }
+.stpill .stdot { margin-right: 5px; }
+/* Personen */
+.pv0 { --pv:#1f5fad; } .pv1 { --pv:#1e7d4f; } .pv2 { --pv:#8f5200; } .pv3 { --pv:#6a4fb3; }
+.pv4 { --pv:#b0306a; } .pv5 { --pv:#0f7c8c; } .pv6 { --pv:#b5121b; } .pv7 { --pv:#3f5560; }
+.ava { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: 50%; background: var(--pv);
+  color: #fff; font-size: 10px; font-weight: 700; line-height: 1; flex: none; }
+.person { display: inline-flex; align-items: center; gap: 4px; color: var(--text); white-space: nowrap; }
+.chip.perschip { display: inline-flex; align-items: center; gap: 5px; padding-left: 5px; }
+.chip.perschip.an .ava { box-shadow: 0 0 0 1.5px #fff; }
+/* Merkmale neutral, Signale warm */
+.tag.aufw, .tag.allein { color: var(--leise); border-color: var(--rand); }
+.tag.fragetag { background: var(--signal); color: var(--signaltext); border-color: transparent; }
+.tag.autof { background: var(--signal); color: var(--signaltext); border-color: transparent; }
+.frist { color: var(--signaltext); font-weight: 600; }
+/* Sprache */
+.sprachwahl { display: inline-flex; gap: 2px; border: 1px solid var(--rand); border-radius: 999px; padding: 2px; background: var(--karte); }
+.sprachwahl button { border: 0; background: none; color: var(--leise); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; min-height: 30px; }
+.sprachwahl button.an { background: var(--akzent); color: var(--aufakzent); font-weight: 600; }
+.start .sprachwahl { float: right; margin-top: 4px; }
+.menu .msprache { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.menu .sprachwahl button { display: inline-block; width: auto; padding: 4px 10px; }

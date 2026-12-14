@@ -104,7 +104,13 @@ def main():
         sys.exit("%s ist freigegeben und wird nicht mehr verändert. Neue Version bauen (z. B. v%d), oder mit --nachtrag \"Text\" einen Nachtrag vermerken." % (version, int(version[1:]) + 1))
     css = (SRC / "board.css").read_text(encoding="utf-8")
     beispiel = (SRC / "beispiel.md").read_text(encoding="utf-8")
-    js = ((SRC / "format.js").read_text(encoding="utf-8") + "\nconst BEISPIEL = "
+    # Sprachen (ab v2): src/sprache_<code>.json mit {"texte": {deutsch: uebersetzt}, "muster": [[regex, ersatz]]}
+    woerter = {}
+    for datei in sorted(SRC.glob("sprache_*.json")):
+        woerter[datei.stem.split("_", 1)[1]] = json.loads(datei.read_text(encoding="utf-8"))
+    js = ((SRC / "format.js").read_text(encoding="utf-8")
+          + ("\nconst SPRACHE_WB = " + json.dumps(woerter, ensure_ascii=False).replace("</", "<\\/") + ";\n" if woerter else "")
+          + "\nconst BEISPIEL = "
           + json.dumps(beispiel, ensure_ascii=False).replace("</", "<\\/") + ";\n"
           + (SRC / "board.js").read_text(encoding="utf-8"))
     dateien = {

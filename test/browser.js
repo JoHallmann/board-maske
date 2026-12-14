@@ -78,13 +78,16 @@ async function main() {
 
   // ---------------- A: Datei-Variante (file://) mit dem Beispiel
   await groesse(1280, 800); await farbe(false);
+  await c("Emulation.setLocaleOverride", {locale: "de-DE"});   // wie ein deutscher Browser; Englisch wird unten eigens geprüft
   const dateiUrl = "file:///" + path.join(WURZEL, VERSION, "index.html").replace(/\\/g, "/");
   await geh(dateiUrl);
+  pruefe("Sprache folgt dem Browser, wenn nichts gewählt ist", await ev("document.documentElement.lang === (/^de/i.test(navigator.language) ? 'de' : 'en')"));
+  await ev("localStorage.setItem('bm.sprache', JSON.stringify('de'))"); await geh(dateiUrl);
   pruefe("Startseite zeigt drei Knöpfe", await ev("['oeffnenBtn','anlegenBtn','beispielBtn'].every(id => !document.getElementById(id).hidden)"));
   await foto("pc_start_hell");
   await klick("#beispielBtn");
   pruefe("Beispiel lädt (Karten sichtbar)", await bis("document.querySelectorAll('.karte').length >= 7"));
-  await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna'))");
+  await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna')); localStorage.setItem('bm.sprache', JSON.stringify(localStorage.getItem('bm.sprache') ? JSON.parse(localStorage.getItem('bm.sprache')) : 'de'))");
   await geh(dateiUrl);
   pruefe("Beispiel bleibt nach Neuladen", await bis("document.querySelectorAll('.karte').length >= 7"));
   pruefe("Chip „Fragen an mich 1“", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('Fragen an mich 1'))"));
@@ -136,7 +139,7 @@ async function main() {
   // ---------------- B: Dienst-Variante (board_lokal.py) mit Datei-Kopie
   const dienstUrl = "http://127.0.0.1:" + PORT_DIENST + "/";
   await geh(dienstUrl);
-  await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna'))");
+  await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna')); localStorage.setItem('bm.sprache', JSON.stringify(localStorage.getItem('bm.sprache') ? JSON.parse(localStorage.getItem('bm.sprache')) : 'de'))");
   await geh(dienstUrl);
   pruefe("Dienst: Board lädt", await bis("document.querySelectorAll('.karte').length >= 7"));
   pruefe("Dienst: Speicherstand zeigt PC", await ev("document.getElementById('speicherBtn').textContent.includes('PC')"));
@@ -395,7 +398,7 @@ async function main() {
     };
   })();`});
   await geh(statikUrl);
-  await ev(`(async () => { const r = await navigator.storage.getDirectory(); const w = await (await r.getFileHandle("board.md", {create: true})).createWritable(); await w.write(${JSON.stringify(fs.readFileSync(path.join(WURZEL, "src", "beispiel.md"), "utf8"))}); await w.close(); localStorage.setItem('bm.ich', JSON.stringify('Anna')); return true; })()`);
+  await ev(`(async () => { const r = await navigator.storage.getDirectory(); const w = await (await r.getFileHandle("board.md", {create: true})).createWritable(); await w.write(${JSON.stringify(fs.readFileSync(path.join(WURZEL, "src", "beispiel.md"), "utf8"))}); await w.close(); localStorage.setItem('bm.ich', JSON.stringify('Anna')); localStorage.setItem('bm.sprache', JSON.stringify(localStorage.getItem('bm.sprache') ? JSON.parse(localStorage.getItem('bm.sprache')) : 'de')); return true; })()`);
   await geh(statikUrl);
   await klick("#oeffnenBtn");
   pruefe("Anhang: Datei-Variante lädt (Chrome-Dateizugriff)", await bis("document.querySelectorAll('.karte').length >= 7"));
@@ -533,6 +536,50 @@ async function main() {
   pruefe("Handy: Tab „Erledigt“ zeigt erledigte Karten", await ev("document.querySelectorAll('.spalte:not(.aus) .karte.zu').length >= 2"));
   await geh("file:///" + path.join(WURZEL, VERSION, "handy.html").replace(/\\/g, "/"));
   await foto("handy_vpn_seite");
+
+  // ---------------- Sprache Englisch (v2, ^3a58b7)
+  if (VERSION !== "v1") {
+    const DE_REST = `(() => { const r = new Set(); const g = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = g.nextNode(); n; n = g.nextNode()) { const p = n.parentElement; if (!p || p.closest('[translate="no"], textarea, script, style, [hidden]') || !p.getClientRects().length) continue;
+        const t = n.nodeValue.trim(); if (/[äöüßÄÖÜ]|\\b(und|oder|nicht|mit|für|bitte|noch|alle|Aufgabe|Datei|Notiz|Frage|Stand|neu|Tage?|seit|ab|allein|ja|nein|Frist|Dann)\\b/.test(t)) r.add(t.slice(0, 70)); }
+      for (const e of document.querySelectorAll('[title],[placeholder],[aria-label]')) { if (e.closest('[translate="no"]') || e.matches('[data-id], [role=dialog]')) continue;
+        for (const a of ['title','placeholder','aria-label']) { const v = e.getAttribute(a); if (v && /[äöüßÄÖÜ]|\\b(und|oder|nicht|mit|für|bitte|Aufgabe|Datei|Notiz)\\b/.test(v)) r.add(a + ': ' + v.slice(0, 60)); } }
+      return [...r]; })()`;
+    await groesse(1280, 800);
+    await geh(dateiUrl); await ev("localStorage.removeItem('bm.ich')");
+    await ev("localStorage.setItem('bm.sprache', JSON.stringify('en'))"); await geh(dateiUrl); await warte(300);
+    await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna')); localStorage.setItem('bm.sprache', JSON.stringify(localStorage.getItem('bm.sprache') ? JSON.parse(localStorage.getItem('bm.sprache')) : 'de'))"); await geh(dateiUrl);
+    await bis("document.querySelectorAll('.karte').length >= 7"); await warte(300);
+    const rest = [];
+    rest.push(...await ev(DE_REST));
+    pruefe("EN: Board ohne deutsche Oberflächentexte", rest.length === 0, rest.join(" | "));
+    pruefe("EN: Karteninhalte bleiben unübersetzt", await ev("[...document.querySelectorAll('.karte .ktext')].some(k => /Winterreifen/.test(k.textContent))"));
+    await foto("pc_board_en");
+    await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3"); await warte(200);
+    const restD = await ev(DE_REST);
+    pruefe("EN: Detail ohne deutsche Oberflächentexte", restD.length === 0, restD.join(" | "));
+    await foto("pc_detail_en");
+    await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+    await ev("document.getElementById('menuBtn').click()"); await warte(150);
+    const restM = await ev(DE_REST);
+    pruefe("EN: Menü ohne deutsche Oberflächentexte", restM.length === 0, restM.join(" | "));
+    await foto("pc_menu_en");
+    await klickText("#menu button", "Close board"); await warte(400);
+    pruefe("EN: Startseite englisch", await ev("document.documentElement.lang === 'en' && !document.querySelector('.lead[data-sprache=en]').hidden && document.querySelector('.lead[data-sprache=de]').hidden && /your own Markdown file/.test(document.body.innerText)"));
+    const restS = await ev(DE_REST);
+    pruefe("EN: Startseite ohne deutsche Oberflächentexte", restS.length === 0, restS.join(" | "));
+    await foto("pc_start_en");
+    await klick("#beispielBtn"); await bis("document.querySelectorAll('.karte').length >= 7"); await warte(200);
+    await ev("document.getElementById('menuBtn').click()"); await warte(150);
+    await ev("[...document.querySelectorAll('.sprachwahl button')].find(b => b.textContent === 'Deutsch').click()"); await warte(300);
+    pruefe("EN→DE: zurück auf Deutsch ohne Neuladen", await ev("document.documentElement.lang === 'de' && [...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('Fragen an mich'))"));
+    await ev("document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))");
+    await ev("localStorage.setItem('bm.sprache', JSON.stringify('en'))");
+    await groesse(390, 844); await geh(dateiUrl); await bis("document.querySelectorAll('.karte').length >= 1"); await warte(300);
+    await foto("handy_board_en");
+    await farbe(true); await warte(200); await foto("handy_board_en_dunkel"); await farbe(false);
+    await ev("localStorage.setItem('bm.sprache', JSON.stringify('de'))");
+  }
 
   // ---------------- Auswertung Konsole, CSP, Netz
   const fehler = ereignisse.filter(e => (e.method === "Runtime.exceptionThrown") || (e.method === "Log.entryAdded" && e.params.entry.level === "error")

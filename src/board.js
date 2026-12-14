@@ -23,6 +23,118 @@
     return e;
   }
   const zwei = (n) => String(n).padStart(2, "0");
+
+  // ------------------------------------------------------------------ Sprache (v2, ^3a58b7, Jonas 14.12.2026)
+  // Die Quelle ist Deutsch. Fuer andere Sprachen uebersetzt eine Schicht alle Oberflaechentexte im DOM ueber ein
+  // Woerterbuch (src/sprache_<code>.json, vom Bauskript als SPRACHE_WB eingesetzt): ganze Texte, Muster mit Zahlen und
+  // Anfaenge zusammengesetzter Texte. Inhalte der Board-Datei (Titel, Notizen, Beschreibung, Namen, Projekte) tragen
+  // translate="no" und bleiben unberuehrt. Das Dateiformat (## Offen, BRAUCHT, (Board, Notiz) ...) bleibt deutsch.
+  const SPRACHEN = {de: "Deutsch", en: "English"};
+  const WB = typeof SPRACHE_WB === "object" ? SPRACHE_WB : {};
+  let SPRACHE = (() => {
+    try { const v = JSON.parse(localStorage.getItem("bm.sprache")); if (SPRACHEN[v]) return v; } catch (e) { /* privat */ }
+    return /^de\b/i.test(navigator.language || "de") || !WB.en ? "de" : "en";
+  })();
+  const uebCache = new Map();
+  let uebPraefixe = null;
+  function ueb(t) {
+    if (SPRACHE === "de" || !t || !WB[SPRACHE]) return t;
+    const w = WB[SPRACHE].texte || {};
+    if (uebCache.has(t)) return uebCache.get(t);
+    let r = t;
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(t), kern = m[2];
+    if (Object.prototype.hasOwnProperty.call(w, t)) r = w[t];
+    else if (kern && Object.prototype.hasOwnProperty.call(w, kern)) r = m[1] + w[kern] + m[3];
+    else if (kern) {
+      let ok = false;
+      for (const [re, en] of (WB[SPRACHE].muster || [])) {
+        const rx = new RegExp("^(?:" + re + ")$", "u");
+        if (rx.test(kern)) { r = m[1] + kern.replace(rx, en) + m[3]; ok = true; break; }
+      }
+      if (!ok) {
+        // Anfang eines zusammengesetzten Textes ("Frist " + Datum): laengster passender Schluessel, der auf Leerzeichen,
+        // Doppelpunkt oder Anfuehrung endet, oder dem nur Zahlen und Zeichen folgen.
+        if (!uebPraefixe) uebPraefixe = Object.keys(w).filter(k => k.trim()).sort((a, b) => b.length - a.length);
+        for (const k of uebPraefixe) {
+          if (!kern.startsWith(k) || k.length === kern.length) continue;
+          const rest = kern.slice(k.length);
+          if (/[\s:„(]$/.test(k) || /^[\s\d.,:;()·/×+\-–…%€$#^|]*$/.test(rest)) { r = m[1] + w[k] + rest + m[3]; break; }
+        }
+      }
+    }
+    uebCache.set(t, r);
+    return r;
+  }
+  const UEB_ATTR = ["title", "placeholder", "aria-label"];
+  const uebOrig = new WeakMap();          // Knoten -> deutscher Text bzw. {attr: Text}, fuer den Wechsel zurueck
+  function uebFrei(n) { const p = n.nodeType === 1 ? n : n.parentElement; return !p || !p.closest('[translate="no"], textarea, script, style'); }
+  const uebFreiAttr = (e) => e.tagName === "TEXTAREA" ? !e.closest('[translate="no"]') : uebFrei(e);   // Platzhalter eines Eingabefelds ja, Inhalt nie
+  function uebText(n) {
+    const v = n.nodeValue;
+    if (!/[A-Za-zÄÖÜäöüß]/.test(v)) return;
+    const u = ueb(v);
+    if (u !== v) { uebOrig.set(n, v); n.nodeValue = u; }
+  }
+  function uebAttr(e) {
+    for (const a of UEB_ATTR) {
+      if (a === "aria-label" && (e.hasAttribute("data-id") || e.getAttribute("role") === "dialog")) continue;   // Aufgabentext
+      const v = e.getAttribute(a);
+      if (!v) continue;
+      const u = ueb(v);
+      if (u !== v) { const o = uebOrig.get(e) || {}; o[a] = v; uebOrig.set(e, o); e.setAttribute(a, u); }
+    }
+  }
+  function uebBaum(wurzel) {
+    if (SPRACHE === "de") return;
+    if (wurzel.nodeType === 1 && wurzel.tagName === "TEXTAREA") { if (uebFreiAttr(wurzel)) uebAttr(wurzel); return; }
+    if (!uebFrei(wurzel)) return;
+    if (wurzel.nodeType === 3) { uebText(wurzel); return; }
+    if (wurzel.nodeType !== 1) return;
+    uebAttr(wurzel);
+    const gang = document.createTreeWalker(wurzel, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => n.nodeType === 1 && (n.getAttribute("translate") === "no" || /^(TEXTAREA|SCRIPT|STYLE)$/.test(n.tagName))
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    for (let n = gang.nextNode(); n; n = gang.nextNode()) n.nodeType === 3 ? uebText(n) : uebAttr(n);
+    for (const t of wurzel.querySelectorAll("textarea")) if (uebFreiAttr(t)) uebAttr(t);
+  }
+  let uebLaeuft = false;
+  const uebBeob = new MutationObserver((liste) => {
+    if (uebLaeuft || SPRACHE === "de") return;
+    uebLaeuft = true;
+    try {
+      for (const mu of liste) {
+        if (mu.type === "childList") { for (const k of mu.addedNodes) uebBaum(k); }
+        else if (mu.type === "characterData") { if (uebFrei(mu.target)) uebText(mu.target); }
+        else if (mu.type === "attributes" && uebFreiAttr(mu.target)) uebAttr(mu.target);
+      }
+    } finally { uebBeob.takeRecords(); uebLaeuft = false; }
+  });
+  function spracheAnwenden() {
+    document.documentElement.lang = SPRACHE;
+    for (const x of document.querySelectorAll("[data-sprache]")) x.hidden = x.getAttribute("data-sprache") !== SPRACHE;
+    if (SPRACHE === "de") {
+      // zurueck: gemerkte deutsche Texte wieder einsetzen (was neu gezeichnet wird, kommt ohnehin deutsch)
+      const gang = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      for (let n = gang.currentNode; n; n = gang.nextNode()) {
+        const o = uebOrig.get(n);
+        if (o === undefined) continue;
+        if (n.nodeType === 3) n.nodeValue = o; else for (const [a, v] of Object.entries(o)) n.setAttribute(a, v);
+        uebOrig.delete(n);
+      }
+    } else uebBaum(document.body);
+  }
+  function spracheSetzen(code) {
+    if (!SPRACHEN[code] || (code !== "de" && !WB[code])) return;
+    SPRACHE = code;
+    uebCache.clear(); uebPraefixe = null;
+    try { localStorage.setItem("bm.sprache", JSON.stringify(code)); } catch (e) { /* privat */ }
+    spracheAnwenden();
+  }
+  function spracheWahl() {
+    return el("div", {class: "sprachwahl", role: "group", "aria-label": "Sprache"}, Object.entries(SPRACHEN).filter(([c]) => c === "de" || WB[c]).map(([c, n]) =>
+      el("button", {type: "button", class: c === SPRACHE ? "an" : "", "aria-pressed": c === SPRACHE ? "true" : "false", lang: c, translate: "no", text: n,
+        onclick: () => { spracheSetzen(c); if (zustand.m) render(); for (const w of document.querySelectorAll(".sprachwahl")) w.replaceWith(spracheWahl()); }})));
+  }
   function heute() { const d = new Date(); return d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()); }
   function stempel() { const d = new Date(); return zwei(d.getDate()) + "." + zwei(d.getMonth() + 1) + ". " + zwei(d.getHours()) + ":" + zwei(d.getMinutes()); }
   const zufall = (n) => crypto.getRandomValues(new Uint8Array(n));
@@ -294,7 +406,7 @@
       return q.every(w => heu.includes(w));
     }).slice(0, 50);
     const inhalt = treffer.length ? treffer.map(e => el("details", {class: "archivkarte"},
-      el("summary", {text: e.text + " · " + e.status + (e.erledigt_am || e.verworfen_am ? " " + (e.erledigt_am || e.verworfen_am) : "") + " · ^" + e.id}),
+      el("summary", {}, el("span", {translate: "no", text: e.text}), " · ", e.status, (e.erledigt_am || e.verworfen_am ? " " + (e.erledigt_am || e.verworfen_am) : "") + " · ^" + e.id),
       e.beschreibung ? htmlEl("div", "md", mdHtml(e.beschreibung)) : null,
       e.notiz ? htmlEl("div", "md", mdHtml(e.notiz)) : null))
       : [el("p", {text: "Im Archiv passt nichts zu „" + zustand.suche.trim() + "“."})];
@@ -347,6 +459,13 @@
     for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return "pc" + (h % 12);
   }
+  // v2 (^3a58b7, Jonas 14.12.2026): eigene Farbsprache je Art. Status = farbiger Streifen und Punkt, Projekt = gefuelltes Rechteck,
+  // Person = runder Kreis mit Anfangsbuchstabe, Merkmale (Aufwand, allein, unveraendert) = grau umrandet, Signale (Frage, Frist) = warm.
+  const ST_KEY = {"Offen": "offen", "Wartet auf": "wartet", "Zurückgestellt": "zurueck", "Erledigt": "erl", "Verworfen": "verw"};
+  function stPunkt(s) { return el("span", {class: "stdot st-" + (ST_KEY[s] || "offen"), "aria-hidden": "true"}); }
+  function personFarbe(n) { let h = 0; for (const c of String(n).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return "pv" + (h % 8); }
+  function personKreis(n) { return el("span", {class: "ava " + personFarbe(n), "aria-hidden": "true", text: (String(n).match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase()}); }
+  function person(n, extra) { return el("span", {class: "person" + (extra ? " " + extra : ""), translate: "no"}, personKreis(n), n); }
   const gleich = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const esc = (t) => String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   function tagVor(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()); }
@@ -553,7 +672,7 @@
     }
     return aus.join("");
   }
-  function htmlEl(tag, cls, html) { const x = el(tag, {class: cls}); x.innerHTML = html; return x; }
+  function htmlEl(tag, cls, html) { const x = el(tag, {class: cls, translate: "no"}); x.innerHTML = html; return x; }
 
   // Notiz-Stand als Schild (aus dem Original: ERLEDIGT, BRAUCHT NAME, LAEUFT, WARTET BIS; Geprueft/Angenommen eingeklappt)
   const NZ_STAND = /^(?:[*_]*Stand\s+\d{1,2}\.\d{1,2}\.(?:\d{4})?(?:\s*\d{1,2}:\d{1,2}x?)?\s*:?\s*)+/i;
@@ -614,14 +733,14 @@
   function standBox(e) {
     const ns = notizStand(e);
     if (!ns) return null;
-    let h = '<div class="nkopf"><span class="nschild">' + esc(nzSchild(e, ns, false)) + "</span>" + (ns.zeit ? '<span class="nzeit">Stand ' + esc(ns.zeit) + "</span>" : "") + "</div>";
+    let h = '<div class="nkopf"><span class="nschild">' + esc(ueb(nzSchild(e, ns, false))) + "</span>" + (ns.zeit ? '<span class="nzeit">' + esc(ueb("Stand ")) + esc(ns.zeit) + "</span>" : "") + "</div>";
     if (ns.fuer.length || (ns.art === "braucht" && ns.empf)) {
-      h += '<div class="nfuer"><span class="nlab">👉 FÜR ' + (ns.art === "braucht" && ns.wem && !gleich(ns.wem, ich()) ? esc(ns.wem) : "DICH") + "</span>" +
-        ns.fuer.map(t => '<div class="nfrage">' + mdInline(t) + "</div>").join("") + (ns.empf ? '<div class="nempf"><b>Empfehlung:</b> ' + mdInline(ns.empf) + "</div>" : "") + "</div>";
+      h += '<div class="nfuer"><span class="nlab">' + esc(ueb("👉 FÜR ")) + (ns.art === "braucht" && ns.wem && !gleich(ns.wem, ich()) ? esc(ns.wem) : esc(ueb("DICH"))) + "</span>" +
+        ns.fuer.map(t => '<div class="nfrage">' + mdInline(t) + "</div>").join("") + (ns.empf ? '<div class="nempf"><b>' + esc(ueb("Empfehlung:")) + '</b> ' + mdInline(ns.empf) + "</div>" : "") + "</div>";
     } else if (ns.empf) ns.seg.unshift({lab: "Empfehlung", t: ns.empf});
     if (ns.kern) h += '<div class="nkern">' + mdInline(ns.kern) + "</div>";
     h += ns.seg.map(x => '<div class="nseg"><b>' + esc(x.lab) + ":</b> " + mdInline(x.t) + "</div>").join("");
-    if (ns.next) h += '<div class="nnext"><span class="nlab">➜ NÄCHSTER SCHRITT</span>' + mdInline(ns.next) + "</div>";
+    if (ns.next) h += '<div class="nnext"><span class="nlab">' + esc(ueb("➜ NÄCHSTER SCHRITT")) + "</span>" + mdInline(ns.next) + "</div>";
     if (ns.beleg.length) h += '<details class="nbeleg"><summary>' + esc(ns.beleg.map(x => x.lab.replace(/\s*\(.*$/, "")).filter((x, n, a) => a.indexOf(x) === n).join(" und ")) +
       "</summary>" + ns.beleg.map(x => "<div><b>" + esc(x.lab) + ":</b> " + mdInline(x.t) + "</div>").join("") + "</details>";
     return htmlEl("div", "nstand nz-" + nzArt(e, ns), h);
@@ -752,7 +871,7 @@
     chips.push(chip(ang, !!zustand.angefasst, () => { zustand.angefasst = {"": "neu", neu: "alt", alt: ""}[zustand.angefasst]; render(); }, "trenn"));
     for (const w of namen().filter(n => !gleich(n, name)).slice(0, 10)) {
       const n = aktiv.filter(e => gleich(e.wer, w)).length;
-      if (n) chips.push(chip("@" + w + " " + n, zustand.chip === "wer:" + w, () => umschalten("chip", "wer:" + w)));
+      if (n) { const c = chip(w + " " + n, zustand.chip === "wer:" + w, () => umschalten("chip", "wer:" + w), "perschip"); c.prepend(personKreis(w)); chips.push(c); }
     }
     $("chips").replaceChildren(...chips);
 
@@ -777,8 +896,8 @@
 
     const tabs = BM.STATUS.map(s => {
       const n = alle.filter(e => e.status === s && passtFilter(e, frageInfo(e))).length;
-      return el("button", {type: "button", role: "tab", class: "tab" + (zustand.tab === s ? " an" : ""), "aria-selected": zustand.tab === s ? "true" : "false",
-        onclick: () => { zustand.tab = s; render(); scrollTo(0, 0); }}, KURZ_STATUS[s], el("b", {text: String(n)}));
+      return el("button", {type: "button", role: "tab", class: "tab st-" + ST_KEY[s] + (zustand.tab === s ? " an" : ""), "aria-selected": zustand.tab === s ? "true" : "false",
+        onclick: () => { zustand.tab = s; render(); scrollTo(0, 0); }}, stPunkt(s), KURZ_STATUS[s], el("b", {text: String(n)}));
     });
     $("tabs").replaceChildren(...tabs);
   }
@@ -840,7 +959,7 @@
       } else karten = liste.slice(0, grenze).map(karte);
       if (!karten.length) karten.push(el("div", {class: "leer", text: alle.length ? "Nichts passt zum Filter." : "Keine Aufgaben."}));
       const sec = el("section", {class: "spalte " + cls + (zustand.tab === s ? "" : " aus")},
-        el("h2", {text: titel + " · " + liste.length}), el("div", {class: "liste"}, karten));
+        el("h2", {}, stPunkt(s), titel + " · " + liste.length), el("div", {class: "liste"}, karten));
       if (liste.length > grenze) sec.append(el("button", {type: "button", class: "mehr", text: "Mehr zeigen (" + (liste.length - grenze) + ")",
         onclick: () => { zustand.mehrErledigt += 100; render(); }}));
       return [sec, liste.length];
@@ -854,7 +973,7 @@
       const k = el("div", {class: "klapp" + (offen ? " offen" : "")},
         el("button", {type: "button", class: "klappkopf", "aria-expanded": offen ? "true" : "false",
           onclick: () => { zustand.klapp[s] = !zustand.klapp[s]; LS.set("klapp", zustand.klapp); render(); }},
-        el("span", {class: "pfeil", text: "▶"}), s + " · " + n),
+        el("span", {class: "pfeil", text: "▶"}), stPunkt(s), s + " · " + n),
         el("div", {class: "klappinhalt"}, sec));
       rail.append(k);
     }
@@ -864,14 +983,14 @@
 
   function metaTeile(e, info, imDetail) {
     const t = [], h = heute();
-    if (e.projekt) t.push(el("span", {class: "proj " + farbe(e.projekt), text: "#" + e.projekt}));
+    if (e.projekt) t.push(el("span", {class: "proj " + farbe(e.projekt), translate: "no", text: "#" + e.projekt}));
     if (info) t.push(el("span", {class: "tag fragetag", text: "Frage an Dich"}));
     const ns = !imDetail && !info ? notizStand(e) : null;
     if (ns && !BM.ZU(e.status)) t.push(el("span", {class: "tag nz nz-" + nzArt(e, ns), text: nzSchild(e, ns, true)}));
     if (autoFokus(e)) t.push(el("span", {class: "tag autof", title: "Frist in höchstens 7 Tagen: zählt wie ein Stern", text: "★ Frist bald"}));
     const qi = questVon(e);
     if (qi >= 0 && !BM.ZU(e.status)) t.push(el("span", {class: "tag qtag q" + qi, text: "◆ " + quests()[qi].name}));
-    if (e.wer) t.push(el("span", {text: "@" + e.wer}));
+    if (e.wer) t.push(person(e.wer));
     if (e.frist && !BM.ZU(e.status)) {
       const d = BM.tageBis(e.frist, h);
       t.push(el("span", {class: "frist" + (d <= 3 ? " knapp" : ""), text: "Frist " + kurz(e.frist) + (d < 0 ? " (vorbei)" : d === 0 ? " (heute)" : "")}));
@@ -899,7 +1018,7 @@
     // v2 (wie das Original seit 29.11.2026, ^e9c0dc): Erledigt gruen mit Balken, Spaeteres (ab: in der Zukunft, Wartet auf,
     // Zurueckgestellt) gestrichelt mit Uhr; so sieht man sofort, was fertig ist und was nur ruht.
     const zeit = !zu && ((e.ab && e.ab > heute()) || e.status === "Wartet auf" || e.status === "Zurückgestellt");
-    const cls = "karte" + (qi >= 0 ? " q q" + qi : "") + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu erl" : "") + (e.status === "Verworfen" ? " zu verworfen" : "")
+    const cls = "karte st-" + (ST_KEY[e.status] || "offen") + (qi >= 0 ? " q q" + qi : "") + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu erl" : "") + (e.status === "Verworfen" ? " zu verworfen" : "")
       + (zeit ? " zeit" + (e.status === "Zurückgestellt" ? " zurueck" : "") : "");
     const k = el("div", {class: cls, tabindex: "0", role: "button", "data-id": e.id, "aria-label": e.text,
       onclick: () => detail(e.id), onkeydown: (ev) => { if (ev.key === "Enter" && ev.target === k) detail(e.id); }});
@@ -909,7 +1028,7 @@
         title: "Fokus", text: e.fokus ? "★" : "☆", onclick: (ev) => { ev.stopPropagation(); sternUm(e.id); }}));
     }
     const neu = istNeu(e);
-    reihe.append(el("div", {class: "kinhalt"}, el("div", {class: "ktext"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, e.text),
+    reihe.append(el("div", {class: "kinhalt"}, el("div", {class: "ktext", translate: "no"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, e.text),
       el("div", {class: "meta"}, metaTeile(e, info, false))));
     if (!zu) reihe.append(el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓",
       onclick: (ev) => { ev.stopPropagation(); haken(e.id); }}));
@@ -992,6 +1111,7 @@
     }
     punkte.push(knopf("Einrichtung: Namen, Projekte, Prompt …", () => einrichtung(false)));
     punkte.push(knopf("Wer bin ich? (" + (ich() || "nicht gewählt") + ")", waehleIch));
+    punkte.push(el("div", {class: "mtext msprache"}, el("span", {text: "Sprache"}), spracheWahl()));
     punkte.push(el("hr"));
     punkte.push(knopf("▶ Jetzt: eins nach dem anderen", () => jetztZeigen(0)));
     punkte.push(knopf("Zuletzt geöffnet …", zuletztZeigen));
@@ -1128,7 +1248,7 @@
     zustand.detailId = id;
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const inhalt = [];
-    inhalt.push(el("div", {class: "dtext", text: e.text}));
+    inhalt.push(el("div", {class: "dtext", translate: "no", text: e.text}));
     inhalt.push(el("div", {class: "meta"}, metaTeile(e, info, true)));
     if (e.beschreibung) {
       const b = el("details", {class: "dbeschrbox"}, el("summary", {class: "dlabel", text: "Beschreibung (" + e.beschreibung.split("\n").length + (e.beschreibung.includes("\n") ? " Zeilen)" : " Zeile)")}),
@@ -1175,7 +1295,7 @@
     klein.append(el("div", {class: "mlabel", text: "Lieber „Verworfen“ als löschen: dann bleibt nachvollziehbar, was nicht gemacht wurde."}), el("div", {class: "mreihe"}, weg));
     inhalt.push(klein);
     const p = panel("", inhalt);
-    p.querySelector("h3").replaceWith(el("span", {class: "pstatus", text: e.status + " · ^" + e.id}));
+    p.querySelector("h3").replaceWith(el("span", {class: "pstatus"}, el("span", {class: "stpill st-" + (ST_KEY[e.status] || "offen")}, stPunkt(e.status), e.status), " · ^" + e.id));
     if (info) {
       const reihe = fdReihe(), i = reihe.indexOf(id);
       if (i >= 0 && reihe.length > 1) p.querySelector(".zu-btn").before(el("span", {class: "fdnav"},
@@ -1544,9 +1664,9 @@
   function frageBox(e, info) {
     const box = el("div", {class: "fdbox"});
     const alter = fdAlter(e);
-    box.append(el("div", {class: "dlabel", text: (fdArt(info) === "ent" ? "Entscheiden" : "Selbst machen") + " · Frage an Dich" + (alter ? " · " + alter : "")}));
+    box.append(el("div", {class: "dlabel"}, fdArt(info) === "ent" ? "Entscheiden" : "Selbst machen", " · ", "Frage an Dich", alter ? " · " : null, alter || null));
     if (info.frage) box.append(el("div", {class: "frage", text: info.frage}));
-    if (info.empf) box.append(el("div", {class: "empf", text: "Empfehlung: " + info.empf}));
+    if (info.empf) box.append(el("div", {class: "empf"}, "Empfehlung: ", el("span", {translate: "no", text: info.empf})));
     const wahl = wahlen[e.id] = wahlen[e.id] || {};
     if (info.notizen.length) box.append(el("div", {class: "fdnotiz"}, info.notizen.map((t, i) => [i ? el("br") : null, "💬 Deine Notiz: ", ...mitLinks(t)]),
       el("span", {text: " (die Frage bleibt offen, bis Du antwortest)"})));
@@ -1567,8 +1687,8 @@
         };
         for (const w of werte) kn.append(el("button", {type: "button", "data-w": w, text: w, onclick: () => { wahl[p.schluessel] = wahl[p.schluessel] === w ? "" : w; zeichne(); }}));
         kn.append(anm);
-        d.append(el("div", {class: "enttext"}, el("span", {class: "entk", text: p.schluessel}), p.text || "",
-          p.empf ? el("span", {class: "entempf", text: " (Empfehlung: " + p.empf + ")"}) : null));
+        d.append(el("div", {class: "enttext"}, el("span", {class: "entk", text: p.schluessel}), el("span", {translate: "no", text: p.text || ""}),
+          p.empf ? el("span", {class: "entempf"}, " (Empfehlung: ", el("span", {translate: "no", text: p.empf}), ")") : null));
         for (const [b, t] of p.optionen) d.append(el("div", {class: "entopt"}, el("b", {text: b}), " " + t));
         d.append(kn);
         p._anm = anm;
@@ -1834,7 +1954,7 @@
   }
   function promptZeigen() {
     const text = promptText();
-    const pre = el("pre", {class: "prompt", text});
+    const pre = el("pre", {class: "prompt", translate: "no", text});
     const kopieren = el("button", {type: "button", class: "speichern", text: "Kopieren", onclick: async () => {
       try { await navigator.clipboard.writeText(text); hinweis("Prompt kopiert."); }
       catch (e) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); hinweis("Text ist markiert: jetzt Strg+C bzw. Kopieren."); }
@@ -2056,7 +2176,7 @@
   }
   function claudePromptZeigen() {
     const text = claudePromptText();
-    const pre = el("pre", {class: "prompt", text});
+    const pre = el("pre", {class: "prompt", translate: "no", text});
     const kopieren = el("button", {type: "button", class: "speichern", text: "Kopieren", onclick: async () => {
       try { await navigator.clipboard.writeText(text); hinweis("Prompt kopiert."); }
       catch (e) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); hinweis("Text ist markiert: jetzt Strg+C bzw. Kopieren."); }
@@ -2268,9 +2388,12 @@
 
   // ------------------------------------------------------------------ Start
   async function startZeigen() {
-    $("faehigkeit").textContent = KANN_DATEI
+    for (const w of document.querySelectorAll(".sprachwahl")) w.replaceWith(spracheWahl());
+    const fd = KANN_DATEI
       ? "Dein Browser kann die Datei direkt speichern: sie bleibt, wo sie ist, und jede Änderung landet sofort darin."
       : "Dein Browser kann Dateien nicht direkt zurückschreiben (z. B. Firefox, Safari oder Chrome auf dem Handy). Die Maske arbeitet dann mit einer Kopie im Browser; mit „Herunterladen“ sicherst Du sie als Datei. Direkt speichern geht in Chrome oder Edge am PC.";
+    $("faehigkeit").textContent = fd;
+    for (const x of document.querySelectorAll("[data-sprache=en] .faehigkeit")) x.textContent = (WB.en && WB.en.texte && WB.en.texte[fd]) || "";
     const box = $("weiterBox");
     box.hidden = true;
     box.replaceChildren();
@@ -2300,6 +2423,8 @@
     }
   }
 
+  spracheAnwenden();
+  uebBeob.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: UEB_ATTR});
   (async () => {
     if (SERVER) {
       Q = {art: "server", name: "board.md"};
