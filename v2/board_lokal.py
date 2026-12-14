@@ -194,7 +194,11 @@ class Dienst(http.server.BaseHTTPRequestHandler):
                 atomar_schreiben(self.datei, daten)
             except OSError as e:
                 return self.senden(503, ("Schreiben fehlgeschlagen: %s\n" % e.strerror).encode("utf-8"))
+            self.geschrieben(alt, daten)
         return self.senden(204, kopf={"ETag": etag(daten)})
+
+    def geschrieben(self, alt, neu):     # Haken fuer board_dienst.py (Ereignisse fuer den Wecker)
+        pass
 
     def inbox_ablegen(self, pfad, laenge):
         if laenge < 0 or laenge > MAX_INBOX:

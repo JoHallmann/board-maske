@@ -179,7 +179,7 @@ main { padding: 12px 12px 90px; }
 .verlauf { padding: 4px 9px; }
 .verlauf .vz { padding: 4px 0; border-top: 1px solid var(--rand); }
 .verlauf > .vz:first-child, .verlauf > details:first-child + .vz { border-top: 0; }
-.verlauf .vz.person { border-left: 3px solid var(--rand); padding-left: 7px; margin-left: -2px; }
+.verlauf .vz.person { display: block; white-space: pre-wrap; border-left: 3px solid var(--rand); padding-left: 7px; margin-left: -2px; }
 .verlauf .vz.person.ich { border-left-color: var(--akzent); }
 .verlauf .vz.vfrage { font-weight: 600; }
 .verlauf .valt summary { cursor: pointer; color: var(--leise); font-size: 13px; padding: 12px 0; }

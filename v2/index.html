@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K2SX0zHWp6yzAX8sxWXrjo2ACwmzBzhNCd4uozN2grA='; style-src 'sha256-EOcuayGTKhJ5WUzSeVU/twap96ADgBPusxOzDkoARso='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Lw0/wJyDD3X1gS8cQ7fZjoskFFz1UbRE9wpj/sioSqI='; style-src 'sha256-5eiyiyUYrcLZpSC97pI9FyZM9KoTDKGC8Vf3m/2qxvM='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -190,7 +190,7 @@ main { padding: 12px 12px 90px; }
 .verlauf { padding: 4px 9px; }
 .verlauf .vz { padding: 4px 0; border-top: 1px solid var(--rand); }
 .verlauf > .vz:first-child, .verlauf > details:first-child + .vz { border-top: 0; }
-.verlauf .vz.person { border-left: 3px solid var(--rand); padding-left: 7px; margin-left: -2px; }
+.verlauf .vz.person { display: block; white-space: pre-wrap; border-left: 3px solid var(--rand); padding-left: 7px; margin-left: -2px; }
 .verlauf .vz.person.ich { border-left-color: var(--akzent); }
 .verlauf .vz.vfrage { font-weight: 600; }
 .verlauf .valt summary { cursor: pointer; color: var(--leise); font-size: 13px; padding: 12px 0; }
@@ -1072,7 +1072,14 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   const $ = (id) => document.getElementById(id);
   const SERVER = !!document.querySelector('meta[name="board-server"]') && location.protocol.startsWith("http");
   const KANN_DATEI = typeof window.showOpenFilePicker === "function";
-  const KI_NAMEN = /^(ki|ai|claude|agent|assistent|assistant|bot|chatgpt|gpt|gemini|copilot)$/i;
+  // Board-Dienst mit Einstellungsdatei (werkzeuge/board_dienst.py): Personen, KIs, Anhaenge und Archiv kommen als meta-Angaben.
+  const dienstAngabe = (n) => { const m = document.querySelector('meta[name="' + n + '"]'); return m ? m.getAttribute("content") || "" : ""; };
+  const DIENST_PERSONEN = dienstAngabe("board-personen").split(",").map(x => x.trim()).filter(Boolean);
+  const DIENST_KI = dienstAngabe("board-ki").split(",").map(x => x.trim()).filter(Boolean);
+  const DIENST_ANHAENGE = SERVER && !!dienstAngabe("board-anhaenge");
+  const DIENST_NUR_LESEN = dienstAngabe("board-archiv") === "lesen";
+  const KI_NAMEN = new RegExp("^(" + ["ki", "ai", "claude", "agent", "assistent", "assistant", "bot", "chatgpt", "gpt", "gemini", "copilot",
+    ...DIENST_KI.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ _]"))].join("|") + ")$", "i");
 
   // ------------------------------------------------------------------ Hilfen
   function el(tag, props, ...kinder) {
@@ -1459,7 +1466,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     }, (n) => hinweis(n + (n === 1 ? " Karte" : " Karten") + " ins Archiv „" + BM.archivName(Q.name) + "“ verschoben."));
   }
   function archivAuto() {
-    if (!ordnerGeht() || !zustand.recht || LS.get("archivTag:" + Q.name, "") === heute()) return;
+    if (!ordnerGeht() || (Q.art === "server" && DIENST_NUR_LESEN) || !zustand.recht || LS.get("archivTag:" + Q.name, "") === heute()) return;
     const name = Q.name;   // nur abhaken, wenn der Lauf wirklich lief (ohne verbundenen Ordner morgen bzw. beim naechsten Laden erneut)
     archivieren(true).then((n) => { if (n !== null) LS.set("archivTag:" + name, heute()); }, () => {});
   }
@@ -1514,6 +1521,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   }
   function namen() {
     const n = [...cfg().namen];
+    for (const x of [...DIENST_PERSONEN, ...DIENST_KI]) if (!n.some(y => gleich(y, x))) n.push(x);
     const zahl = {};
     for (const e of zustand.m.eintraege) if (e.wer && !BM.ZU(e.status)) zahl[e.wer] = (zahl[e.wer] || 0) + 1;
     for (const w of Object.keys(zahl).sort((a, b) => zahl[b] - zahl[a])) if (!n.some(x => x.toLowerCase() === w.toLowerCase())) n.push(w);
@@ -1764,7 +1772,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     }
     if (art === "braucht") t = t.replace(/^R(?:ue|ü)ckfrage:?\s*/i, "");
     const block = [t.replace(NZ_STAND, "")];
-    z.forEach((s, n) => { if (n > i && !PERSON_ZEILE.test(s) && !ENT_ZEILE.test(s)) block.push(s); });
+    z.forEach((s, n) => { if (n > i && textZeile(s) && !PERSON_ZEILE.test(s) && !ENT_ZEILE.test(s)) block.push(s); });
     const text = block.filter(x => x.trim()).map(x => x.trim()).join(" ");
     const teile = [], re = new RegExp(NZ_LABEL.source, "g");
     let letzt = 0, lab = "", mm;
@@ -2183,9 +2191,9 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     punkte.push(knopf("▶ Jetzt: eins nach dem anderen", () => jetztZeigen(0)));
     punkte.push(knopf("Zuletzt geöffnet …", zuletztZeigen));
     punkte.push(knopf("Bilanz (7 Tage) …", bilanzZeigen));
-    if (ordnerGeht()) punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true, true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
+    if (ordnerGeht() && Q.art === "handle") punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true, true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
     punkte.push(el("hr"));
-    if (ordnerGeht()) punkte.push(knopf("Archivieren (Erledigtes nach " + BM.ARCHIV_ERL + " Tagen)", () => archivieren(false)));
+    if (ordnerGeht() && !(Q.art === "server" && DIENST_NUR_LESEN)) punkte.push(knopf("Archivieren (Erledigtes nach " + BM.ARCHIV_ERL + " Tagen)", () => archivieren(false)));
     punkte.push(knopf("Herunterladen (Sicherung)", herunterladen));
     if (Q && Q.art === "kopie" && navigator.canShare) punkte.push(knopf("Datei teilen …", teilen));
     punkte.push(knopf("Prompt für Deine KI kopieren", promptZeigen));
@@ -2230,7 +2238,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     if (!e || detailSig(e) === eb._sig) return;
     const p = eb.querySelector(".panel"), a = document.activeElement;
     if (p && a && p.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && eb._kern === detailKern(e)) {
-      const alt = p.querySelector(".verlauf"), neu = e.notiz ? verlaufHtml(e) : null;
+      const alt = p.querySelector(".verlauf"), neu = e.notiz && e.notiz.split("\n").some(textZeile) ? verlaufHtml(e) : null;
       if (alt && neu) { const o = alt.querySelector(".valt"); if (o && o.open && neu.querySelector(".valt")) neu.querySelector(".valt").open = true; alt.replaceWith(neu); }
       else if (!alt && neu && p.querySelector(".nbox")) p.querySelector(".nbox").before(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), neu);
       const m = p.querySelector(".meta");
@@ -2240,8 +2248,10 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     }
     detail(id);
   }
+  // Anhang-Zeilen stehen unten unter Anhänge, im Text waeren sie nur doppelt.
+  const textZeile = (t) => !!t.trim() && !(ordnerGeht() && ANHANG_RE.test(t));
   function verlaufHtml(e) {
-    const z = e.notiz.split("\n").filter(x => x.trim());
+    const z = e.notiz.split("\n").filter(textZeile);
     const zeile = (t) => {
       const m = PERSON_ZEILE.exec(t);
       const art = m ? (gleich(m[1], ich()) ? " person ich" : " person") : /\bBRAUCHT\s+[^:\s]{1,40}\s*:/.test(t) ? " vfrage" : "";
@@ -2326,7 +2336,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     if (info) inhalt.push(frageBox(e, info));
     const sb = e.notiz ? standBox(e) : null;
     if (sb) inhalt.push(sb);
-    if (e.notiz) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
+    if (e.notiz && e.notiz.split("\n").some(textZeile)) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
     inhalt.push(anhangBox(e));
     if (!info) inhalt.push(notizBox(e));
     const haupt = el("div", {class: "dhaupt"},
@@ -2493,7 +2503,51 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   let blobUrls = [], anhLauf = 0, anhOffen = "";
   // Alte blob-Adressen freigeben; die Laufnummer laesst noch laufende alte Durchlaeufe von anhangBox abbrechen.
   function blobsWeg() { anhLauf++; for (const u of blobUrls) URL.revokeObjectURL(u); blobUrls = []; }
-  function ordnerGeht() { return KANN_ORDNER && !!Q && Q.art === "handle"; }
+  function ordnerGeht() { return !!Q && ((KANN_ORDNER && Q.art === "handle") || (DIENST_ANHAENGE && Q.art === "server")); }
+  // Im Dienst-Modus verhaelt sich der Dienst wie der verbundene Ordner "anhaenge": gleiche Aufrufe, dahinter HTTP.
+  // Die Archiv-Datei liegt aus Sicht der Maske in diesem Ordner, beim Dienst neben der Board-Datei (/archiv).
+  const nichtDa = () => new DOMException("nicht gefunden", "NotFoundError");
+  const dienstWeg = (teile) => teile.length === 1 && /-Archiv\.md$/.test(teile[0]) ? "archiv" : "ordner/" + teile.map(encodeURIComponent).join("/");
+  function dienstDatei(teile) {
+    const url = dienstWeg(teile), name = teile[teile.length - 1];
+    let stand = "";
+    return {
+      kind: "file", name,
+      async getFile() {
+        const r = await fetch(url, {cache: "no-store"});
+        if (r.status === 404) { if (url === "archiv") return new File([], name); throw nichtDa(); }
+        if (!r.ok) throw new Error("Der Board-Dienst antwortet mit " + r.status);
+        stand = r.headers.get("ETag") || "";
+        return new File([await r.blob()], name);
+      },
+      async createWritable() {
+        const stuecke = [];
+        return {
+          async write(d) { stuecke.push(d); },
+          async close() {
+            const r = await fetch(url, {method: "PUT", cache: "no-store", body: new Blob(stuecke), headers: stand ? {"If-Match": stand} : {"If-Match": "*"}});
+            if (!r.ok) throw new Error("Speichern fehlgeschlagen (" + r.status + ")");
+          },
+        };
+      },
+    };
+  }
+  function dienstOrdner(teile) {
+    return {
+      kind: "directory", name: teile[teile.length - 1] || "anhaenge",
+      async queryPermission() { return "granted"; },
+      async getDirectoryHandle(n) { return dienstOrdner([...teile, n]); },
+      async getFileHandle(n, wie) {
+        const t = [...teile, n];
+        if (!(wie && wie.create) && dienstWeg(t) !== "archiv" && !(await fetch(dienstWeg(t), {method: "HEAD", cache: "no-store"})).ok) throw nichtDa();
+        return dienstDatei(t);
+      },
+      async *entries() {
+        const r = await fetch(teile.length ? dienstWeg(teile) + "?liste=1" : "ordner/?liste=1", {cache: "no-store"});
+        for (const x of r.ok ? await r.json() : []) yield [x.name, x.kind === "directory" ? dienstOrdner([...teile, x.name]) : dienstDatei([...teile, x.name])];
+      },
+    };
+  }
   // Chrome sperrt Downloads, Dokumente und Desktop als ganzen Ordner (^1e3819). Liegt die Board-Datei dort, reicht der
   // Ordner "anhaenge" daneben: dann ist nur er verbunden (ordnerNurAnh), [[Wiki]]-Links brauchen weiter den ganzen Ordner.
   let ordnerNurAnh = false;
@@ -2509,6 +2563,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   }
   async function ordnerHandle(fragen, neu) {
     if (!ordnerGeht()) return null;
+    if (Q.art === "server") { ordnerNurAnh = true; return dienstOrdner([]); }
     const g = await DB.get("ordner");
     let h = !neu && g && g.fuer === Q.name ? g.handle : null;
     if (h) {
