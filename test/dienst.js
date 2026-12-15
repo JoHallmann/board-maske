@@ -57,6 +57,16 @@ async function main() {
   fs.writeFileSync(path.join(TMP, "plan.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
   r = await post("/api/anhang_verweis", {id: hecke, pfad: path.join(TMP, "plan.png")});
   pruefe("Anhang von diesem Rechner", r.status === 200 && r.json().n === 1 && fs.existsSync(r.json().pfad), r.body);
+  const ordnerPfad = r.json().pfad.split(/[\\/]/).slice(-2).join("/");
+  fs.writeFileSync(path.join(TMP, "bericht.html"), "<h1>Bericht</h1><script>1</script>");
+  const bk = (await post("/api/neu", {text: "Bericht lesen", projekt: "garten"})).json().id;
+  const hr = await post("/api/anhang_verweis", {id: bk, pfad: path.join(TMP, "bericht.html")});
+  const htmlPfad = hr.json().pfad.split(/[\\/]/).slice(-2).join("/");
+  let a1 = await anfrage("GET", "/ansicht/" + ordnerPfad);
+  pruefe("Ansicht: Bild kommt mit Bildtyp und ohne Download-Zwang", a1.status === 200 && a1.kopf["content-type"] === "image/png" && /^inline/.test(a1.kopf["content-disposition"] || ""), JSON.stringify(a1.kopf));
+  a1 = await anfrage("GET", "/ansicht/" + htmlPfad);
+  pruefe("Ansicht: HTML nur in einer Sandbox ohne Herkunft", a1.status === 200 && /^text\/html/.test(a1.kopf["content-type"]) && /sandbox allow-scripts$/.test(a1.kopf["content-security-policy"] || "") && !/allow-same-origin/.test(a1.kopf["content-security-policy"]), JSON.stringify(a1.kopf));
+  pruefe("Ansicht: Pfad aus dem Anhang-Ordner heraus: 404", (await anfrage("GET", "/ansicht/..%2F..%2Fboard.toml")).status === 404);
   r = await post("/api/aendern", {id: hecke, notiz: "Stand 01.03. 11:00: LAEUFT"});
   pruefe("Anhang-Zeile überlebt das Ersetzen der Notiz", /Anhang: anhaenge\/\d{8}_hecke-schneiden_[0-9a-z]+\/plan\.png/.test(datei()) && !datei().includes("Welche Höhe"));
   fs.writeFileSync(path.join(TMP, "id_rsa"), "x");

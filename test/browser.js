@@ -197,7 +197,7 @@ async function main() {
   await klick('.karte[data-id="d4e5f6"]');
   await bis("document.querySelectorAll('.entliste .ent').length === 3");
   await tippe(".fdbox textarea", "Gibt es Modell B auch in Weiß?");
-  await klickText(".fdbox button", "💬 Nur Notiz, Frage bleibt offen"); await warte(1200);
+  await klickText(".fdbox button", "💬 Nur Notiz senden"); await warte(1200);
   pruefe("Fragebox: Senden schreibt (Board, Notiz), Frage bleibt offen", zeilenVon("d4e5f6").some(z => /^  Anna \d\d\.\d\d\. \d\d:\d\d \(Board, Notiz\): Gibt es Modell B auch in Weiß\?$/.test(z))
     && await ev("document.querySelectorAll('.entliste .ent').length === 3 && document.querySelector('.fdnotiz') && document.querySelector('.fdnotiz').textContent.includes('Deine Notiz: Gibt es Modell B')"));
   await foto("pc_frage_mit_notiz");
@@ -209,11 +209,12 @@ async function main() {
   await klickText(".fdbox button", "Rest wie empfohlen");
   await ev("document.querySelector('.entkn input').value = 'aber günstig'");
   await foto("pc_detail_ausgefuellt");
+  pruefe("Kein Feld „Danach zuständig“ (der Assistent weist zu)", await ev("!document.querySelector('.fdbox select') && !/Danach zuständig/.test(document.querySelector('.fdbox').innerText)"));
   await klickText(".fdbox button", "Alle senden"); await warte(1200);
   const d6 = datei().split("\n"), i6 = d6.findIndex(z => z.includes("^d4e5f6"));
   const antwort = d6.slice(i6, i6 + 20).find(z => /Anna \d\d\.\d\d\. \d\d:\d\d \(Board\):/.test(z)) || "";
   pruefe("Antwortzeile in der Notiz", /E1 a \(aber günstig\), E2 ja, E3 nein/.test(antwort), antwort);
-  pruefe("Zuständig zurück an @KI", /@KI\b/.test(d6[i6]), d6[i6]);
+  pruefe("Zuständigkeit bleibt unverändert (der Assistent weist selbst zu)", /@Anna\b/.test(d6[i6]), d6[i6]);
   pruefe("Frage gilt danach als beantwortet", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('❓ Für Dich 0'))"));
 
   // Neue Aufgabe
@@ -453,7 +454,7 @@ async function main() {
   pruefe("Vorschau: Bild öffnet sich groß in der Karte, mit Herunterladen", await ev("!!document.querySelector('.anhvorschau:not([hidden]) img') && (document.querySelector('.anhvorschau a[download]') || {}).getAttribute('download') === 'foto_1.png'"));
   await echtKlick(".anhvorschau button"); await warte(300);
   pruefe("Vorschau: schließt wieder", await ev("document.querySelector('.anhvorschau').hidden && !document.querySelector('.anh.offen')"));
-  await echtKlick('.anhliste a.anh:nth-of-type(2)'); await warte(1200);
+  await echtKlick('.anhliste .anhk:nth-of-type(2) a.anh'); await warte(1200);
   pruefe("Vorschau: PDF öffnet sich eingebettet (Typ application/pdf)", await ev("(() => { const f = document.querySelector('.anhvorschau:not([hidden]) iframe'); return !!f && f.getAttribute('title') === 'brief.pdf' && (f.contentDocument || {}).contentType === 'application/pdf'; })()"),
     await ev("(() => { const f = document.querySelector('.anhvorschau iframe'); return f ? f.getAttribute('title') + ' ' + (f.contentDocument || {}).contentType : 'kein iframe'; })()"));
   await foto("pc_anhang_vorschau_pdf");

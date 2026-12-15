@@ -25,7 +25,7 @@ import tomllib
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
@@ -44,6 +44,15 @@ AKTIONEN = ("neu", "aendern", "abhaken", "verschieben", "loeschen", "anhang_verw
 QUELLEN_SPERRE = {".secrets", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".claude", ".git", "appdata"}
 NAME_SPERRE = re.compile(r"(api|zugangs?|privat|private|ssh|geheim)[_ .-]?(schl(ue|ü)ssel|key)|geheim|passw|kennwort|secret|"
                          r"credential|id_rsa|id_ed25519|mnemonic|seed.?phrase|^\.env|\.(pem|key|ppk|kdbx|pfx|p12)$", re.I)
+# Anhaenge zum Ansehen in einem neuen Tab (GET /ansicht/...): Endung -> Inhaltstyp. HTML und SVG laufen in einer Sandbox
+# ohne Herkunft (kein Zugriff auf die Maske), alles andere fuehrt nichts aus.
+ANSICHT_TYPEN = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+                 ".avif": "image/avif", ".bmp": "image/bmp", ".pdf": "application/pdf", ".mp4": "video/mp4", ".webm": "video/webm",
+                 ".m4v": "video/mp4", ".mov": "video/quicktime", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav",
+                 ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aac": "audio/aac", ".html": "text/html; charset=utf-8",
+                 ".htm": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
+                 ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8",
+                 ".json": "text/plain; charset=utf-8"}
 BILDER = ("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp")
 
 
@@ -79,6 +88,8 @@ class Einstellungen:
         a = d.get("assistent", {})
         self.assistent = str(a.get("name", "")) if a.get("an", bool(a)) else ""
         self.assistent_wo = str(a.get("wo", "server"))
+        w = d.get("weiterleitung", {})
+        self.weiter = str(w.get("url", "")).rstrip("/")      # zweites Board, das Kurz, Inbox und Assistent-Start bekommt
         b = d.get("bausteine", {})
         self.archivieren = bool(b.get("archivieren", False))
         self.wecker = bool(b.get("wecker", False))
@@ -211,6 +222,129 @@ def ereignisse(alt, neu):
     return out
 
 
+# ---------------------------------------------------------------- Weiterleitung an ein zweites Board (optional)
+# [weiterleitung] url = "http://127.0.0.1:8765": "Kurz an Claude" und "Inbox durchsehen" aus dieser Maske gehen dort an
+# /api/kurz bzw. /api/inbox, "Assistent neu starten" an /api/assistent; Claudes Antworten kommen alle 20 Sekunden
+# zurueck unter die Kurznachricht. Die Maske selbst spricht nie mit dem zweiten Board, nur dieser Dienst.
+
+KURZ_ZEILE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ([^:]{1,40}): (.*?)(?: karte:\^?([0-9a-z]{4,12}))? \^(k[0-9a-f]{6})\s*$")
+INBOX_ZEICHEN = "\U0001F4E5 Inbox durchsehen"
+WEITER_SPERRE = threading.Lock()
+
+
+def weiter_aufruf(c, pfad, daten=None):
+    """(Status, Antwort) vom zweiten Board; Fehler kommen als Status 0 und Text zurueck."""
+    import urllib.error
+    import urllib.request
+    anfrage = urllib.request.Request(c.weiter + pfad, headers={"Content-Type": "application/json"},
+                                     data=None if daten is None else json.dumps(daten, ensure_ascii=False).encode("utf-8"))
+    try:
+        with urllib.request.urlopen(anfrage, timeout=10) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as f:
+        try:
+            return f.code, json.loads(f.read().decode("utf-8") or "{}")
+        except ValueError:
+            return f.code, {}
+    except (OSError, ValueError) as f:
+        return 0, {"fehler": str(f)}
+
+
+def weiter_karte(c):
+    return c.zustand / "weiterleitung.json"
+
+
+def weiter_laden(c):
+    try:
+        return json.loads(weiter_karte(c).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def weiter_speichern(c, karte):
+    c.zustand.mkdir(parents=True, exist_ok=True)
+    bf.atomar(weiter_karte(c), json.dumps(karte, ensure_ascii=False, indent=1).encode("utf-8"))
+
+
+def kurz_antwort_eintragen(c, kid, zeit, text):
+    """Eine Antwort unter die Kurznachricht kid im Kopf der Board-Datei schreiben (Zeile "  Claude <Zeit>: Text")."""
+    with basis.SPERRE:
+        kopf, eintraege, frei, crlf = bf.laden(c.datei)
+        i = next((n for n, z in enumerate(kopf) if z.startswith("- ") and z.endswith("^" + kid)), -1)
+        if i < 0:
+            return False
+        j = i + 1
+        while j < len(kopf) and kopf[j].startswith(" ") and kopf[j].strip():
+            j += 1
+        zeilen = [s for s in text.split("\n")]
+        neu = ["  Claude %s: %s" % (zeit, zeilen[0].strip())] + ["  " + s.strip() for s in zeilen[1:] if s.strip()]
+        kopf[j:j] = neu
+        bf.speichern(c.datei, kopf, eintraege, frei, crlf)
+    return True
+
+
+def weiter_kurz(c, alt, neu):
+    """Neue Kurznachrichten aus dem Kopf (nach einem Speichern in der Maske) ans zweite Board geben."""
+    def kopf_von(daten):
+        return bf.lesen_text(daten.decode("utf-8", "replace"))[0]
+    ka, kn = kopf_von(alt), kopf_von(neu)
+    if "### An Claude" not in kn:
+        return
+    dazu = [z[2:] for z in kn[kn.index("### An Claude") + 1:] if z.startswith("- ") and z not in ka]
+    for z in dazu:
+        m = KURZ_ZEILE.match(z)
+        if m:
+            threading.Thread(target=weiter_eine, args=(c,) + m.groups()[1:], daemon=True).start()
+
+
+def weiter_eine(c, wer, text, karte, kid):
+    zusatz = text[len(INBOX_ZEICHEN):].lstrip(": ").strip() if text.startswith(INBOX_ZEICHEN) else ""
+    if text.startswith(INBOX_ZEICHEN) and not zusatz:
+        status, antwort = weiter_aufruf(c, "/api/inbox", {})
+    else:
+        gesamt = "(Board-Maske v2, %s) %s%s" % (wer, text, " [Karte ^%s]" % karte if karte else "")
+        status, antwort = weiter_aufruf(c, "/api/kurz", {"text": gesamt, "bezug": ""})
+    with WEITER_SPERRE:
+        karte_ = weiter_laden(c)
+        if status == 200 and antwort.get("id"):
+            karte_[kid] = {"echt": antwort["id"], "antwort_t": ""}
+            weiter_speichern(c, karte_)
+            return
+    grund = antwort.get("fehler") or "keine Verbindung zum Board"
+    kurz_antwort_eintragen(c, kid, time.strftime("%Y-%m-%d %H:%M"), "Nicht angekommen: %s" % grund)
+
+
+def weiter_abgleich(c):
+    """Antworten des zweiten Boards zurueck unter die Kurznachrichten dieser Maske holen."""
+    with WEITER_SPERRE:
+        karte = weiter_laden(c)
+    if not karte:
+        return
+    status, daten = weiter_aufruf(c, "/api/daten")
+    if status != 200:
+        return
+    echt = {x.get("id"): x for x in daten.get("kurz", [])}
+    geaendert = False
+    for kid, m in karte.items():
+        x = echt.get(m.get("echt"))
+        if x and x.get("antwort") and x.get("antwort_t", "") != m.get("antwort_t", ""):
+            if kurz_antwort_eintragen(c, kid, x["antwort_t"], x["antwort"]):
+                m["antwort_t"] = x["antwort_t"]
+                geaendert = True
+    if geaendert:
+        with WEITER_SPERRE:
+            weiter_speichern(c, karte)
+
+
+def weiter_schleife(c):
+    while True:
+        time.sleep(20)
+        try:
+            weiter_abgleich(c)
+        except Exception as fehler:
+            sys.stderr.write("Abgleich mit dem zweiten Board: %s\n" % type(fehler).__name__)
+
+
 class Dienst(basis.Dienst):
     server_version = "BoardDienst/1"
     cfg = None
@@ -262,6 +396,8 @@ class Dienst(basis.Dienst):
             return self.seite()
         if pfad == "/handy.html" and (self.cfg.seite / "handy.html").is_file():
             return self.senden(200, (self.cfg.seite / "handy.html").read_bytes(), "text/html; charset=utf-8")
+        if pfad.startswith("/ansicht/") and self.cfg.anhaenge:
+            return self.ansicht(unquote(pfad[len("/ansicht/"):]))
         if pfad.startswith("/ordner/") and self.cfg.anhaenge:
             return self.ordner_lesen(unquote(pfad[len("/ordner/"):]), "liste" in frage)
         if pfad == "/archiv":
@@ -275,7 +411,7 @@ class Dienst(basis.Dienst):
         c = self.cfg
         html = basis.seite_fuer_dienst((c.seite / "index.html").read_text(encoding="utf-8"), c.inbox if self.inbox else "")
         metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen),
-                 "board-anhaenge": "1" if c.anhaenge else "", "board-archiv": "auto" if c.archivieren else "lesen"}
+                 "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if c.weiter else "", "board-archiv": "auto" if c.archivieren else "lesen"}
         zusatz = "".join('<meta name="%s" content="%s">\n' % (n, escape(v, quote=True)) for n, v in metas.items() if v)
         html = html.replace("<head>", "<head>\n" + zusatz, 1)
         return self.senden(200, html.encode("utf-8"), "text/html; charset=utf-8")
@@ -287,6 +423,20 @@ class Dienst(basis.Dienst):
         if len(teile) == 2 and (teile[1] != basis.sicherer_name(teile[1])):
             return None
         return self.cfg.anhaenge.joinpath(*teile)
+
+    def ansicht(self, rel):
+        ziel = self.unter_anhaengen(rel)
+        if ziel is None or not ziel.is_file() or ziel.resolve().parent.parent != self.cfg.anhaenge:
+            return self.senden(404, b"nicht gefunden\n")
+        typ = ANSICHT_TYPEN.get(ziel.suffix.lower())
+        name = quote(ziel.name)
+        if typ is None:        # Unbekanntes wird nie angezeigt, nur geladen
+            return self.senden(200, ziel.read_bytes(), "application/octet-stream",
+                               {"Content-Disposition": "attachment; filename*=UTF-8''" + name, "Content-Security-Policy": "sandbox"})
+        kopf = {"Content-Disposition": "inline; filename*=UTF-8''" + name}
+        if typ.startswith(("text/html", "image/svg")):
+            kopf["Content-Security-Policy"] = "sandbox allow-scripts"
+        return self.senden(200, ziel.read_bytes(), typ, kopf)
 
     def ordner_lesen(self, rel, liste):
         ziel = self.unter_anhaengen(rel)
@@ -328,6 +478,11 @@ class Dienst(basis.Dienst):
     # ------------------------------------------------------------ Schreiben
 
     def geschrieben(self, alt, neu):
+        if self.cfg.weiter:
+            try:
+                weiter_kurz(self.cfg, alt, neu)
+            except Exception as fehler:
+                sys.stderr.write("Weiterleitung: %s\n" % type(fehler).__name__)
         if not self.cfg.wecker:
             return
         try:
@@ -389,8 +544,18 @@ class Dienst(basis.Dienst):
                 bf.speichern(c.datei, kopf, eintraege, frei, crlf)
             return ergebnis
 
+    def assistent_neu(self):
+        """Aus der Maske: Assistent am zweiten Board neu starten (gleiche Herkunft, Schluessel-Cookie)."""
+        herkunft = self.headers.get("Origin")
+        if not self.cfg.weiter or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
+            return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
+        status, antwort = weiter_aufruf(self.cfg, "/api/assistent", {})
+        return self.antwort(200 if status == 200 else (status or 502), {"ok": status == 200, "fehler": antwort.get("fehler", "")})
+
     def do_POST(self):
         self.close_connection = True
+        if urlsplit(self.path).path == "/assistent":
+            return self.assistent_neu()
         if not self.api_erlaubt() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
         try:
@@ -586,6 +751,8 @@ def starten(c):
     class Server(http.server.ThreadingHTTPServer):
         allow_reuse_address = os.name != "nt"      # Windows liesse sonst einen zweiten Dienst auf denselben Port
         address_family = socket.AF_INET6 if ":" in c.host else socket.AF_INET
+    if c.weiter:
+        threading.Thread(target=weiter_schleife, args=(c,), daemon=True).start()
     return Server((c.host, c.port), klasse)
 
 

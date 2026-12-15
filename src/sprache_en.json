@@ -281,14 +281,13 @@
   "Antwort": "Answer",
   "Zurück an": "Back to",
   "zurück an @": "back to @",
-  "Danach zuständig": "Then assigned to",
   "Antwort gespeichert": "Answer saved",
   "Rest wie empfohlen": "Rest as recommended",
   "Alle senden": "Send all",
   "Noch nichts gewählt.": "Nothing chosen yet.",
   "Passt": "Agree",
   "Passt.": "Agreed.",
-  "💬 Nur Notiz, Frage bleibt offen": "💬 Note only, question stays open",
+  "💬 Nur Notiz senden": "💬 Send note only",
   "Schreibt Deinen Text als Notiz (Rückfrage, Nachbessern, Info). Deine Auswahl bleibt stehen.": "Writes your text as a note (follow-up question, rework, info). Your selection stays.",
   "Titel": "Title",
   "Projekt": "Project",
@@ -376,6 +375,12 @@
   "Die Datei heißt ": "The file is called ",
   "Kopieren": "Copy",
   "Prompt kopiert.": "Prompt copied.",
+  "Kennung kopieren": "Copy ID",
+  "Assistent neustarten": "Restart assistant",
+  "Assistent neu starten?": "Restart the assistant?",
+  "Ja, neu starten": "Yes, restart",
+  "Assistent startet, in etwa einer Minute ist er da.": "The assistant is starting, ready in about a minute.",
+  "Der Assistent ließ sich nicht starten.": "The assistant could not be started.",
   "Text ist markiert: jetzt Strg+C bzw. Kopieren.": "Text is selected: now press Ctrl+C or Copy.",
   "Gib diesen Text Deiner KI (z. B. einem Coding-Assistenten mit Zugriff auf die Datei). Der erste Teil kommt aus Deiner Einrichtung, der Rest erklärt das Format.": "Give this text to your AI (e.g. a coding assistant with access to the file). The first part comes from your setup, the rest explains the format.",
   "Claude antwortet nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.": "Claude only replies while your Claude Code session with the setup prompt is running, with up to 1 minute delay.",
@@ -639,6 +644,26 @@
   [
    "↻ alle (\\d+) Jahre",
    "↻ every $1 years"
+  ],
+  [
+   "\\^(\\w+) kopiert\\.",
+   "^$1 copied."
+  ],
+  [
+   "Kopieren ging nicht: \\^(\\w+)",
+   "Copying failed: ^$1"
+  ],
+  [
+   "Kennung \\^(\\w+) kopieren",
+   "Copy ID ^$1"
+  ],
+  [
+   "Herunterladen: (.+)",
+   "Download: $1"
+  ],
+  [
+   "(.+) \\(öffnet in neuem Tab\\)",
+   "$1 (opens in a new tab)"
   ],
   [
    "Neu seit Deinem letzten Blick · (\\d+)",

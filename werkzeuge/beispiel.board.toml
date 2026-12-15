@@ -41,3 +41,8 @@ archivieren = true              # Erledigtes nach 14, Verworfenes nach 30 Tagen 
 wecker = true                   # Aenderungen am Board wecken den Assistenten
 waechter = false                # Arbeitssitzungen melden sich ueber waechter_datei fertig
 # waechter_datei = "zustand/fertig.log"
+
+# Optional: ein zweites Board, das "Kurz an Claude", "Inbox durchsehen" und "Assistent neu starten" aus dieser Maske
+# bekommt (Schnittstellen /api/kurz, /api/inbox, /api/assistent). Dessen Antworten kommen alle 20 Sekunden zurueck.
+# [weiterleitung]
+# url = "http://127.0.0.1:8765"

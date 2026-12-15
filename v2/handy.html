@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-ttlEHQBn8irTSx1QGHJojo+0M7hfhSJ7w6AZ0yEddwA='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-2lhY0+OED0A5Itng+GXWOq92p28Gum5CqF3etFlgHWs='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -133,6 +133,8 @@ main { padding: 12px 12px 90px; }
 .tag.fragetag { color: var(--gelb); border-color: var(--gelb); font-weight: 600; }
 .frist.knapp { color: var(--rot); font-weight: 700; }
 .kid { font: 11px/1 ui-monospace, Consolas, monospace; color: var(--leise); }
+button.kid { background: none; border: 0; padding: 4px 2px; cursor: pointer; border-radius: 4px; }
+button.kid:hover, button.kid:focus-visible { color: var(--text); text-decoration: underline; }
 
 /* Ebenen (Popup, am Handy Vollbild) */
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 20; overscroll-behavior: contain; }
@@ -340,6 +342,9 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .md hr { border: 0; border-top: 1px solid var(--rand); margin: 10px 0; }
 .bzahl { font-weight: 600; margin: 0 0 6px; }
 .anhaenge { margin: 8px 0; }
+.anhk { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.anhdl { font-size: 15px; line-height: 1; padding: 6px 12px; border: 1px solid var(--rand); border-radius: 8px; color: var(--text); text-decoration: none; }
+.anhdl:hover, .anhdl:focus-visible { border-color: var(--akzent); color: var(--akzent); }
 .anhliste { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
 .anh { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 108px; text-decoration: none; color: var(--text); font-size: 12px; }
 .anh img { width: 108px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--rand); }

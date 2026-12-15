@@ -10,6 +10,7 @@
   const DIENST_PERSONEN = dienstAngabe("board-personen").split(",").map(x => x.trim()).filter(Boolean);
   const DIENST_KI = dienstAngabe("board-ki").split(",").map(x => x.trim()).filter(Boolean);
   const DIENST_ANHAENGE = SERVER && !!dienstAngabe("board-anhaenge");
+  const DIENST_WEITER = SERVER && !!dienstAngabe("board-weiter");     // Dienst reicht Kurz, Inbox und Assistent-Start weiter
   const DIENST_NUR_LESEN = dienstAngabe("board-archiv") === "lesen";
   const KI_NAMEN = new RegExp("^(" + ["ki", "ai", "claude", "agent", "assistent", "assistant", "bot", "chatgpt", "gpt", "gemini", "copilot",
     ...DIENST_KI.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ _]"))].join("|") + ")$", "i");
@@ -1050,7 +1051,7 @@
     if (imDetail) {
       if (e.seit) t.push(el("span", {text: "seit " + kurz(e.seit)}));
       if (e.zuletzt) t.push(el("span", {text: "zuletzt " + kurz(e.zuletzt)}));
-      t.push(el("span", {class: "kid", text: "^" + e.id}));
+      t.push(idKnopf(e.id));
     }
     return t;
   }
@@ -1095,7 +1096,7 @@
     const feld = (zeichen, label, ...wert) => el("div", {class: "dfeld"}, el("span", {class: "fz", "aria-hidden": "true", text: zeichen}), el("span", {class: "fl", text: label}), el("span", {class: "fw"}, ...wert));
     const dazu = (klick) => el("button", {type: "button", class: "dazu", text: "hinzufügen", onclick: klick});
     t.push(feld("◔", "Status", el("span", {class: "stpill st-" + (ST_KEY[e.status] || "offen")}, stPunkt(e.status), e.status),
-      info ? el("span", {class: "tag fragetag", text: signalText(info)}) : null, el("span", {class: "kid", text: "^" + e.id})));
+      info ? el("span", {class: "tag fragetag", text: signalText(info)}) : null, idKnopf(e.id)));
     t.push(feld("☻", "Zuständig", e.wer ? person(e.wer) : dazu(() => formular(e))));
     t.push(feld("●", "Projekt", e.projekt ? projektName(e.projekt) : dazu(() => formular(e))));
     t.push(feld("▦", "Frist", e.frist ? el("span", {class: "frist", text: kurz(e.frist)}) : dazu(() => formular(e))));
@@ -1244,6 +1245,7 @@
     punkte.push(knopf("Prompt für Deine KI kopieren", promptZeigen));
     if (claudeAn()) {
       punkte.push(knopf("Kurz an Claude …", () => kurzFenster("")));
+      if (DIENST_WEITER) punkte.push(knopf("Assistent neustarten", assistentNeustart));
       punkte.push(knopf("Claude einrichten (Prompt) …", claudePromptZeigen));
     }
     punkte.push(el("a", {href: "handy.html", target: "_blank", rel: "noopener", role: "menuitem", text: "Handy anbinden (VPN) ↗"}));
@@ -1404,9 +1406,7 @@
       el("div", {class: "mreihe"}, el("button", {type: "button", class: e.allein ? "an" : "", text: e.allein ? "allein: ja" : "allein: nein",
         title: "allein:ja heißt: die KI darf diese Aufgabe ohne Rückfrage erledigen",
         onclick: () => mitEintrag(id, x => { x.allein = !x.allein; }, (x) => hinweis(x.allein ? "allein: ja" : "allein: nein"))}),
-        el("button", {type: "button", text: "ID kopieren", title: "Kopiert ^" + id + " für Nachrichten an die KI", onclick: async () => {
-          try { await navigator.clipboard.writeText("^" + id); hinweis("^" + id + " kopiert."); } catch (err) { hinweis("Kopieren ging nicht: ^" + id); }
-        }})));
+        el("button", {type: "button", text: "ID kopieren", title: "Kopiert ^" + id + " für Nachrichten an die KI", onclick: () => idKopieren(id)})));
     if (claudeAn()) klein.append(el("div", {class: "mlabel", text: "Claude"}),
       el("div", {class: "mreihe"}, el("button", {type: "button", text: "An Claude zu dieser Karte …", onclick: () => kurzFenster(id)})));
     klein.append(el("div", {class: "mlabel", text: "Status"}),
@@ -1659,6 +1659,32 @@
   function anhaenge(e) {
     return (e.notiz || "").split("\n").map(z => ANHANG_RE.exec(z)).filter(Boolean).map(m => ({pfad: m[1], titel: m[2] || "", name: m[1].split("/").pop()}));
   }
+  // Klick auf die Kennung kopiert "^id" in die Zwischenablage (auf http ohne navigator.clipboard ueber ein kurz markiertes Feld).
+  async function idKopieren(id) {
+    const text = "^" + id;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (err) { ok = false; }
+    if (!ok) {
+      const t = document.createElement("textarea");
+      t.value = text; t.readOnly = true; t.setAttribute("aria-hidden", "true");
+      t.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+      document.body.appendChild(t);
+      t.focus(); t.select(); t.setSelectionRange(0, 99999);
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      t.remove();
+    }
+    hinweis(ok ? text + " kopiert." : "Kopieren ging nicht: " + text);
+  }
+  function idKnopf(id) {
+    return el("button", {type: "button", class: "kid", title: "Kennung kopieren", "aria-label": "Kennung ^" + id + " kopieren", text: "^" + id,
+      onclick: (ev) => { ev.stopPropagation(); idKopieren(id); }});
+  }
+  // Ansicht im neuen Tab: nur ueber den Dienst (der liefert HTML in einer Sandbox, Bilder und PDF unveraendert)
+  function ansichtUrl(a) {
+    const t = a.pfad.split("/").filter(Boolean);
+    if (t[0] === "anhaenge") t.shift();
+    return "ansicht/" + t.map(encodeURIComponent).join("/");
+  }
   function anhangBox(e) {
     const box = el("div", {class: "anhaenge"});
     const liste = anhaenge(e);
@@ -1728,9 +1754,15 @@
           const link = el("a", {class: "anh", href: url, download: a.name, title: (a.titel || a.name) + (an ? " (antippen für die Vorschau)" : "")},
             an && an.art === "bild" ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: an ? {pdf: "📕", video: "🎬", audio: "🎵", text: "📝"}[an.art] : "📄"}),
             el("span", {class: "anhname", text: a.name}));
-          if (an) link.addEventListener("click", (ev) => { ev.preventDefault(); zeigen(link, a, f, url, an); });
-          if (an && anhOffen === e.id + "|" + a.pfad) wieder = () => zeigen(link, a, f, url, an);
-          inhalt.append(link);
+          const dl = el("a", {class: "anhdl", href: url, download: a.name, title: "Herunterladen: " + a.name, "aria-label": "Herunterladen: " + a.name, text: "⬇"});
+          if (Q.art === "server") {
+            link.href = ansichtUrl(a); link.target = "_blank"; link.rel = "noopener noreferrer"; link.removeAttribute("download");
+            link.title = (a.titel || a.name) + " (öffnet in neuem Tab)";
+          } else if (an) {
+            link.addEventListener("click", (ev) => { ev.preventDefault(); zeigen(link, a, f, url, an); });
+            if (anhOffen === e.id + "|" + a.pfad) wieder = () => zeigen(link, a, f, url, an);
+          }
+          inhalt.append(el("div", {class: "anhk"}, link, dl));
         } catch (err) { inhalt.append(el("div", {class: "anh fehlt", text: "fehlt: " + a.name})); }
       }
       // Karte wurde neu gebaut (z. B. neue Notiz): die offene Vorschau bleibt offen
@@ -1840,10 +1872,6 @@
       el("button", {type: "button", text: "OK", onclick: uebernehmen}));
   }
 
-  function antwortZiel() {
-    const n = namen().filter(x => !gleich(x, ich()));
-    return n.find(x => KI_NAMEN.test(x)) || n[0] || "";
-  }
   function frageBox(e, info) {
     const box = el("div", {class: "fdbox"});
     const alter = fdAlter(e);
@@ -1885,12 +1913,7 @@
     const ta = notizFeld(e, info.liste.length ? "Zusatz für alle (optional)" : "Antwort oder Ergänzung (bei Passt freiwillig, bei Senden nötig)");
     ta.setAttribute("aria-label", "Antwort");
     box.append(ta);
-    const ziele = namen().filter(x => !gleich(x, ich()));
-    const sel = el("select", {"aria-label": "Zurück an"}, el("option", {value: "", text: "@" + (e.wer || "niemand") + " bleibt"}),
-      ziele.map(z => el("option", {value: z, text: "zurück an @" + z})));
-    sel.value = "_ziel" in wahl ? wahl._ziel : antwortZiel();
-    sel.addEventListener("change", () => { wahl._ziel = sel.value; });
-    if (ziele.length) box.append(el("label", {text: "Danach zuständig"}), sel);
+    // Wer danach zuständig ist, weist der Assistent von selbst zu: kein Feld dafür.
     const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const kn = el("div", {class: "dhaupt"});
     const zeile = () => {
@@ -1903,7 +1926,7 @@
       return teile;
     };
     const antworten = (text) => {
-      const ziel = sel.value, reihe = fdReihe(), pos = reihe.indexOf(e.id);
+      const ziel = "", reihe = fdReihe(), pos = reihe.indexOf(e.id);
       const weiter = reihe.filter(x => x !== e.id)[pos >= 0 ? Math.min(pos, reihe.length - 2) : 0];
       mitEintrag(e.id, x => {
         x.notiz = (x.notiz ? x.notiz + "\n" : "") + ich() + " " + stempel() + " (Board): " + BM.einzeilig(text);
@@ -1931,7 +1954,7 @@
     } else {
       kn.append(el("button", {type: "button", class: "passt", text: "Passt", onclick: () => antworten("Passt." + (ta.value.trim() ? " " + ta.value.trim() : ""))}));
     }
-    kn.append(el("button", {type: "button", class: "nurnotiz", text: "💬 Nur Notiz, Frage bleibt offen", title: "Schreibt Deinen Text als Notiz (Rückfrage, Nachbessern, Info). Deine Auswahl bleibt stehen.", onclick: () => {
+    kn.append(el("button", {type: "button", class: "nurnotiz", text: "💬 Nur Notiz senden", title: "Schreibt Deinen Text als Notiz (Rückfrage, Nachbessern, Info). Deine Auswahl bleibt stehen.", onclick: () => {
       notizSenden(e.id, ta.value, fehlt, ta);
     }}));
     box.append(kn, fehlt);
@@ -2204,6 +2227,16 @@
       m.cfg = BM.kopfLesen(k);
       return true;
     });
+  }
+  // Mit Rueckfrage: der Dienst startet die Assistent-Sitzung am Heimserver neu.
+  function assistentNeustart() {
+    hinweis("Assistent neu starten?", {text: "Ja, neu starten", tun: async () => {
+      try {
+        const r = await fetch("assistent", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+        const d = await r.json().catch(() => ({}));
+        hinweis(r.ok ? "Assistent startet, in etwa einer Minute ist er da." : (d.fehler || "Der Assistent ließ sich nicht starten."));
+      } catch (err) { hinweis("Der Assistent ließ sich nicht starten."); }
+    }});
   }
   function inboxAnstossen(zusatz) {
     const seit = Date.now() - LS.get("inboxZeit", 0);
