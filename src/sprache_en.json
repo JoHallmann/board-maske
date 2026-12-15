@@ -93,6 +93,10 @@
   "Wer bist Du? Dann zeigt die Maske Fragen, die an Dich gehen.": "Who are you? Then the board shows questions addressed to you.",
   "Neu für Dich: seit Deinem letzten Besuch von anderen geändert. Öffnen markiert eine Karte als gesehen.": "New for you: changed by others since your last visit. Opening a card marks it as seen.",
   "Alle als gesehen": "Mark all as seen",
+  "Neu seit Deinem letzten Blick": "New since your last look",
+  "Nichts Neues.": "Nothing new.",
+  "Alle als gesehen markieren": "Mark all as seen",
+  "Von anderen geändert seit Deinem letzten Blick": "Changed by others since your last look",
   "Heute geschafft: ": "Done today: ",
   " (Du ": " (you ",
   " · KI ": " · AI ",
@@ -635,6 +639,10 @@
   [
    "↻ alle (\\d+) Jahre",
    "↻ every $1 years"
+  ],
+  [
+   "Neu seit Deinem letzten Blick · (\\d+)",
+   "New since your last look · $1"
   ],
   [
    "seit (\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?)",

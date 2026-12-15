@@ -865,12 +865,15 @@
     const a = zustand.ansicht, c = zustand.chip;
     const daheim = () => { zustand.projekt = ""; zustand.aufwand = ""; zustand.quest = -1; zeige("", ""); };
     const nav = [navKnopf("❓", "Für Dich", fragen, !a && !c, daheim, "fuerknopf")];
+    // Neu bleibt immer in der Leiste (^3a58b7, Jonas 15.12.2026), auch bei 0 und ohne Namen; ohne Namen fragt der Tipp erst "Wer bist Du?"
     const neu = alle.filter(istNeu).length;
-    if (name && (neu || c === "neu")) {
-      const k = navKnopf("", "Neu", neu, c === "neu", () => zeige("", c === "neu" ? "" : "neu"), "neuchip");
-      k.querySelector(".ni").replaceChildren(el("span", {class: "npunkt"}), " ");
-      nav.push(k);
-    }
+    const nk = navKnopf("", "Neu", name ? neu : null, c === "neu", () => {
+      if (!ich() && namen().length) { waehleIch(() => zeige("", "neu")); return; }
+      zeige("", c === "neu" ? "" : "neu");
+    }, "neuchip");
+    nk.title = "Von anderen geändert seit Deinem letzten Blick";
+    nk.querySelector(".ni").replaceChildren(el("span", {class: "npunkt"}), " ");
+    nav.push(nk);
     if (name) {
       nav.push(navKnopf("☻", "Meine", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
     } else if (namen().length) nav.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
@@ -944,8 +947,6 @@
       teile.push(el("div", {class: "banner"}, "Wer bist Du? Dann zeigt die Maske Fragen, die an Dich gehen.",
         namen().slice(0, 8).map(n => el("button", {type: "button", text: n, onclick: () => { LS.set("ich", n); render(); }}))));
     }
-    if (zustand.chip === "neu") teile.push(el("div", {class: "banner"}, "Neu für Dich: seit Deinem letzten Besuch von anderen geändert. Öffnen markiert eine Karte als gesehen.",
-      el("button", {type: "button", text: "Alle als gesehen", onclick: () => alleGesehen().then(r => { if (r) { zustand.chip = ""; render(); } })})));
     if (zustand.chip === "heute") {
       const g = zustand.m.eintraege.filter(geschafftHeute), z = {du: 0, ki: 0, andere: 0};
       for (const e of g) { const w = werHat(e); if (gleich(w, name)) z.du++; else if (w && KI_NAMEN.test(w)) z.ki++; else z.andere++; }
@@ -955,6 +956,18 @@
       el("button", {type: "button", text: "Auch im Archiv suchen", onclick: archivSuchen})));
     if (Q && Q.beispiel) teile.push(el("div", {class: "banner"}, "Das ist das Beispiel-Board. Änderungen bleiben nur in diesem Browser.",
       el("button", {type: "button", text: "Eigene Datei öffnen", onclick: oeffnen})));
+    // Neu wie im Original (aufgaben_server.py): eine Liste ueber alle Status, neueste Aenderung zuerst, nur die Suche gilt zusaetzlich
+    if (zustand.chip === "neu" && !zustand.ansicht) {
+      const q = zustand.suche.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const heu = (e) => [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase();
+      const liste = zustand.m.eintraege.filter(e => istNeu(e) && q.every(w => heu(e).includes(w))).sort((a, b) => (b._t || "").localeCompare(a._t || ""));
+      teile.push(el("section", {class: "spalte s-neu"}, el("h2", {text: "Neu seit Deinem letzten Blick · " + liste.length}),
+        el("div", {class: "liste"}, liste.length ? liste.map(karte) : [el("div", {class: "leer", text: "Nichts Neues."})])));
+      if (liste.length) teile.push(el("button", {type: "button", class: "gesehen", text: "Alle als gesehen markieren",
+        onclick: () => alleGesehen().then(r => { if (r) { zustand.chip = ""; render(); } })}));
+      haupt.replaceChildren(...teile);
+      return;
+    }
     // Eine Liste, gruppiert: Fuer Dich (Frage an mich geht vor), Laeuft, Offen, Wartet; darunter das Ruhende zum Aufklappen
     const gruppe = (e) => {
       if (e.status !== "Offen" && e.status !== "Wartet auf") return e.status;
@@ -1176,8 +1189,11 @@
     eb.hidden = true;
     eb.replaceChildren();
     document.body.classList.remove("still", "mit-feld");
+    const offenId = zustand.detailId;
     zustand.detailId = "";
     markiere();
+    // Was sich bei offener Karte geaendert hat, stand schon vor Augen (wie im Original)
+    if (offenId && zustand.m) { const x = zustand.m.eintraege.find(e => e.id === offenId); if (x && istNeu(x)) gesehenSetzen(offenId); }
     blobsWeg(); anhOffen = "";
     if (eb._fertig) { const f = eb._fertig; eb._fertig = null; f(""); }
   }

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-KxisU3nM5zJ7pi4rlD6P4QcqM7nBYsg0u7osYYB2UaQ='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-ttlEHQBn8irTSx1QGHJojo+0M7hfhSJ7w6AZ0yEddwA='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -276,8 +276,8 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .meta .nzahl { color: var(--leise); }
 
 /* E1, E2, E3 b, E5 (30.11.2026) */
-:root { --q0:#7a3fb0; --q1:#0e7a74; --q2:#b0522a; --neu:#d0331f; }
-@media (prefers-color-scheme: dark) { :root { --q0:#c39af0; --q1:#5fcfc6; --q2:#f0a070; --neu:#ff7a66; } }
+:root { --q0:#7a3fb0; --q1:#0e7a74; --q2:#b0522a; --neu:var(--akzent); }
+@media (prefers-color-scheme: dark) { :root { --q0:#c39af0; --q1:#5fcfc6; --q2:#f0a070; } }
 .q0 { --qf: var(--q0); } .q1 { --qf: var(--q1); } .q2 { --qf: var(--q2); }
 .karte.q, .jkarte.q { border-left: 4px solid var(--qf); padding-left: 8px; }
 .tag.qtag { color: var(--qf); border-color: var(--qf); font-weight: 600; }
@@ -285,6 +285,8 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .chip.qchip.an { background: var(--qf); border-color: var(--qf); }
 .npunkt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--neu); vertical-align: middle; position: relative; top: -1px; }
 .chip.neuchip:not(.an) { border-color: var(--neu); color: var(--neu); font-weight: 600; }
+.chip.neuchip.an .npunkt { background: var(--aufakzent); }
+.gesehen { display: block; margin: 10px auto 4px; font: inherit; font-size: 13px; color: var(--leise); background: none; border: 1px solid var(--rand); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
 .tag.autof { color: var(--gelb); border-color: var(--gelb); }
 .tag.unv { color: var(--leise); border-style: dashed; }
 .tag.nz-braucht { color: var(--gelb); border-color: var(--gelb); }
@@ -435,6 +437,7 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .chip .ni { width: 22px; flex: none; }
   .chip.nav.mehrknopf { display: none; }
   .chip.nav.neuchip:not(.an) { color: var(--neu); font-weight: 600; }
+  header .chip.nav.neuchip.an .npunkt { background: var(--akzent); }
   .navtitel { margin: 14px 8px 0; }
   .aufwand { display: flex; flex-wrap: wrap; }
   #mehr .leiste .chip.qchip { white-space: normal; text-align: left; }

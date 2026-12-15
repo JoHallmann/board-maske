@@ -87,6 +87,7 @@ async function main() {
   await foto("pc_start_hell");
   await klick("#beispielBtn");
   pruefe("Beispiel lädt (Karten sichtbar)", await bis("document.querySelectorAll('.karte').length >= 7"));
+  pruefe("Neu bleibt in der Leiste, auch ohne Namen und ohne neue Karten (^3a58b7)", await ev("[...document.querySelectorAll('.chip.neuchip')].length === 1"));
   await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna')); localStorage.setItem('bm.sprache', JSON.stringify(localStorage.getItem('bm.sprache') ? JSON.parse(localStorage.getItem('bm.sprache')) : 'de'))");
   await geh(dateiUrl);
   pruefe("Beispiel bleibt nach Neuladen", await bis("document.querySelectorAll('.karte').length >= 7"));
@@ -266,6 +267,12 @@ async function main() {
   pruefe("E5: fremde neue Karte trägt den Neu-Punkt, Chip „Neu“ zählt", await ev(`document.querySelector('.karte[data-id="fe0001"] .npunkt') !== null && [...document.querySelectorAll('.chip.neuchip')].some(c => /Neu [1-9]/.test(c.textContent))`));
   // v2: jede Antwort setzt den Punkt, auch LAEUFT (wie das Original seit 13.12.2026, ^bb0275)
   pruefe("E2: unter „Läuft“ mit Zwischenstand und Neu-Punkt (v2)", await ev(`!!document.querySelector('.s-laeuft .karte[data-id="fe0002"] .laeuftzeile') && !!document.querySelector('.karte[data-id="fe0002"] .npunkt')`));
+  await klick(".chip.neuchip"); await warte(300);
+  pruefe("Neu: eine Liste über alle Status, Überschrift, Knopf „Alle als gesehen markieren“ (wie das Original)", await ev(`!!document.querySelector('.s-neu') && /^Neu seit Deinem letzten Blick · [1-9]/.test(document.querySelector('.s-neu h2').textContent) && !!document.querySelector('.s-neu .karte[data-id="fe0001"]') && !!document.querySelector('.s-neu .karte[data-id="fe0002"]') && !document.querySelector('.s-neu .karte:not(:has(.npunkt))') && !!document.querySelector('.gesehen') && document.querySelectorAll('.spalte').length === 1`));
+  pruefe("Neu: Punkt ist blau (Akzentfarbe), nicht rot", await ev(`(() => { const p = document.querySelector('.s-neu .npunkt'); const a = getComputedStyle(document.documentElement).getPropertyValue('--akzent').trim().toLowerCase(); const c = getComputedStyle(p).backgroundColor; const probe = document.createElement('i'); probe.style.color = a; document.body.append(probe); const ok = getComputedStyle(probe).color === c; probe.remove(); return ok; })()`));
+  await foto("pc_neu_liste");
+  await klick(".chip.neuchip"); await warte(300);
+  pruefe("Neu: zweiter Tipp schaltet die Ansicht aus", await ev("!document.querySelector('.s-neu') && document.querySelectorAll('.spalte').length > 1"));
   await foto("pc_neu_hell");
   await ev(`document.querySelector('.karte[data-id="c0ffee"] .stern').click()`); await warte(1200);
   pruefe("Eigene Änderung danach behält die fremde Zeile", datei().includes("^fe0001") && /fokus:\d{4}-\d{2}-\d{2} \^c0ffee/.test(datei()));
