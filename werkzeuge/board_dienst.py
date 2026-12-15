@@ -297,6 +297,91 @@ def weiter_kurz(c, alt, neu):
             threading.Thread(target=weiter_eine, args=(c,) + m.groups()[1:], daemon=True).start()
 
 
+def weiter_roh(c, pfad, kopf, daten):
+    """Rohe Daten (Datei) ans zweite Board: (Status, Antwort), Fehler als Status 0."""
+    import urllib.error
+    import urllib.request
+    anfrage = urllib.request.Request(c.weiter + pfad, data=daten, headers=dict(kopf, **{"Content-Type": "application/octet-stream"}))
+    try:
+        with urllib.request.urlopen(anfrage, timeout=120) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as f:
+        try:
+            return f.code, json.loads(f.read().decode("utf-8") or "{}")
+        except ValueError:
+            return f.code, {}
+    except (OSError, ValueError) as f:
+        return 0, {"fehler": str(f)}
+
+
+def karte_vermerk(c, kid, text):
+    """Eine Zeile unter die Notiz der Karte kid schreiben (hier: Weiterleitung ist gescheitert)."""
+    with basis.SPERRE:
+        kopf, eintraege, frei, crlf = bf.laden(c.datei)
+        e = next((x for x in eintraege if x["id"] == kid), None)
+        if not e:
+            return
+        e["notiz"] = (e["notiz"] + "\n" if e["notiz"] else "") + "Board-Maske v2 %s: %s" % (time.strftime("%d.%m. %H:%M"), text)
+        bf.speichern(c.datei, kopf, eintraege, frei, crlf)
+
+
+NOTIZ_ZEILE = re.compile(r"^\s*(\S+) \d\d\.\d\d\. \d\d:\d\d \(Board(, Notiz)?\):\s*(.*)$")
+LISTE_ZEILE = re.compile(r"^[A-Z]{0,2}\d{1,3}\s")
+
+
+def weiter_notiz(c, kid, nur_notiz, text):
+    """Notiz oder Antwort aus der Maske an die gleiche Karte im zweiten Board: /api/antwort (Passt oder Senden)."""
+    t = text.strip()
+    if nur_notiz:
+        art, tx = "senden", t
+    elif re.match(r"Passt\b", t):
+        art, tx = "passt", re.sub(r"^Passt\.?\s*", "", t)
+    elif LISTE_ZEILE.match(t):
+        art, tx = "senden", t
+    else:                              # "Wieder offen ..." und Verwandtes sind Vermerke der Maske, keine Nachricht
+        return
+    status, antwort = weiter_aufruf(c, "/api/antwort", {"id": kid, "art": art, "text": tx})
+    if status != 200:
+        karte_vermerk(c, kid, "Nicht ans echte Board weitergegeben: %s" % (antwort.get("fehler") or "keine Verbindung"))
+
+
+def weiter_datei(c, kid, ordner, name):
+    """Anhang aus der Maske an die gleiche Karte im zweiten Board: /api/anhang mit dem Dateiinhalt."""
+    datei = c.anhaenge / ordner / name
+    try:
+        if datei.resolve().parent.parent != c.anhaenge.resolve():
+            return
+        daten = datei.read_bytes()
+    except OSError:
+        karte_vermerk(c, kid, "Anhang %s nicht ans echte Board weitergegeben: Datei nicht lesbar" % name)
+        return
+    status, antwort = weiter_roh(c, "/api/anhang?id=" + kid, {"X-Dateiname": quote(name)}, daten)
+    if status != 200:
+        karte_vermerk(c, kid, "Anhang %s nicht ans echte Board weitergegeben: %s" % (name, antwort.get("fehler") or "keine Verbindung"))
+
+
+def weiter_karten(c, alt, neu):
+    """Neue Notizen, Antworten und Anhaenge von Personen an Karten (nach einem Speichern in der Maske) ans zweite Board."""
+    def lesen(daten):
+        return {e["id"]: e for e in bf.lesen_text(daten.decode("utf-8", "replace"))[1] if e["id"]}
+    a, n = lesen(alt), lesen(neu)
+    for kid, e in n.items():
+        v = a.get(kid)
+        if v is None or v["notiz"] == e["notiz"]:
+            continue
+        vorher = v["notiz"].split("\n")
+        for z in e["notiz"].split("\n"):
+            if z in vorher:
+                continue
+            m = NOTIZ_ZEILE.match(z)
+            if m and m.group(1) in c.personen:
+                threading.Thread(target=weiter_notiz, args=(c, kid, bool(m.group(2)), m.group(3)), daemon=True).start()
+                continue
+            m = ANHANG_RE.match(z)
+            if m and c.anhaenge and (m.group(4) or "").split(" ")[0] in c.personen:
+                threading.Thread(target=weiter_datei, args=(c, kid, m.group(2), m.group(3)), daemon=True).start()
+
+
 def weiter_eine(c, wer, text, karte, kid):
     zusatz = text[len(INBOX_ZEICHEN):].lstrip(": ").strip() if text.startswith(INBOX_ZEICHEN) else ""
     if text.startswith(INBOX_ZEICHEN) and not zusatz:
@@ -481,6 +566,7 @@ class Dienst(basis.Dienst):
         if self.cfg.weiter:
             try:
                 weiter_kurz(self.cfg, alt, neu)
+                weiter_karten(self.cfg, alt, neu)
             except Exception as fehler:
                 sys.stderr.write("Weiterleitung: %s\n" % type(fehler).__name__)
         if not self.cfg.wecker:

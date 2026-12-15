@@ -705,8 +705,8 @@
       if (b) { bis = b[1].trim(); t = t.slice(b[0].length); } else { bis = t.trim(); t = ""; }
     }
     if (art === "braucht") t = t.replace(/^R(?:ue|ü)ckfrage:?\s*/i, "");
-    const block = [t.replace(NZ_STAND, "")];
-    z.forEach((s, n) => { if (n > i && textZeile(s) && !PERSON_ZEILE.test(s) && !ENT_ZEILE.test(s)) block.push(s); });
+    const block = [t.replace(NZ_STAND, "")], zeilen = [i];
+    z.forEach((s, n) => { if (n > i && textZeile(s) && !PERSON_ZEILE.test(s) && !ENT_ZEILE.test(s)) { block.push(s); zeilen.push(n); } });
     const text = block.filter(x => x.trim()).map(x => x.trim()).join(" ");
     const teile = [], re = new RegExp(NZ_LABEL.source, "g");
     let letzt = 0, lab = "", mm;
@@ -716,7 +716,7 @@
       letzt = re.lastIndex;
     }
     teile.push({lab, t: text.slice(letzt).trim()});
-    const ns = {art, wem, bis, zeit, kern: "", fuer: [], empf: "", next: "", seg: [], beleg: []};
+    const ns = {art, wem, bis, zeit, i, zeilen, kern: "", fuer: [], empf: "", next: "", seg: [], beleg: []};
     for (const x of teile) {
       const l = x.lab.replace(/\s*\(.*$/, "");
       if (!x.t) continue;
@@ -1285,7 +1285,7 @@
     if (!e || detailSig(e) === eb._sig) return;
     const p = eb.querySelector(".panel"), a = document.activeElement;
     if (p && a && p.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && eb._kern === detailKern(e)) {
-      const alt = p.querySelector(".verlauf"), neu = e.notiz && e.notiz.split("\n").some(textZeile) ? verlaufHtml(e) : null;
+      const alt = p.querySelector(".verlauf"), neu = e.notiz && verlaufZeilen(e).length ? verlaufHtml(e) : null;
       if (alt && neu) { const o = alt.querySelector(".valt"); if (o && o.open && neu.querySelector(".valt")) neu.querySelector(".valt").open = true; alt.replaceWith(neu); }
       else if (!alt && neu && p.querySelector(".anhaenge")) p.querySelector(".anhaenge").before(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), neu);
       const m = p.querySelector(".dfelder");
@@ -1297,8 +1297,15 @@
   }
   // Anhang-Zeilen stehen unten unter Anhänge, im Text waeren sie nur doppelt.
   const textZeile = (t) => !!t.trim() && !(ordnerGeht() && ANHANG_RE.test(t));
+  // Was schon im Kasten "Stand" oder in der Entscheidungsliste steht, kommt im Verlauf nicht noch einmal (wie im Original-Board).
+  function verlaufZeilen(e) {
+    const ns = e.notiz ? notizStand(e) : null, info = ns ? frageInfo(e) : null;
+    const weg = new Set(ns ? ns.zeilen : []);
+    if (ns && info && info.liste.length) e.notiz.split("\n").forEach((t, n) => { if (n > ns.i && ENT_ZEILE.test(t)) weg.add(n); });
+    return e.notiz.split("\n").filter((t, n) => !weg.has(n) && textZeile(t));
+  }
   function verlaufHtml(e) {
-    const z = e.notiz.split("\n").filter(textZeile);
+    const z = verlaufZeilen(e);
     const zeile = (t) => {
       const m = PERSON_ZEILE.exec(t);
       const art = m ? (gleich(m[1], ich()) ? " person ich" : " person") : /\bBRAUCHT\s+[^:\s]{1,40}\s*:/.test(t) ? " vfrage" : "";
@@ -1385,10 +1392,12 @@
       if (beschrOffen) b.open = true;
       inhalt.push(b);
     }
-    if (info) inhalt.push(frageBox(e, info));
-    const sb = e.notiz ? standBox(e) : null;
-    if (sb) inhalt.push(sb);
-    if (e.notiz && e.notiz.split("\n").some(textZeile)) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
+    const sb = e.notiz ? standBox(e) : null, ns = sb ? notizStand(e) : null;
+    // Steht die Frage schon im Kasten "Stand", zeigt der Antwortkasten sie nicht noch einmal (Jonas 15.12.: "3x der gleiche Text").
+    const doppelt = !!(info && info.frage && ns && ns.art === "braucht" && ns.fuer.some(t => t.includes(info.frage.slice(0, 40))));
+    if (doppelt) inhalt.push(sb, frageBox(e, info, true));
+    else { if (info) inhalt.push(frageBox(e, info)); if (sb) inhalt.push(sb); }
+    if (e.notiz && verlaufZeilen(e).length) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
     inhalt.push(anhangBox(e));
     const haupt = el("div", {class: "dhaupt"},
       el("button", {type: "button", text: "Bearbeiten", onclick: () => formular(e)}),
@@ -1872,12 +1881,12 @@
       el("button", {type: "button", text: "OK", onclick: uebernehmen}));
   }
 
-  function frageBox(e, info) {
+  function frageBox(e, info, ohneText) {
     const box = el("div", {class: "fdbox"});
     const alter = fdAlter(e);
-    box.append(el("div", {class: "dlabel"}, fdArt(info) === "ent" ? "Entscheiden" : "Selbst machen", " · ", "Frage an Dich", alter ? " · " : null, alter || null));
-    if (info.frage) box.append(el("div", {class: "frage", text: info.frage}));
-    if (info.empf) box.append(el("div", {class: "empf"}, "Empfehlung: ", el("span", {translate: "no", text: info.empf})));
+    box.append(el("div", {class: "dlabel"}, fdArt(info) === "ent" ? "Entscheiden" : "Selbst machen", " · ", ohneText ? "Deine Antwort" : "Frage an Dich", alter ? " · " : null, alter || null));
+    if (info.frage && !ohneText) box.append(el("div", {class: "frage", text: info.frage}));
+    if (info.empf && !ohneText) box.append(el("div", {class: "empf"}, "Empfehlung: ", el("span", {translate: "no", text: info.empf})));
     const wahl = wahlen[e.id] = wahlen[e.id] || {};
     if (info.notizen.length) box.append(el("div", {class: "fdnotiz"}, info.notizen.map((t, i) => [i ? el("br") : null, "💬 Deine Notiz: ", ...mitLinks(t)]),
       el("span", {text: " (die Frage bleibt offen, bis Du antwortest)"})));

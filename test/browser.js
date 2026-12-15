@@ -196,6 +196,8 @@ async function main() {
   // Rueckfrage in der Fragebox: Senden haengt Notiz an, Frage bleibt offen
   await klick('.karte[data-id="d4e5f6"]');
   await bis("document.querySelectorAll('.entliste .ent').length === 3");
+  pruefe("Detail: die Frage steht nur einmal da (nicht in Kasten, Antwortfeld und Verlauf)", await ev("(() => { const t = document.querySelector('.panel').innerText; return (t.match(/Welche nehmen wir\\?/g) || []).length === 1 && (t.match(/Modell B, leiser und 3 Jahre Garantie/g) || []).length === 1; })()"),
+    await ev("document.querySelector('.panel').innerText.slice(0, 900)"));
   await tippe(".fdbox textarea", "Gibt es Modell B auch in Weiß?");
   await klickText(".fdbox button", "💬 Nur Notiz senden"); await warte(1200);
   pruefe("Fragebox: Senden schreibt (Board, Notiz), Frage bleibt offen", zeilenVon("d4e5f6").some(z => /^  Anna \d\d\.\d\d\. \d\d:\d\d \(Board, Notiz\): Gibt es Modell B auch in Weiß\?$/.test(z))
