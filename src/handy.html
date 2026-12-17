@@ -43,7 +43,7 @@ Schritte:
 4. Starte den Dienst testweise:
    python board_lokal.py --datei "[PFAD ZUR BOARD-DATEI]" --host &lt;VPN-IP des PCs&gt; --port 8790
    Bei WireGuard zusätzlich: --erlaube 10.77.0.0/24 (das WireGuard-Netz).
-   Nutze ich die Claude-Anbindung und will vom Handy Dateien in die Inbox legen, zusätzlich: --inbox (Ordner „inbox“ neben der Board-Datei).
+   Nutze ich die Assistent-Anbindung und will vom Handy Dateien in die Inbox legen, zusätzlich: --inbox (Ordner „inbox“ neben der Board-Datei).
 5. Teste mit curl von diesem PC: http://&lt;VPN-IP&gt;:8790/ muss die Seite liefern, /board.md den Inhalt der Datei.
 6. Firewall: Port 8790 nur für das VPN-Netz freigeben (Tailscale 100.64.0.0/10, sonst das WireGuard-Netz), nie für alle.
 7. Autostart beim Anmelden einrichten (Windows: Aufgabenplanung, macOS: launchd, Linux: systemd --user), ohne sichtbares Fenster.
@@ -60,12 +60,12 @@ Regeln:
   <p><code>100.x.y.z</code> ist die Tailscale-Adresse des PCs (<code>tailscale ip -4</code>). Nur am PC selbst reicht der Standard
     <code>--host 127.0.0.1</code>, dann öffnest Du <code>http://127.0.0.1:8790/</code>.</p>
 
-  <h2>Claude-Anbindung vom Handy</h2>
-  <p>Ist in der Einrichtung die Claude-Anbindung eingeschaltet, geht „Kurz an Claude“ auch vom Handy: die Nachricht landet in der Board-Datei,
+  <h2>Assistent-Anbindung vom Handy</h2>
+  <p>Ist in der Einrichtung die Assistent-Anbindung eingeschaltet, geht „Kurz an Assistent“ auch vom Handy: die Nachricht landet in der Board-Datei,
     Deine Claude-Code-Sitzung am PC antwortet hinein. Dateien für die Inbox nimmt der Dienst nur an, wenn Du ihn mit <code>--inbox</code> startest:</p>
   <pre class="prompt">python board_lokal.py --datei "C:\Pfad\zu\board.md" --host 100.x.y.z --port 8790 --inbox</pre>
   <p>Die Dateien landen im Ordner <code>inbox</code> neben der Board-Datei (anderer Ordner: <code>--inbox ordnername</code>), je höchstens 25 MB,
-    nichts wird überschrieben. <b>Grenze:</b> Claude antwortet nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.</p>
+    nichts wird überschrieben. <b>Grenze:</b> Der Assistent antwortet nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.</p>
 
   <h2>Ohne VPN</h2>
   <p>Geht auch, aber umständlicher: Datei mit einem Sync-Programm, das ohne Cloud auskommt (z. B. Syncthing), aufs Handy spiegeln.

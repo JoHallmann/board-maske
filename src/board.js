@@ -14,6 +14,7 @@
   const DIENST_NUR_LESEN = dienstAngabe("board-archiv") === "lesen";
   BM.archivEinstellen(parseInt(dienstAngabe("board-archiv-erl"), 10), parseInt(dienstAngabe("board-archiv-verw"), 10));   // board.toml [archiv]
   const ARCHIV_TAGE = Math.max(1, parseInt(dienstAngabe("board-archiv-tage"), 10) || 1);                                  // wie oft geprüft wird
+  const KI_ANZEIGE = dienstAngabe("board-assistent") || "Assistent";     // wie die KI in der Oberfläche heißt (board.toml [assistent] name)
   const DIENST_QUELLE = SERVER && !!dienstAngabe("board-quelle");        // Live-Modus: das echte Board weckt und archiviert selbst
   const KI_NAMEN = new RegExp("^(" + ["ki", "ai", "claude", "agent", "assistent", "assistant", "bot", "chatgpt", "gpt", "gemini", "copilot",
     ...DIENST_KI.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ _]"))].join("|") + ")$", "i");
@@ -1281,9 +1282,9 @@
     if (Q && Q.art === "kopie" && navigator.canShare) punkte.push(knopf("Datei teilen …", teilen));
     punkte.push(knopf("Prompt für Deine KI kopieren", promptZeigen));
     if (claudeAn()) {
-      punkte.push(knopf("Kurz an Claude …", () => kurzFenster("")));
+      punkte.push(knopf("Kurz an " + KI_ANZEIGE + " …", () => kurzFenster("")));
       if (DIENST_WEITER) punkte.push(knopf("Assistent neustarten", assistentNeustart));
-      punkte.push(knopf("Claude einrichten (Prompt) …", claudePromptZeigen));
+      punkte.push(knopf(KI_ANZEIGE + " einrichten (Prompt) …", claudePromptZeigen));
     }
     punkte.push(el("a", {href: "handy.html", target: "_blank", rel: "noopener", role: "menuitem", text: "Handy anbinden (VPN) ↗"}));
     if (!SERVER) { punkte.push(el("hr")); punkte.push(knopf("Board schließen", () => schliessen(false))); }
@@ -1391,7 +1392,7 @@
     });
   }
   function notizBox(e) {
-    const ta = notizFeld(e, claudeAn() ? "Notiz an Claude …" : "Notiz schreiben …");
+    const ta = notizFeld(e, claudeAn() ? "Notiz an " + KI_ANZEIGE + " …" : "Notiz schreiben …");
     const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const los = () => notizSenden(e.id, ta.value, fehlt, ta);
     ta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); los(); } });
@@ -1453,8 +1454,8 @@
         title: "allein:ja heißt: die KI darf diese Aufgabe ohne Rückfrage erledigen",
         onclick: () => mitEintrag(id, x => { x.allein = !x.allein; }, (x) => hinweis(x.allein ? "allein: ja" : "allein: nein"))}),
         el("button", {type: "button", text: "ID kopieren", title: "Kopiert ^" + id + " für Nachrichten an die KI", onclick: () => idKopieren(id)})));
-    if (claudeAn()) klein.append(el("div", {class: "mlabel", text: "Claude"}),
-      el("div", {class: "mreihe"}, el("button", {type: "button", text: "An Claude zu dieser Karte …", onclick: () => kurzFenster(id)})));
+    if (claudeAn()) klein.append(el("div", {class: "mlabel", text: KI_ANZEIGE}),
+      el("div", {class: "mreihe"}, el("button", {type: "button", text: "An " + KI_ANZEIGE + " zu dieser Karte …", onclick: () => kurzFenster(id)})));
     klein.append(el("div", {class: "mlabel", text: "Status"}),
       el("div", {class: "mreihe"}, BM.STATUS.map(s => el("button", {type: "button", class: s === e.status ? "an" : "", text: s,
         onclick: () => s !== e.status && statusWechsel(id, s)}))));
@@ -2064,7 +2065,7 @@
       }
     };
     // ^1e3819: Zustaendig per Knopf waehlen (die Vorschlagsliste zeigt bei vorbelegtem Namen nur diesen) und direkt an die KI geben
-    const ki = namen().find(n => KI_NAMEN.test(n)) || (claudeAn() ? "Claude" : "");
+    const ki = namen().find(n => KI_NAMEN.test(n)) || (claudeAn() ? KI_ANZEIGE : "");
     const werKnoepfe = el("div", {class: "mreihe werwahl"}, namen().slice(0, 6).map(n => el("button", {type: "button", text: n, "data-wer": n,
       onclick: () => { f.wer.value = n; werMarkieren(); }})));
     const werMarkieren = () => { for (const b of werKnoepfe.children) b.classList.toggle("an", b.dataset.wer.toLowerCase() === BM.einzeilig(f.wer.value).replace(/^@/, "").toLowerCase()); };
@@ -2121,7 +2122,7 @@
       projekte: el("input", {type: "text", value: qs[i] ? qs[i].projekte.join(", ") : "", placeholder: "Projekte dazu, z. B. umzug, wohnung", "aria-label": "Projekte zu Quest " + (i + 1)})}));
     const claudeFelder = el("div", {class: "claudefelder", hidden: !c.claude},
       el("label", {text: "Inbox-Ordner (neben der Board-Datei)"}), f.inbox,
-      el("p", {class: "hilfe", text: "Dateien, die Claude durchsehen soll. Den Prompt für Deine Claude-Sitzung findest Du danach im Menü unter „Claude einrichten (Prompt)“."}));
+      el("p", {class: "hilfe", text: "Dateien, die " + KI_ANZEIGE + " durchsehen soll. Den Prompt für Deine Claude-Sitzung findest Du danach im Menü unter „" + KI_ANZEIGE + " einrichten (Prompt)“."}));
     f.claude.addEventListener("change", () => { claudeFelder.hidden = !f.claude.checked; });
     const dl = el("datalist", {id: "dlIch"});
     const dlNeu = () => dl.replaceChildren(...BM.liste(f.namen.value).map(n => el("option", {value: n})));
@@ -2158,7 +2159,7 @@
       el("p", {class: "hilfe", text: "Eine Karte gehört über ihr Projekt zur Quest. Quest-Karten stehen vorn, der Rest klappt unter „Ohne Quest“ ein."}),
       feld("Prompt für Deine KI", f.prompt, "Arbeitsanweisung für eine KI, die die Datei mitbearbeitet. Steht in der Datei unter „### Prompt“."),
       el("div", {class: "mreihe"}, vorschlag),
-      el("label", {class: "haekchen"}, f.claude, "Claude-Anbindung: Kurz an Claude, Inbox, Online-Anzeige"),
+      el("label", {class: "haekchen"}, f.claude, KI_ANZEIGE + "-Anbindung: Kurz an " + KI_ANZEIGE + ", Inbox, Online-Anzeige"),
       el("p", {class: "hilfe", text: "Standard aus. Läuft ohne Netz über die Datei: Deine eigene Claude-Code-Sitzung liest sie und antwortet hinein. " + GRENZE_TEXT}),
       claudeFelder,
       fehlt,
@@ -2226,7 +2227,7 @@
   const INBOX_SERVER = SERVER && !!INBOX_META;
   const INBOX_DIENST = INBOX_SERVER ? (INBOX_META.getAttribute("content") || "inbox") : "";   // Ordner, in den der Dienst ablegt
   const KANN_ORDNER = typeof window.showDirectoryPicker === "function";
-  const GRENZE_TEXT = "Claude antwortet nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.";
+  const GRENZE_TEXT = "Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.";
   let kurzFuellen = null;   // fuellt den Verlauf im offenen Kurz-Fenster nach
   function abk(t, n) { t = String(t || ""); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + " …" : t; }
   function zeitJetzt() { const d = new Date(); return heute() + " " + zwei(d.getHours()) + ":" + zwei(d.getMinutes()); }
@@ -2246,9 +2247,9 @@
     if (!claudeAn()) { b.hidden = true; return; }
     const on = istOnline(), neu = ungelesen().length;
     b.hidden = false;
-    b.className = "cbtn" + (on ? " on" : "") + (neu ? " neu" : "");
-    b.textContent = "Kurz an Claude" + (neu ? " · " + neu : "");
-    b.title = (on ? "Claude ist online. " : "Claude ist offline. ") + "Antippen: Kurznachricht an Claude schreiben. " + (on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
+    b.className = "cbtn" + (on ? " on" : "") + (neu ? " ant" : "");
+    b.textContent = "Kurz an " + KI_ANZEIGE + (neu ? " · " + neu : "");
+    b.title = (on ? KI_ANZEIGE + " ist online. " : KI_ANZEIGE + " ist offline. ") + "Antippen: Kurznachricht an " + KI_ANZEIGE + " schreiben. " + (on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
       : (cfg().online ? "Zuletzt online " + zeitKurz(cfg().online) + ". " : "Noch nie verbunden. ") + GRENZE_TEXT);
     if (kurzFuellen && document.contains(kurzFuellen.ziel)) kurzFuellen();
   }
@@ -2263,7 +2264,7 @@
       m.kopf = BM.kurzNeu(m.kopf, {t: zeitJetzt(), wer: ich() || "Board", text, karte: karte || "", id});
       m.cfg = BM.kopfLesen(m.kopf);
       return true;
-    }, Q && Q.art === "kopie" && !Q.beispiel ? "Gespeichert. Claude sieht es erst in der heruntergeladenen Datei." : "An Claude geschickt.");
+    }, Q && Q.art === "kopie" && !Q.beispiel ? "Gespeichert. " + KI_ANZEIGE + " sieht es erst in der heruntergeladenen Datei." : "An " + KI_ANZEIGE + " geschickt.");
   }
   function kurzGelesen(id) {
     return aendern(m => {
@@ -2353,7 +2354,7 @@
   function kurzFenster(karte) {
     const c = cfg(), entwurfKey = "kurzEntwurf";
     const ta = el("textarea", {value: LS.get(entwurfKey, ""), autofocus: true, maxlength: String(KURZ_MAX),
-      placeholder: "Kurze Nachricht an Claude …", "aria-label": "Nachricht an Claude"});
+      placeholder: "Kurze Nachricht an " + KI_ANZEIGE + " …", "aria-label": "Nachricht an " + KI_ANZEIGE});
     ta.addEventListener("input", () => LS.set(entwurfKey, ta.value));
     const karteE = karte && zustand.m.eintraege.find(x => x.id === karte);
     const senden = () => kurzSenden(ta.value, karte).then(r => { if (r) { ta.value = ""; LS.set(entwurfKey, ""); } });
@@ -2363,8 +2364,8 @@
     const fuellen = () => {
       const k = cfg();
       const on = istOnline();
-      status.replaceChildren(el("span", {class: "cpunkt" + (on ? " on" : "")}), on ? "Claude ist online (Herzschlag " + zeitKurz(k.online) + ")."
-        : k.online ? "Claude ist offline, zuletzt " + zeitKurz(k.online) + "." : "Claude war noch nie verbunden. Einrichten über „Claude einrichten (Prompt)“.");
+      status.replaceChildren(el("span", {class: "cpunkt" + (on ? " on" : "")}), on ? KI_ANZEIGE + " ist online (Herzschlag " + zeitKurz(k.online) + ")."
+        : k.online ? KI_ANZEIGE + " ist offline, zuletzt " + zeitKurz(k.online) + "." : KI_ANZEIGE + " war noch nie verbunden. Einrichten über „" + KI_ANZEIGE + " einrichten (Prompt)“.");
       const eintraege = k.kurz.slice().reverse().slice(0, 30);
       liste.replaceChildren(...(eintraege.length ? eintraege.map(x => {
         const ref = x.karte && zustand.m.eintraege.find(e => e.id === x.karte);
@@ -2372,8 +2373,8 @@
           el("div", {class: "kmeta"}, zeitKurz(x.t) + " · " + x.wer, ref ? el("button", {type: "button", class: "klink", text: "Karte: " + abk(ref.text, 40),
             onclick: () => detail(ref.id)}) : null),
           el("div", {class: "ktxt"}, mitLinks(x.text)),
-          x.antworten.map(a => el("div", {class: "antwort"}, el("div", {class: "kmeta", text: "Claude · " + zeitKurz(a.t)}), el("div", {class: "ktxt"}, mitLinks(a.text)))),
-          x.antworten.length ? null : el("div", {class: "kmeta warte", text: on ? "wartet auf Claude …" : "noch keine Antwort"}),
+          x.antworten.map(a => el("div", {class: "antwort"}, el("div", {class: "kmeta", text: KI_ANZEIGE + " · " + zeitKurz(a.t)}), el("div", {class: "ktxt"}, mitLinks(a.text)))),
+          x.antworten.length ? null : el("div", {class: "kmeta warte", text: on ? "wartet auf " + KI_ANZEIGE + " …" : "noch keine Antwort"}),
           x.ungelesen ? el("div", {class: "mreihe"}, el("button", {type: "button", text: "Gelesen", onclick: () => kurzGelesen(x.id)})) : null);
       }) : [el("div", {class: "leer", text: "Noch keine Nachrichten."})]));
     };
@@ -2387,13 +2388,13 @@
       const zone = el("div", {class: "ablage", tabindex: "0", role: "button", "aria-label": "Dateien in die Inbox legen", onclick: () => wahl.click(),
         onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); wahl.click(); } }},
         el("b", {text: "Dateien hierher ziehen"}), " oder tippen zum Auswählen. Sie landen im Ordner „" + inboxName + "“" +
-        (INBOX_SERVER ? " auf Deinem PC" : " (beim ersten Mal wählst Du ihn aus)") + ", danach sagt die Maske Claude Bescheid.", wahl);
+        (INBOX_SERVER ? " auf Deinem PC" : " (beim ersten Mal wählst Du ihn aus)") + ", danach sagt die Maske " + KI_ANZEIGE + " Bescheid.", wahl);
       zone.addEventListener("dragover", (ev) => { ev.preventDefault(); zone.classList.add("drueber"); });
       zone.addEventListener("dragleave", () => zone.classList.remove("drueber"));
       zone.addEventListener("drop", (ev) => { ev.preventDefault(); zone.classList.remove("drueber"); inboxAblegen(ev.dataTransfer.files); });
       inbox.push(zone);
       if (INBOX_SERVER && INBOX_DIENST !== (c.inbox || "inbox")) inbox.push(el("p", {class: "hilfe", text: "Achtung: Der Dienst legt in „" + INBOX_DIENST +
-        "“ ab, in der Einrichtung steht „" + (c.inbox || "inbox") + "“. Die Maske nennt Claude den Ordner bei jedem Ablegen mit."}));
+        "“ ab, in der Einrichtung steht „" + (c.inbox || "inbox") + "“. Die Maske nennt " + KI_ANZEIGE + " den Ordner bei jedem Ablegen mit."}));
     } else {
       inbox.push(el("p", {class: "hilfe", text: "Dein Browser kann keine Dateien in einen Ordner legen. Lege sie mit dem Dateimanager in den Ordner „" +
         inboxName + "“ neben der Board-Datei und tippe dann auf „Inbox durchsehen lassen“."}));
@@ -2409,7 +2410,7 @@
       el("div", {class: "dlabel", text: "Inbox"}), inbox,
       el("div", {class: "dlabel", text: "Verlauf (neueste oben)"}), liste,
     ];
-    ebeneZeigen(panel(karteE ? "An Claude zu dieser Karte" : "Kurz an Claude", inhalt));
+    ebeneZeigen(panel(karteE ? "An " + KI_ANZEIGE + " zu dieser Karte" : "Kurz an " + KI_ANZEIGE, inhalt));
   }
 
   function claudePromptText() {
@@ -2443,8 +2444,8 @@
       try { await navigator.clipboard.writeText(text); hinweis("Prompt kopiert."); }
       catch (e) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); hinweis("Text ist markiert: jetzt Strg+C bzw. Kopieren."); }
     }});
-    ebeneZeigen(panel("Claude einrichten", [
-      el("p", {class: "hilfe", text: "Für Claude Code auf Deinem Rechner, im Ordner der Board-Datei. Die Maske selbst baut keine Verbindung auf: Claude liest und schreibt nur die Datei."}),
+    ebeneZeigen(panel(KI_ANZEIGE + " einrichten", [
+      el("p", {class: "hilfe", text: "Für Claude Code auf Deinem Rechner, im Ordner der Board-Datei. Die Maske selbst baut keine Verbindung auf: " + KI_ANZEIGE + " liest und schreibt nur die Datei."}),
       el("p", {class: "hilfe grenze", text: GRENZE_TEXT}),
       pre, el("div", {class: "knoepfe"}, kopieren)]));
   }
@@ -2456,7 +2457,7 @@
       const a = x.antworten[x.antworten.length - 1];
       const ref = x.karte && zustand.m.eintraege.find(e => e.id === x.karte);
       return el("div", {class: "banner claude"},
-        el("div", {class: "btext"}, el("b", {text: "Claude antwortet"}), " auf „" + abk(x.text, 60) + "“: ", mitLinks(abk(a.text.replace(/\n/g, " "), 280))),
+        el("div", {class: "btext"}, el("b", {text: KI_ANZEIGE + " antwortet"}), " auf „" + abk(x.text, 60) + "“: ", mitLinks(abk(a.text.replace(/\n/g, " "), 280))),
         el("button", {type: "button", text: "Gelesen", onclick: () => kurzGelesen(x.id)}),
         el("button", {type: "button", text: "Antworten", onclick: () => kurzFenster(x.karte)}),
         ref ? el("button", {type: "button", text: "Zur Karte", onclick: () => detail(ref.id)}) : null);

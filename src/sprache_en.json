@@ -154,8 +154,6 @@
   "Herunterladen (Sicherung)": "Download (backup)",
   "Datei teilen …": "Share file …",
   "Prompt für Deine KI kopieren": "Copy prompt for your AI",
-  "Kurz an Claude …": "Quick note to Claude …",
-  "Claude einrichten (Prompt) …": "Set up Claude (prompt) …",
   "Handy anbinden (VPN) ↗": "Connect phone (VPN) ↗",
   "Board schließen": "Close board",
   "Notiz und Verlauf": "Note and history",
@@ -187,7 +185,6 @@
   "Kopiert ^": "Copies ^",
   " für Nachrichten an die KI": " for messages to the AI",
   "Kopieren ging nicht: ^": "Copying failed: ^",
-  "An Claude zu dieser Karte …": "Message Claude about this card …",
   "Status": "Status",
   "Löschen": "Delete",
   "Wirklich löschen? Nochmal tippen": "Really delete? Tap again",
@@ -327,7 +324,6 @@
   "Projekte dazu, z. B. umzug, wohnung": "Projects for it, e.g. moving, flat",
   "Projekte zu Quest ": "Projects for quest ",
   "Inbox-Ordner (neben der Board-Datei)": "Inbox folder (next to the board file)",
-  "Dateien, die Claude durchsehen soll. Den Prompt für Deine Claude-Sitzung findest Du danach im Menü unter „Claude einrichten (Prompt)“.": "Files Claude should look through. You will find the prompt for your Claude session afterwards in the menu under “Set up Claude (prompt)”.",
   "Vorschlag einsetzen": "Use suggestion",
   "“ geht nicht als Projekt: nur Buchstaben, Ziffern, - und _ (mit Buchstabe vorn), keine Leerzeichen.": "” is not valid as a project: only letters, digits, - and _ (starting with a letter), no spaces.",
   "Der Inbox-Ordner muss ein Ordner neben der Board-Datei sein, z. B. „inbox“ (kein ganzer Pfad, kein „..“).": "The inbox folder must be a folder next to the board file, e.g. “inbox” (not a full path, no “..”).",
@@ -346,7 +342,6 @@
   "Eine Karte gehört über ihr Projekt zur Quest. Quest-Karten stehen vorn, der Rest klappt unter „Ohne Quest“ ein.": "A card belongs to a quest through its project. Quest cards come first, the rest folds away under “No quest”.",
   "Prompt für Deine KI": "Prompt for your AI",
   "Arbeitsanweisung für eine KI, die die Datei mitbearbeitet. Steht in der Datei unter „### Prompt“.": "Instructions for an AI that helps edit the file. Stored in the file under “### Prompt”.",
-  "Claude-Anbindung: Kurz an Claude, Inbox, Online-Anzeige": "Claude connection: quick note to Claude, inbox, online indicator",
   "Standard aus. Läuft ohne Netz über die Datei: Deine eigene Claude-Code-Sitzung liest sie und antwortet hinein. ": "Off by default. Works without a network through the file: your own Claude Code session reads it and replies into it. ",
   "In die Datei schreiben": "Write to file",
   "Neues Board einrichten": "Set up new board",
@@ -384,7 +379,6 @@
   "Der Assistent ließ sich nicht starten.": "The assistant could not be started.",
   "Text ist markiert: jetzt Strg+C bzw. Kopieren.": "Text is selected: now press Ctrl+C or Copy.",
   "Gib diesen Text Deiner KI (z. B. einem Coding-Assistenten mit Zugriff auf die Datei). Der erste Teil kommt aus Deiner Einrichtung, der Rest erklärt das Format.": "Give this text to your AI (e.g. a coding assistant with access to the file). The first part comes from your setup, the rest explains the format.",
-  "Claude antwortet nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.": "Claude only replies while your Claude Code session with the setup prompt is running, with up to 1 minute delay.",
   "Claude online": "Claude online",
   "Claude offline": "Claude offline",
   "Herzschlag ": "Heartbeat ",
@@ -392,21 +386,12 @@
   "Noch nie verbunden. ": "Never connected. ",
   "Bitte kürzer fassen (höchstens ": "Please shorten (at most ",
   " Zeichen).": " characters).",
-  "Gespeichert. Claude sieht es erst in der heruntergeladenen Datei.": "Saved. Claude only sees it in the downloaded file.",
-  "An Claude geschickt.": "Sent to Claude.",
   "Eben erst angestoßen. Noch ": "Just triggered. Another ",
   "Ablegen fehlgeschlagen (": "Upload failed (",
   " Datei": " file",
   " Dateien": " files",
   " neu in „": " new in “",
-  "Kurze Nachricht an Claude …": "Short message to Claude …",
-  "Nachricht an Claude": "Message to Claude",
-  "Claude ist online (Herzschlag ": "Claude is online (heartbeat ",
-  "Claude ist offline, zuletzt ": "Claude is offline, last seen ",
-  "Claude war noch nie verbunden. Einrichten über „Claude einrichten (Prompt)“.": "Claude has never connected. Set it up via “Set up Claude (prompt)”.",
   "Karte: ": "Card: ",
-  "Claude · ": "Claude · ",
-  "wartet auf Claude …": "waiting for Claude …",
   "noch keine Antwort": "no answer yet",
   "Gelesen": "Read",
   "Noch keine Nachrichten.": "No messages yet.",
@@ -415,10 +400,8 @@
   " oder tippen zum Auswählen. Sie landen im Ordner „": " or tap to choose. They land in the folder “",
   " auf Deinem PC": " on your PC",
   " (beim ersten Mal wählst Du ihn aus)": " (you choose it the first time)",
-  ", danach sagt die Maske Claude Bescheid.": ", then the board tells Claude.",
   "Achtung: Der Dienst legt in „": "Note: the service saves into “",
   "“ ab, in der Einrichtung steht „": "”, the setup says “",
-  "“. Die Maske nennt Claude den Ordner bei jedem Ablegen mit.": "”. The board tells Claude the folder with every drop.",
   "Dein Browser kann keine Dateien in einen Ordner legen. Lege sie mit dem Dateimanager in den Ordner „": "Your browser cannot put files into a folder. Put them into the folder “",
   "“ neben der Board-Datei und tippe dann auf „Inbox durchsehen lassen“.": "” next to the board file with your file manager, then tap “Have inbox checked”.",
   "📥 Inbox durchsehen lassen": "📥 Have inbox checked",
@@ -427,8 +410,6 @@
   "Strg+Enter": "Ctrl+Enter",
   "Inbox": "Inbox",
   "Verlauf (neueste oben)": "History (newest first)",
-  "An Claude zu dieser Karte": "Message to Claude about this card",
-  "Kurz an Claude": "Quick note to Claude",
   "Du bist meine Claude-Code-Sitzung für das Board „": "You are my Claude Code session for the board “",
   "“. Die Board-Datei heißt ": "”. The board file is called ",
   " und liegt in dem Ordner, in dem Du gestartet wurdest.": " and lives in the folder you were started in.",
@@ -450,9 +431,6 @@
   "5. Nichts, was Geld kostet, etwas veröffentlicht oder Nachrichten an andere schickt, ohne Rückfrage: dafür eine Zeile „BRAUCHT NAME: Frage. Empfehlung: …“ an der passenden Aufgabe.": "5. Nothing that costs money, publishes something or sends messages to others without asking: for that, add a line “BRAUCHT NAME: question. Empfehlung: …” to the matching task.",
   "Grenze: Die Maske zeigt „Claude online“, solange der Herzschlag höchstens ": "Limit: the board shows “Claude online” as long as the heartbeat is at most ",
   " Minuten alt ist. Antworten gibt es nur, solange diese Sitzung läuft, mit bis zu 1 Minute Verzug.": " minutes old. Replies only come while this session is running, with up to 1 minute delay.",
-  "Claude einrichten": "Set up Claude",
-  "Für Claude Code auf Deinem Rechner, im Ordner der Board-Datei. Die Maske selbst baut keine Verbindung auf: Claude liest und schreibt nur die Datei.": "For Claude Code on your computer, in the folder of the board file. The board itself builds no connection: Claude only reads and writes the file.",
-  "Claude antwortet": "Claude replies",
   " auf „": " to “",
   "Zur Karte": "To card",
   " weitere Antworten. ": " more replies. ",
@@ -538,18 +516,136 @@
   "Weitere Aktionen": "More actions",
   "Anhang hinzufügen": "Add attachment",
   "Notiz schreiben …": "Write a note …",
-  "Notiz an Claude …": "Note to Claude …",
   "Aufgabe": "Task",
-  "Heute": "Today"
+  "Heute": "Today",
+  "Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.": "Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay.",
+  "Für Claude Code auf Deinem Rechner, im Ordner der Board-Datei. Die Maske selbst baut keine Verbindung auf: ": "For Claude Code on your computer, in the folder of the board file. The board itself builds no connection: "
  },
  "muster": [
-  ["(Für Dich) · (\\d+)", "For you · $2"],
-  ["Läuft · (\\d+)", "Running · $1"],
-  ["(\\d+) Punkte", "$1 points"],
-  ["(\\d+) Dateien", "$1 files"],
-  ["Stand (.+)", "As of $1"],
-  ["zurück an (.+)", "back to $1"],
-  ["(.+) \\(antippen für die Vorschau\\)", "$1 (tap for preview)"],
+  [
+   "(.+?) ist (online|offline)\\. Antippen: Kurznachricht an (.+?) schreiben\\. Herzschlag (.+?)\\. Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug\\.",
+   "$1 is $2. Tap to write a quick note to $3. Heartbeat $4. Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay."
+  ],
+  [
+   "(.+?) ist (online|offline)\\. Antippen: Kurznachricht an (.+?) schreiben\\. Zuletzt online (.+?)\\. Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug\\.",
+   "$1 is $2. Tap to write a quick note to $3. Last online $4. Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay."
+  ],
+  [
+   "(.+?) ist (online|offline)\\. Antippen: Kurznachricht an (.+?) schreiben\\. Noch nie verbunden\\. Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug\\.",
+   "$1 is $2. Tap to write a quick note to $3. Never connected. Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay."
+  ],
+  [
+   "Kurz an (.+?) …",
+   "Quick note to $1 …"
+  ],
+  [
+   "Kurz an (.+?)",
+   "Quick note to $1"
+  ],
+  [
+   "Kurz an (.+?) · (\\d+)",
+   "Quick note to $1 · $2"
+  ],
+  [
+   "(.+?) einrichten \\(Prompt\\) …",
+   "Set up $1 (prompt) …"
+  ],
+  [
+   "(.+?) einrichten",
+   "Set up $1"
+  ],
+  [
+   "Notiz an (.+?) …",
+   "Note to $1 …"
+  ],
+  [
+   "An (.+?) zu dieser Karte …",
+   "Message to $1 about this card …"
+  ],
+  [
+   "An (.+?) zu dieser Karte",
+   "Message to $1 about this card"
+  ],
+  [
+   "Kurze Nachricht an (.+?) …",
+   "Short message to $1 …"
+  ],
+  [
+   "Nachricht an (.+?)",
+   "Message to $1"
+  ],
+  [
+   "(.+?) antwortet",
+   "$1 replies"
+  ],
+  [
+   "wartet auf (.+?) …",
+   "waiting for $1 …"
+  ],
+  [
+   "An (.+?) geschickt\\.",
+   "Sent to $1."
+  ],
+  [
+   "Gespeichert\\. (.+?) sieht es erst in der heruntergeladenen Datei\\.",
+   "Saved. $1 only sees it in the downloaded file."
+  ],
+  [
+   "(.+?) ist online \\(Herzschlag (.+)\\)\\.",
+   "$1 is online (heartbeat $2)."
+  ],
+  [
+   "(.+?) ist offline, zuletzt (.+)\\.",
+   "$1 is offline, last seen $2."
+  ],
+  [
+   "(.+?) war noch nie verbunden\\. Einrichten über „(.+?) einrichten \\(Prompt\\)“\\.",
+   "$1 has never connected. Set it up via “Set up $2 (prompt)”."
+  ],
+  [
+   "(.+?)-Anbindung: Kurz an (.+?), Inbox, Online-Anzeige",
+   "$1 connection: quick note to $2, inbox, online indicator"
+  ],
+  [
+   "Dateien, die (.+?) durchsehen soll\\. Den Prompt für Deine Claude-Sitzung findest Du danach im Menü unter „(.+?) einrichten \\(Prompt\\)“\\.",
+   "Files $1 should look through. You will find the prompt for your Claude session afterwards in the menu under “Set up $2 (prompt)”."
+  ],
+  [
+   ", danach sagt die Maske (.+?) Bescheid\\.",
+   ", then the board tells $1."
+  ],
+  [
+   "(.*)\\. Die Maske nennt (.+?) den Ordner bei jedem Ablegen mit\\.",
+   "$1. The board tells $2 the folder with every drop."
+  ],
+  [
+   "(Für Dich) · (\\d+)",
+   "For you · $2"
+  ],
+  [
+   "Läuft · (\\d+)",
+   "Running · $1"
+  ],
+  [
+   "(\\d+) Punkte",
+   "$1 points"
+  ],
+  [
+   "(\\d+) Dateien",
+   "$1 files"
+  ],
+  [
+   "Stand (.+)",
+   "As of $1"
+  ],
+  [
+   "zurück an (.+)",
+   "back to $1"
+  ],
+  [
+   "(.+) \\(antippen für die Vorschau\\)",
+   "$1 (tap for preview)"
+  ],
   [
    "unverändert (\\d+) T",
    "unchanged $1 d"

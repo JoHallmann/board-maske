@@ -28,12 +28,12 @@ header { position: sticky; top: 0; background: var(--bg); padding: 10px 12px 8px
 .sbtn.warn { border-color: var(--gelb); color: var(--gelb); font-weight: 600; }
 .sbtn.warn::before { content: "● "; }
 .sbtn.fehler { border-color: var(--rot); color: var(--rot); font-weight: 600; }
-.cbtn { border: 1px solid var(--rand); background: var(--karte); color: var(--leise); border-radius: 999px; padding: 5px 10px;
-  font-size: 12.5px; cursor: pointer; white-space: nowrap; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
+/* "Kurz an <Assistent>": ein richtiger Knopf in Form und Höhe wie "+ Neu", nur zurückhaltender gefärbt */
+.cbtn { font: inherit; font-size: 15px; font-weight: 600; border: 1px solid var(--akzent); background: var(--karte); color: var(--text); border-radius: 10px;
+  padding: 8px 14px; min-height: 40px; cursor: pointer; white-space: nowrap; min-width: max-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .cbtn::before { content: "○ "; }
-.cbtn.on { color: var(--text); }
 .cbtn.on::before { content: "● "; color: var(--gruen); }
-.cbtn.neu { border-color: var(--akzent); color: var(--akzent); font-weight: 600; }
+.cbtn.ant { background: color-mix(in srgb, var(--akzent) 18%, var(--karte)); }
 .suche { width: 100%; font: inherit; font-size: 16px; padding: 7px 11px; border: 1px solid var(--rand);
   border-radius: 10px; background: var(--karte); color: var(--text); }
 .suche:focus { outline: 2px solid var(--akzent); outline-offset: -1px; }
@@ -413,21 +413,20 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .chip.nav.spaet { order: 2; }
   .kopf .sbtn.ok { font-size: 0; padding: 5px 9px; }
   .kopf .sbtn.ok::before { font-size: 13px; content: "●"; }
-  .kopf .cbtn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
-  /* Handy: Zeile 1 = Titel und Menü, Zeile 2 = + Neu, Kurz an Claude, Speicherstand (alles mit dem Daumen erreichbar) */
+  /* Handy: Zeile 1 = Titel und Menü, Zeile 2 = + Neu, Kurz an Assistent, Speicherstand (alles mit dem Daumen erreichbar) */
   .kopf h1 { order: 1; flex: 1 0 calc(100% - 52px); max-width: none; }
   .mbtn { order: 2; }
-  .neu { order: 3; margin-left: 0; flex: 1 1 0; min-width: 0; min-height: 40px; }
-  .cbtn { order: 4; max-width: none; flex: none; }
+  .neu { order: 3; margin-left: 0; flex: 0 0 auto; min-height: 40px; }
+  .cbtn { order: 4; flex: 1 1 auto; }
   .sbtn { order: 5; flex: none; }
 }
 @media (min-width: 900px) {
-  header { position: fixed; top: 0; bottom: 0; left: 0; width: 232px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }
-  header:not([hidden]) ~ main { margin-left: 232px; padding: 14px 20px 90px; }
+  header { position: fixed; top: 0; bottom: 0; left: 0; width: 256px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }
+  header:not([hidden]) ~ main { margin-left: 256px; padding: 14px 20px 90px; }
   .kopf h1 { flex: 1 0 calc(100% - 52px); max-width: none; }
   .mbtn { order: 1; width: 36px; min-height: 34px; }
-  .neu { order: 2; flex: 1 1 0; min-width: 52px; padding-left: 6px; padding-right: 6px; white-space: nowrap; margin: 2px 0 0; }   /* Kurz an Claude direkt neben Neu */
-  .cbtn { order: 3; flex: none; max-width: 100%; margin-top: 2px; padding: 6px 8px; font-size: 12.5px; }
+  .neu { order: 2; flex: 0 0 auto; margin: 2px 0 0; padding: 8px 9px; font-size: 13px; white-space: nowrap; }   /* Kurz an Assistent direkt neben Neu */
+  .cbtn { order: 3; flex: 1 1 auto; margin-top: 2px; padding: 8px 8px; font-size: 13px; }   /* passt der Text nicht neben Neu (EN), rutscht der Knopf in eine eigene Zeile */
   .sbtn { order: 4; max-width: 100%; }
   #chips, #qchips, #pchips { flex-direction: column; flex-wrap: nowrap; overflow: visible; gap: 1px; padding-top: 6px; }
   header .chip.nav, header .chip.pchip { display: flex; align-items: center; gap: 0; width: 100%; border: 0; background: none; border-radius: 8px; padding: 6px 8px; font-size: 14px; text-align: left; color: var(--text); font-weight: 400; }

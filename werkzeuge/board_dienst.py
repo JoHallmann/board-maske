@@ -530,7 +530,7 @@ class Dienst(basis.Dienst):
     def seite(self):
         c = self.cfg
         html = basis.seite_fuer_dienst((c.seite / "index.html").read_text(encoding="utf-8"), c.inbox if self.inbox else "")
-        metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen),
+        metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen), "board-assistent": c.assistent,
                  "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if (c.weiter or c.quelle) else "", "board-quelle": "1" if c.quelle else "",
                  "board-archiv-erl": str(c.archiv_erl), "board-archiv-verw": str(c.archiv_verw), "board-archiv-tage": str(c.archiv_pruefen), "board-archiv": "auto" if c.archivieren else "lesen"}
         zusatz = "".join('<meta name="%s" content="%s">\n' % (n, escape(v, quote=True)) for n, v in metas.items() if v)

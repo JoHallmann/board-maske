@@ -318,7 +318,7 @@ async function main() {
 
   // ---------------- C: Claude-Anbindung (Standard aus, einschalten, Kurz, Antwort, Gelesen, Inbox)
   pruefe("Claude: Standard aus (kein Knopf, kein Menüpunkt)", await ev("document.getElementById('claudeBtn').hidden")
-    && !(await ev("document.getElementById('menuBtn').click(), [...document.querySelectorAll('#menu button')].some(b => b.textContent.startsWith('Kurz an Claude'))")));
+    && !(await ev("document.getElementById('menuBtn').click(), [...document.querySelectorAll('#menu button')].some(b => b.textContent.startsWith('Kurz an Assistent'))")));
   await ev("document.getElementById('menuBtn').click()"); await warte(100);
   await ev("document.getElementById('menuBtn').click()"); await warte(150);
   await klickText("#menu button", "Einrichtung");
@@ -329,7 +329,7 @@ async function main() {
   await ev("document.querySelector('.panel form').requestSubmit()"); await warte(1200);
   const kopfC = datei().split("## Offen")[0];
   pruefe("Claude: Einrichtung schreibt „Claude: an“ und „Inbox: inbox“", /^Claude: an$/m.test(kopfC) && /^Inbox: inbox$/m.test(kopfC), kopfC.slice(-300));
-  pruefe("Claude: Knopf zeigt „Claude offline“", await bis("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').title.startsWith('Claude ist offline')"));
+  pruefe("Claude: Knopf zeigt „Assistent offline“", await bis("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').title.startsWith('Assistent ist offline')"));
   await klick("#claudeBtn");
   pruefe("Claude: Kurz-Fenster mit Grenze und Ablage", await bis("document.querySelector('.panel textarea') !== null && document.querySelector('.hilfe.grenze') !== null && document.querySelector('.ablage') !== null"));
   await ev(`(() => { const t = document.querySelector('.panel textarea'); t.value = 'Bitte die Gartenliste prüfen'; t.dispatchEvent(new Event('input')); })()`);
@@ -357,7 +357,7 @@ async function main() {
   // Claude antwortet: Herzschlag + Antwort in die Datei (so wie die Claude-Code-Sitzung)
   fs.writeFileSync(BOARD, datei().replace(/^(Inbox: inbox)$/m, "$1\nClaude online: " + jetzt())
     .replace(kz, kz + "\n  Claude " + jetzt() + ": Geprüft, drei Pflanzen fehlen. Steht jetzt in der Karte.\n  Zweite Zeile mit Details."));
-  pruefe("Claude: Online-Anzeige und „1 neu“", await bis("document.getElementById('claudeBtn').textContent === 'Kurz an Claude · 1'", 9000),
+  pruefe("Claude: Online-Anzeige und „1 neu“", await bis("document.getElementById('claudeBtn').textContent === 'Kurz an Assistent · 1'", 9000),
     await ev("document.getElementById('claudeBtn').textContent"));
   pruefe("Claude: Antwort erscheint als Hinweis oben", await ev("[...document.querySelectorAll('.banner.claude')].some(b => b.textContent.includes('drei Pflanzen fehlen'))"));
   await foto("pc_claude_antwort_hell");
@@ -368,7 +368,7 @@ async function main() {
   pruefe("Claude: Hinweis danach weg", await bis("document.querySelectorAll('.banner.claude').length === 0"));
   // Aus einer Karte heraus
   await klick('.karte[data-id="c0ffee"]'); await warte(300);
-  await klickText(".panel button", "An Claude zu dieser Karte"); await warte(300);
+  await klickText(".panel button", "An Assistent zu dieser Karte"); await warte(300);
   await ev(`(() => { const t = document.querySelector('.panel textarea'); t.value = 'Frage zur Karte'; })()`);
   await klickText(".panel button", "Senden"); await warte(1200);
   pruefe("Claude: Nachricht zur Karte trägt karte:id", /Anna: Frage zur Karte karte:c0ffee \^k[0-9a-f]{6}$/m.test(datei()));
