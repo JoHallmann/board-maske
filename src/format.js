@@ -501,16 +501,22 @@ const BM = (() => {
 
   // Archiv (Jonas 13.12.2026: "Archiv muss dabei sein, damit der Kontext nicht explodiert"): Erledigt nach 14 Tagen und
   // Verworfen nach 30 Tagen wandern in eine eigene Datei <Name>-Archiv.md im selben Format. Sie wird nur bei Bedarf gelesen.
-  const ARCHIV_ERL = 14, ARCHIV_VERW = 30;
+  // Standard 14 und 30 Tage; mit einem Dienst stellt board.toml ([archiv]) die Fristen ein (archivEinstellen).
+  let archivErl = 14, archivVerw = 30;
+  function archivEinstellen(erl, verw) {
+    const ok = (n) => Number.isInteger(n) && n >= 1 && n <= 3650;
+    if (ok(erl)) archivErl = erl;
+    if (ok(verw)) archivVerw = verw;
+  }
   function archivFaellig(m, heute) {
-    return m.eintraege.filter(e => (e.status === "Erledigt" && e.erledigt_am && tageBis(e.erledigt_am, heute) <= -ARCHIV_ERL)
-      || (e.status === "Verworfen" && e.verworfen_am && tageBis(e.verworfen_am, heute) <= -ARCHIV_VERW));
+    return m.eintraege.filter(e => (e.status === "Erledigt" && e.erledigt_am && tageBis(e.erledigt_am, heute) <= -archivErl)
+      || (e.status === "Verworfen" && e.verworfen_am && tageBis(e.verworfen_am, heute) <= -archivVerw));
   }
   function archivName(boardName) { return String(boardName || "Board.md").replace(/\.(md|markdown|txt)$/i, "") + "-Archiv.md"; }
   // Neuer Archivtext: alter Text plus die Karten, deren Kennung dort noch fehlt (ein abgebrochener Lauf doppelt nichts).
   function archivText(alt, karten, boardName) {
     const m = String(alt || "").trim() ? lesen(alt) : {kopf: ["# " + archivName(boardName).replace(/\.md$/, ""), "",
-      "> Von der Board-Maske archivierte Karten aus „" + boardName + "“: Erledigt nach " + ARCHIV_ERL + " Tagen, Verworfen nach " + ARCHIV_VERW + " Tagen.",
+      "> Von der Board-Maske archivierte Karten aus „" + boardName + "“: Erledigt nach " + archivErl + " Tagen, Verworfen nach " + archivVerw + " Tagen.",
       "> Nur lesen. Die Suche der Maske findet sie hier."], eintraege: [], frei: {}, crlf: false, stand: standLeer()};
     STATUS.forEach(s => { m.frei[s] = m.frei[s] || []; });
     const da = new Set(m.eintraege.map(e => e.id));
@@ -583,6 +589,6 @@ const BM = (() => {
   return {STATUS, KEIN_FOKUS, ZU, AUFWAND, FOKUS_MAX, TITEL_LANG, ISO_RE, ALLE_RE, PROJ_RE, leer, lesen, schreiben, zeileAus,
     normalisieren, naechstes, tageBis, abhaken, verschieben, titelKurz, mehrzeilig, einzeilig, kopfLesen, kopfSchreiben, neueDatei, liste,
     kurzLesen, kurzNeu, kurzGelesen, KURZ_ID_RE, QUEST_MAX, standLeer, standPflegen, pruefsumme, werWort, letzterTag,
-    slug, ordnerName, ordnerFuer, archivFaellig, archivName, archivText, ARCHIV_ERL, ARCHIV_VERW, wartetBis, weckGrund};
+    slug, ordnerName, ordnerFuer, archivFaellig, archivName, archivText, archivEinstellen, get ARCHIV_ERL() { return archivErl; }, get ARCHIV_VERW() { return archivVerw; }, wartetBis, weckGrund};
 })();
 if (typeof module !== "undefined") module.exports = BM;

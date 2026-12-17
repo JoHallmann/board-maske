@@ -12,6 +12,9 @@
   const DIENST_ANHAENGE = SERVER && !!dienstAngabe("board-anhaenge");
   const DIENST_WEITER = SERVER && !!dienstAngabe("board-weiter");     // Dienst reicht Kurz, Inbox und Assistent-Start weiter
   const DIENST_NUR_LESEN = dienstAngabe("board-archiv") === "lesen";
+  BM.archivEinstellen(parseInt(dienstAngabe("board-archiv-erl"), 10), parseInt(dienstAngabe("board-archiv-verw"), 10));   // board.toml [archiv]
+  const ARCHIV_TAGE = Math.max(1, parseInt(dienstAngabe("board-archiv-tage"), 10) || 1);                                  // wie oft geprüft wird
+  const DIENST_QUELLE = SERVER && !!dienstAngabe("board-quelle");        // Live-Modus: das echte Board weckt und archiviert selbst
   const KI_NAMEN = new RegExp("^(" + ["ki", "ai", "claude", "agent", "assistent", "assistant", "bot", "chatgpt", "gpt", "gemini", "copilot",
     ...DIENST_KI.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ _]"))].join("|") + ")$", "i");
 
@@ -262,7 +265,10 @@
       const r = await fetch("board.md", {method: "PUT", cache: "no-store", body: text,
         headers: {"Content-Type": "text/markdown; charset=utf-8", "If-Match": Q.etag || "*"}});
       if (r.status === 412) { const e = new Error("Die Datei wurde gerade woanders geändert."); e.konflikt = true; throw e; }
-      if (!r.ok) throw new Error("Speichern fehlgeschlagen (" + r.status + ")");
+      if (!r.ok) {
+        const grund = DIENST_QUELLE ? ((await r.text().catch(() => "")) || "").trim().slice(0, 240) : "";
+        throw new Error(DIENST_QUELLE && grund ? "Nicht im echten Board angekommen: " + grund : "Speichern fehlgeschlagen (" + r.status + ")");
+      }
       Q.etag = r.headers.get("ETag");
     }
     zustand.fehler = false;
@@ -295,7 +301,7 @@
         try { if (neu !== text) await quelleSchreiben(neu); }
         catch (err) { if (err.konflikt && versuch < 2) continue; throw err; }
         setzeModell(m, neu);
-        if (okText) typeof okText === "function" ? okText(erg) : hinweis(okText);
+        if (okText) typeof okText === "function" ? okText(erg) : hinweis(okText + (DIENST_QUELLE && neu !== text ? ", im echten Board angekommen" : ""));
         return erg;
       }
       return false;
@@ -355,7 +361,7 @@
   // Nur wer einen Namen gewaehlt hat und schreiben darf, weckt; die Notizzeile verhindert doppeltes Wecken.
   let weckLaeuft = false;
   function wecken() {
-    if (weckLaeuft || !ich() || !zustand.m || !Q || Q.beispiel || !zustand.recht || zustand.fehler) return;
+    if (DIENST_QUELLE || weckLaeuft || !ich() || !zustand.m || !Q || Q.beispiel || !zustand.recht || zustand.fehler) return;
     const still = (m, e) => { const k = m.stand && m.stand.karten.get(e.id); return k ? -BM.tageBis(k.t.slice(0, 10), heute()) : 0; };
     const jetzt = zeitJetzt();
     if (!zustand.m.eintraege.some(e => BM.weckGrund(e, jetzt, still(zustand.m, e), KI_NAMEN))) return;
@@ -399,8 +405,12 @@
       return weg.size;
     }, (n) => hinweis(n + (n === 1 ? " Karte" : " Karten") + " ins Archiv „" + BM.archivName(Q.name) + "“ verschoben."));
   }
+  function archivNochNicht() {      // die letzte Prüfung liegt weniger als ARCHIV_TAGE Tage zurück
+    const zuletzt = LS.get("archivTag:" + Q.name, "");
+    return !!zuletzt && BM.ISO_RE.test(zuletzt) && -BM.tageBis(zuletzt, heute()) < ARCHIV_TAGE;
+  }
   function archivAuto() {
-    if (!ordnerGeht() || (Q.art === "server" && DIENST_NUR_LESEN) || !zustand.recht || LS.get("archivTag:" + Q.name, "") === heute()) return;
+    if (!ordnerGeht() || (Q.art === "server" && DIENST_NUR_LESEN) || !zustand.recht || archivNochNicht()) return;
     const name = Q.name;   // nur abhaken, wenn der Lauf wirklich lief (ohne verbundenen Ordner morgen bzw. beim naechsten Laden erneut)
     archivieren(true).then((n) => { if (n !== null) LS.set("archivTag:" + name, heute()); }, () => {});
   }
@@ -2210,9 +2220,9 @@
     const on = istOnline(), neu = ungelesen().length;
     b.hidden = false;
     b.className = "cbtn" + (on ? " on" : "") + (neu ? " neu" : "");
-    b.textContent = (on ? "Claude online" : "Claude offline") + (neu ? " · " + neu + " neu" : "");
-    b.title = on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
-      : (cfg().online ? "Zuletzt online " + zeitKurz(cfg().online) + ". " : "Noch nie verbunden. ") + GRENZE_TEXT;
+    b.textContent = "Kurz an Claude" + (neu ? " · " + neu + " neu" : "");
+    b.title = (on ? "Claude ist online. " : "Claude ist offline. ") + "Antippen: Kurznachricht an Claude schreiben. " + (on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
+      : (cfg().online ? "Zuletzt online " + zeitKurz(cfg().online) + ". " : "Noch nie verbunden. ") + GRENZE_TEXT);
     if (kurzFuellen && document.contains(kurzFuellen.ziel)) kurzFuellen();
   }
   setInterval(() => { if (claudeAn()) renderClaude(); }, 30000);

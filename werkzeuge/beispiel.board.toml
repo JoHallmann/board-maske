@@ -3,7 +3,7 @@
 # Relative Pfade gelten ab dem Ordner dieser Datei. In Windows-Pfaden '...' statt "..." nehmen.
 
 datei = "board.md"              # die Board-Datei (wird angelegt, wenn es sie nicht gibt)
-# archiv = "board-Archiv.md"    # Standard: <Name>-Archiv.md neben der Board-Datei
+# archiv = "board-Archiv.md"    # Standard: <Name>-Archiv.md neben der Board-Datei (oder Abschnitt [archiv], siehe unten)
 # anhaenge = "anhaenge"         # Standard: Ordner neben der Board-Datei; "" schaltet Anhaenge aus
 # inbox = "inbox"               # Ordner fuer Dateien vom Handy; weglassen = aus
 # zustand = "zustand"           # Protokoll fuer Wecker und Waechter
@@ -37,7 +37,7 @@ name = "Assistent"
 wo = "server"                   # "server" (dort laeuft der Dienst) oder "laptop"
 
 [bausteine]
-archivieren = true              # Erledigtes nach 14, Verworfenes nach 30 Tagen ins Archiv
+archivieren = true              # Erledigtes und Verworfenes ins Archiv (Fristen im Abschnitt [archiv] unten)
 wecker = true                   # Aenderungen am Board wecken den Assistenten
 waechter = false                # Arbeitssitzungen melden sich ueber waechter_datei fertig
 # waechter_datei = "zustand/fertig.log"
@@ -45,4 +45,20 @@ waechter = false                # Arbeitssitzungen melden sich ueber waechter_da
 # Optional: ein zweites Board, das "Kurz an Claude", "Inbox durchsehen" und "Assistent neu starten" aus dieser Maske
 # bekommt (Schnittstellen /api/kurz, /api/inbox, /api/assistent). Dessen Antworten kommen alle 20 Sekunden zurueck.
 # [weiterleitung]
+# url = "http://127.0.0.1:8765"
+
+# Archiv: ab wann Erledigtes und Verworfenes aus dem Board in <Name>-Archiv.md wandert, und wie oft geprueft wird.
+# Weglassen = 14 Tage, 30 Tage, einmal am Tag. Erlaubt sind ganze Zahlen (Tage: 1 bis 3650, Pruefung: 1 bis 90),
+# alles andere ignoriert der Dienst mit einer Warnung beim Start. Die Texte in Menue und Prompt zeigen diese Werte.
+# Statt archiv = "Datei.md" oben gibt es dann datei = "Datei.md" in diesem Abschnitt.
+# [archiv]
+# erledigt_nach_tagen = 14
+# verworfen_nach_tagen = 30
+# pruefen_alle_tage = 1
+
+# Optional: Live-Modus. Die Maske zeigt dann kein Datei-Abbild, sondern liest und schreibt ein laufendes Board ueber
+# dessen Schnittstelle (/api/daten, /api/neu, /api/aendern, /api/abhaken, /api/antwort ...). Das echte Board wecken,
+# archivieren und weiterleiten bleibt dort; [weiterleitung], archivieren und wecker gelten dann nicht, und [archiv]
+# aendert nichts (das echte Board hat seine eigenen Fristen). Stand und "Gesehen" bleiben in zustand/quelle_stand.txt.
+# [quelle]
 # url = "http://127.0.0.1:8765"

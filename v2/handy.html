@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-2lhY0+OED0A5Itng+GXWOq92p28Gum5CqF3etFlgHWs='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-U/6X1AtoPXSduCNoKtEVKD9YTVN6FmV7ynasxE7rPAg='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -422,8 +422,7 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .chip.nav.spaet { order: 2; }
   .kopf .sbtn.ok { font-size: 0; padding: 5px 9px; }
   .kopf .sbtn.ok::before { font-size: 13px; content: "●"; }
-  .kopf .cbtn:not(.neu) { font-size: 0; padding: 5px 9px; min-height: 30px; }
-  .kopf .cbtn:not(.neu)::before { font-size: 13px; }
+  .kopf .cbtn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 }
 @media (min-width: 900px) {
   header { position: fixed; top: 0; bottom: 0; left: 0; width: 232px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }

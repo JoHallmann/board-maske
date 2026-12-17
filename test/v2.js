@@ -35,5 +35,14 @@ pruefe("Wecken: KI allein mit ab: erreicht, ohne ab keine Wiedervorlage", BM.wec
 pruefe("Wecken: ab: in der Zukunft wartet weiter", BM.weckGrund(karte("", {ab: "2026-12-20"}), "2026-12-14 08:00", 30, KI) === "");
 pruefe("Wecken: nur Wartet auf", BM.weckGrund(Object.assign(karte("Stand 13.12. 22:51: WARTET BIS 14.12.: x"), {status: "Offen"}), "2026-12-15 08:00", 30, KI) === "");
 
+pruefe("Archiv: Standard 14 und 30 Tage", BM.ARCHIV_ERL === 14 && BM.ARCHIV_VERW === 30);
+BM.archivEinstellen(0, "x");
+pruefe("Archiv: Unsinn (0, Text) ändert nichts", BM.ARCHIV_ERL === 14 && BM.ARCHIV_VERW === 30);
+BM.archivEinstellen(3, 60);
+pruefe("Archiv: eingestellte Fristen gelten für Fälligkeit und Kopfzeile", BM.ARCHIV_ERL === 3 && BM.ARCHIV_VERW === 60
+  && BM.archivFaellig(m, "2026-12-14").length >= f.split(",").filter(Boolean).length
+  && /Erledigt nach 3 Tagen, Verworfen nach 60 Tagen/.test(BM.archivText("", [], "Aufgaben.md").text));
+BM.archivEinstellen(14, 30);
+
 console.log(fehler ? fehler + " FEHLER" : "ALLES OK");
 process.exit(fehler ? 1 : 0);

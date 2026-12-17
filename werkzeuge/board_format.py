@@ -338,23 +338,25 @@ def bereinigen(daten, projekte=None):
     return out
 
 
-def archiv_faellig(eintraege, heute=None):
+def archiv_faellig(eintraege, heute=None, erl=None, verw=None):
     heute = heute or date.today()
+    erl = ARCHIV_ERL if erl is None else erl
+    verw = ARCHIV_VERW if verw is None else verw
 
     def alt(e, status, feld, tage):
         d = datum(e[feld])
         return e["status"] == status and d and (heute - d).days >= tage
-    return [e for e in eintraege if alt(e, "Erledigt", "erledigt_am", ARCHIV_ERL) or alt(e, "Verworfen", "verworfen_am", ARCHIV_VERW)]
+    return [e for e in eintraege if alt(e, "Erledigt", "erledigt_am", erl) or alt(e, "Verworfen", "verworfen_am", verw)]
 
 
 def archiv_name(board_name):
     return re.sub(r"\.(md|markdown|txt)$", "", board_name, flags=re.I) + "-Archiv.md"
 
 
-def archivieren(board, archiv, projekte=None, trocken=False, heute=None):
+def archivieren(board, archiv, projekte=None, trocken=False, heute=None, erl=None, verw=None):
     """Faellige Karten ins Archiv: erst dort schreiben, dann aus dem Board nehmen. Liefert die Kennungen."""
     kopf, eintraege, frei, crlf = laden(board, projekte)
-    faellig = [e for e in archiv_faellig(eintraege, heute) if e["id"]]
+    faellig = [e for e in archiv_faellig(eintraege, heute, erl, verw) if e["id"]]
     if not faellig or trocken:
         return [e["id"] for e in faellig]
     if roh_lesen(archiv).strip():
@@ -362,7 +364,7 @@ def archivieren(board, archiv, projekte=None, trocken=False, heute=None):
     else:
         name = Path(board).name
         akopf = ["# " + archiv_name(name)[:-3], "",
-                 f"> Von der Board-Maske archivierte Karten aus „{name}“: Erledigt nach {ARCHIV_ERL} Tagen, Verworfen nach {ARCHIV_VERW} Tagen.",
+                 f"> Von der Board-Maske archivierte Karten aus „{name}“: Erledigt nach {ARCHIV_ERL if erl is None else erl} Tagen, Verworfen nach {ARCHIV_VERW if verw is None else verw} Tagen.",
                  "> Nur lesen. Die Suche der Maske findet sie hier."]
         alt, afrei, acrlf = [], {s: [] for s in STATUS}, False
     da = {e["id"] for e in alt}

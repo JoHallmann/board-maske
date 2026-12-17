@@ -31,6 +31,7 @@ HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 import board_format as bf        # noqa: E402
 import board_lokal as basis      # noqa: E402
+import board_quelle      # noqa: E402
 
 basis.SPERRE = threading.RLock()      # Lesen, Aendern, Schreiben als ein Schritt, auch verschachtelt
 
@@ -70,7 +71,14 @@ class Einstellungen:
             return (w if w.is_absolute() else ordner / w).resolve()
 
         self.datei = p(d.get("datei", "board.md"))
-        self.archiv = p(d["archiv"]) if d.get("archiv") else self.datei.with_name(bf.archiv_name(self.datei.name))
+        ar = d.get("archiv")
+        if not isinstance(ar, dict):      # archiv = "datei.md" (nur der Pfad) oder Abschnitt [archiv] mit den Fristen
+            ar = {"datei": ar} if ar else {}
+        self.archiv = p(ar["datei"]) if ar.get("datei") else self.datei.with_name(bf.archiv_name(self.datei.name))
+        self.warnungen = []
+        self.archiv_erl = self._zahl(ar, "erledigt_nach_tagen", bf.ARCHIV_ERL, 1, 3650)
+        self.archiv_verw = self._zahl(ar, "verworfen_nach_tagen", bf.ARCHIV_VERW, 1, 3650)
+        self.archiv_pruefen = self._zahl(ar, "pruefen_alle_tage", 1, 1, 90)
         self.anhaenge = p(d.get("anhaenge") or self.datei.parent / "anhaenge") if d.get("anhaenge", "x") != "" else None
         self.inbox = str(d.get("inbox", ""))
         self.zustand = p(d.get("zustand") or ordner / "zustand")
@@ -90,11 +98,30 @@ class Einstellungen:
         self.assistent_wo = str(a.get("wo", "server"))
         w = d.get("weiterleitung", {})
         self.weiter = str(w.get("url", "")).rstrip("/")      # zweites Board, das Kurz, Inbox und Assistent-Start bekommt
+        q = d.get("quelle", {})
+        self.quelle = str(q.get("url", "")).rstrip("/")      # echtes Board: die Maske liest und schreibt dort (board_quelle.py)
         b = d.get("bausteine", {})
         self.archivieren = bool(b.get("archivieren", False))
         self.wecker = bool(b.get("wecker", False))
+        if self.quelle:      # dort archiviert, weckt und leitet das echte Board selbst: hier nichts davon doppelt
+            self.weiter, self.archivieren, self.wecker = "", False, False
+            if (self.archiv_erl, self.archiv_verw) != (bf.ARCHIV_ERL, bf.ARCHIV_VERW):
+                self.warnungen.append("[archiv] gilt nicht im Live-Modus: das echte Board archiviert fest nach %d und %d Tagen"
+                                      % (bf.ARCHIV_ERL, bf.ARCHIV_VERW))
+                self.archiv_erl, self.archiv_verw = bf.ARCHIV_ERL, bf.ARCHIV_VERW
         self.waechter = bool(b.get("waechter", False))
         self.waechter_datei = p(b.get("waechter_datei") or self.zustand / "fertig.log")
+
+    def _zahl(self, abschnitt, name, standard, kleinst, groesst):
+        """Ganze Zahl aus der Einstellungsdatei; Unsinn (Text, Komma, zu klein oder gross) ergibt den Standard plus Warnung."""
+        if name not in abschnitt:
+            return standard
+        w = abschnitt[name]
+        if isinstance(w, bool) or not isinstance(w, int) or not (kleinst <= w <= groesst):
+            self.warnungen.append("[archiv] %s = %r ist ungueltig (erlaubt: ganze Zahl %d bis %d), es gilt %d"
+                                  % (name, w, kleinst, groesst, standard))
+            return standard
+        return w
 
     @property
     def ki_namen(self):
@@ -474,17 +501,23 @@ class Dienst(basis.Dienst):
         if pfad.startswith("/api/"):
             if not self.api_erlaubt():
                 return self.senden(403, b"verboten\n")
+            if self.cfg.quelle:
+                return self.senden(404, b"Die Schnittstelle gibt es am echten Board (Adresse der Quelle), nicht hier\n")
             return self.api_lesen(pfad, frage)
         if not self.erlaubt():
             return self.senden(403, b"verboten: diese Adresse braucht den Link mit Schluessel\n")
         if pfad in ("/", "/index.html"):
             return self.seite()
+        if self.cfg.quelle and pfad == "/board.md":
+            return self.quelle_lesen()
         if pfad == "/handy.html" and (self.cfg.seite / "handy.html").is_file():
             return self.senden(200, (self.cfg.seite / "handy.html").read_bytes(), "text/html; charset=utf-8")
         if pfad.startswith("/ansicht/") and self.cfg.anhaenge:
             return self.ansicht(unquote(pfad[len("/ansicht/"):]))
         if pfad.startswith("/ordner/") and self.cfg.anhaenge:
             return self.ordner_lesen(unquote(pfad[len("/ordner/"):]), "liste" in frage)
+        if pfad == "/archiv" and self.cfg.quelle:
+            return self.senden(404, b"Das Archiv liegt im echten Board und ist hier noch nicht durchsuchbar\n")
         if pfad == "/archiv":
             daten = self.cfg.archiv.read_bytes() if self.cfg.archiv.is_file() else None
             if daten is None:
@@ -496,7 +529,8 @@ class Dienst(basis.Dienst):
         c = self.cfg
         html = basis.seite_fuer_dienst((c.seite / "index.html").read_text(encoding="utf-8"), c.inbox if self.inbox else "")
         metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen),
-                 "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if c.weiter else "", "board-archiv": "auto" if c.archivieren else "lesen"}
+                 "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if (c.weiter or c.quelle) else "", "board-quelle": "1" if c.quelle else "",
+                 "board-archiv-erl": str(c.archiv_erl), "board-archiv-verw": str(c.archiv_verw), "board-archiv-tage": str(c.archiv_pruefen), "board-archiv": "auto" if c.archivieren else "lesen"}
         zusatz = "".join('<meta name="%s" content="%s">\n' % (n, escape(v, quote=True)) for n, v in metas.items() if v)
         html = html.replace("<head>", "<head>\n" + zusatz, 1)
         return self.senden(200, html.encode("utf-8"), "text/html; charset=utf-8")
@@ -509,32 +543,55 @@ class Dienst(basis.Dienst):
             return None
         return self.cfg.anhaenge.joinpath(*teile)
 
-    def ansicht(self, rel):
+    def datei_aus(self, rel):
+        """(Name, Bytes) einer Anhangsdatei: zuerst im Ordner dieses Dienstes, im Live-Modus sonst aus dem echten Board."""
         ziel = self.unter_anhaengen(rel)
-        if ziel is None or not ziel.is_file() or ziel.resolve().parent.parent != self.cfg.anhaenge:
+        if ziel is not None and ziel.is_file() and ziel.resolve().parent.parent == self.cfg.anhaenge:
+            return ziel.name, ziel.read_bytes()
+        teile = [t for t in rel.split("/") if t]
+        if ziel is not None and self.cfg.quelle and len(teile) == 2:
+            try:
+                status, inhalt = self.quelle.anhang_holen(teile[0], teile[1])
+            except board_quelle.QuelleFehler:
+                return None
+            if status == 200:
+                return teile[1], inhalt
+        return None
+
+    def ansicht(self, rel):
+        gefunden = self.datei_aus(rel)
+        if gefunden is None:
             return self.senden(404, b"nicht gefunden\n")
-        typ = ANSICHT_TYPEN.get(ziel.suffix.lower())
-        name = quote(ziel.name)
+        titel, inhalt = gefunden
+        typ = ANSICHT_TYPEN.get(Path(titel).suffix.lower())
+        name = quote(titel)
         if typ is None:        # Unbekanntes wird nie angezeigt, nur geladen
-            return self.senden(200, ziel.read_bytes(), "application/octet-stream",
+            return self.senden(200, inhalt, "application/octet-stream",
                                {"Content-Disposition": "attachment; filename*=UTF-8''" + name, "Content-Security-Policy": "sandbox"})
         kopf = {"Content-Disposition": "inline; filename*=UTF-8''" + name}
         if typ.startswith(("text/html", "image/svg")):
             kopf["Content-Security-Policy"] = "sandbox allow-scripts"
-        return self.senden(200, ziel.read_bytes(), typ, kopf)
+        return self.senden(200, inhalt, typ, kopf)
 
     def ordner_lesen(self, rel, liste):
         ziel = self.unter_anhaengen(rel)
         if ziel is None:
             return self.senden(404, b"nicht gefunden\n")
-        if ziel.is_dir():
+        if ziel.is_dir() or (self.cfg.quelle and liste and len([t for t in rel.split("/") if t]) == 1):
             if not liste:
                 return self.senden(404, b"nicht gefunden\n")
-            return self.antwort(200, [{"name": p.name, "kind": "directory" if p.is_dir() else "file"} for p in sorted(ziel.iterdir())])
-        if not ziel.is_file() or ziel.resolve().parent.parent != self.cfg.anhaenge:
+            namen = {p.name: ("directory" if p.is_dir() else "file") for p in sorted(ziel.iterdir())} if ziel.is_dir() else {}
+            if self.cfg.quelle:
+                try:
+                    namen.update({n: "file" for n in self.quelle.anhang_liste(rel.strip("/"))})
+                except board_quelle.QuelleFehler:
+                    pass
+            return self.antwort(200, [{"name": n, "kind": k} for n, k in sorted(namen.items())])
+        gefunden = self.datei_aus(rel)
+        if gefunden is None:
             return self.senden(404, b"nicht gefunden\n")
         # Immer als Download: die Maske holt die Bytes und bestimmt den Typ selbst, HTML wird so nie ausgefuehrt.
-        return self.senden(200, ziel.read_bytes(), "application/octet-stream",
+        return self.senden(200, gefunden[1], "application/octet-stream",
                            {"Content-Disposition": "attachment", "Content-Security-Policy": "sandbox"})
 
     def api_lesen(self, pfad, frage):
@@ -582,8 +639,50 @@ class Dienst(basis.Dienst):
         except Exception as fehler:          # das Protokoll darf ein Speichern nie scheitern lassen
             sys.stderr.write("Ereignis nicht protokolliert: %s\n" % type(fehler).__name__)
 
+    def quelle_lesen(self):
+        try:
+            daten, tag = self.quelle.board_md()
+        except board_quelle.QuelleFehler as f:
+            return self.senden(f.status, (f.text + "\n").encode("utf-8"))
+        if self.headers.get("If-None-Match") == tag:
+            return self.senden(304, kopf={"ETag": tag})
+        return self.senden(200, daten, "text/markdown; charset=utf-8", {"ETag": tag})
+
+    def quelle_schreiben(self):
+        herkunft = self.headers.get("Origin")
+        if not self.erlaubt() or (herkunft and herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower()):
+            return self.senden(403, b"verboten\n")
+        try:
+            laenge = int(self.headers.get("Content-Length") or "-1")
+        except ValueError:
+            laenge = -1
+        if laenge < 0 or laenge > basis.MAX_GROESSE:
+            return self.senden(413, b"zu gross oder ohne Laenge\n")
+        roh = self.rfile.read(laenge)
+        try:
+            neu = roh.decode("utf-8")
+        except UnicodeDecodeError:
+            return self.senden(400, b"kein UTF-8\n")
+        Q = self.quelle
+        with Q.sperre:
+            try:
+                aktuell = Q.board_md()[1]
+                erwartet = self.headers.get("If-Match")
+                alt = Q.basis_text(erwartet) if erwartet and erwartet != "*" else None
+                if alt is None:
+                    return self.senden(412, b"Der Stand ist veraltet, bitte neu laden\n", kopf={"ETag": aktuell})
+                Q.uebersetzen(alt, neu)
+                Q.stand_speichern(board_quelle.stand_aus(neu))
+                Q.vergessen()
+            except board_quelle.QuelleFehler as f:
+                Q.vergessen()
+                return self.senden(f.status, (f.text + "\n").encode("utf-8"))
+        return self.senden(204, kopf={"ETag": basis.etag(roh)})
+
     def do_PUT(self):
         pfad = urlsplit(self.path).path
+        if self.cfg.quelle and pfad == "/board.md":
+            return self.quelle_schreiben()
         if not (pfad.startswith("/ordner/") or pfad == "/archiv"):
             return super().do_PUT()
         herkunft = self.headers.get("Origin")
@@ -633,9 +732,15 @@ class Dienst(basis.Dienst):
     def assistent_neu(self):
         """Aus der Maske: Assistent am zweiten Board neu starten (gleiche Herkunft, Schluessel-Cookie)."""
         herkunft = self.headers.get("Origin")
-        if not self.cfg.weiter or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
+        if not (self.cfg.weiter or self.cfg.quelle) or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
-        status, antwort = weiter_aufruf(self.cfg, "/api/assistent", {})
+        if self.cfg.quelle:
+            try:
+                status, antwort = self.quelle.assistent()
+            except board_quelle.QuelleFehler as f:
+                status, antwort = 502, {"fehler": f.text}
+        else:
+            status, antwort = weiter_aufruf(self.cfg, "/api/assistent", {})
         return self.antwort(200 if status == 200 else (status or 502), {"ok": status == 200, "fehler": antwort.get("fehler", "")})
 
     def do_POST(self):
@@ -644,6 +749,8 @@ class Dienst(basis.Dienst):
             return self.assistent_neu()
         if not self.api_erlaubt() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
+        if self.cfg.quelle:
+            return self.antwort(404, {"ok": False, "fehler": "Im Live-Modus gibt es die Schnittstelle nur am echten Board"})
         try:
             laenge = int(self.headers.get("Content-Length") or "-1")
             if not 0 <= laenge <= MAX_ANFRAGE:
@@ -782,7 +889,8 @@ class Dienst(basis.Dienst):
         if not self.cfg.archivieren:
             return 403, {"ok": False, "fehler": "Archivieren ist ausgeschaltet (Baustein archivieren)"}
         with basis.SPERRE:
-            ids = bf.archivieren(self.cfg.datei, self.cfg.archiv, trocken=bool(daten.get("trocken")))
+            ids = bf.archivieren(self.cfg.datei, self.cfg.archiv, trocken=bool(daten.get("trocken")),
+                                erl=self.cfg.archiv_erl, verw=self.cfg.archiv_verw)
         return 200, {"ok": True, "ids": ids, "anzahl": len(ids)}
 
 
@@ -826,8 +934,10 @@ def starten(c):
         sys.exit("index.html fehlt in %s" % c.seite)
     if not c.datei.exists():
         c.neue_datei()
+    for w in c.warnungen:
+        print("Warnung:", w, file=sys.stderr)
     klasse = type("D", (Dienst,), {
-        "cfg": c, "datei": c.datei,
+        "cfg": c, "datei": c.datei, "quelle": board_quelle.Quelle(c) if c.quelle else None,
         "inbox": (c.datei.parent / c.inbox).resolve() if c.inbox else None,
         "inbox_name": c.inbox,
         "netze": [ipaddress.ip_network(n, strict=False) for n in basis.STANDARD_NETZE + c.erlaube],

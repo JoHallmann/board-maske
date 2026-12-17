@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AtTT8oem8i/hJ5eWNonIpPExvmyiNZitMZw7ODRygTw='; style-src 'sha256-2lhY0+OED0A5Itng+GXWOq92p28Gum5CqF3etFlgHWs='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EsjB4tiMds8rshcFj7fF/nuGgPJiuwjw33upQIr1CHQ='; style-src 'sha256-U/6X1AtoPXSduCNoKtEVKD9YTVN6FmV7ynasxE7rPAg='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -424,8 +424,7 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .chip.nav.spaet { order: 2; }
   .kopf .sbtn.ok { font-size: 0; padding: 5px 9px; }
   .kopf .sbtn.ok::before { font-size: 13px; content: "●"; }
-  .kopf .cbtn:not(.neu) { font-size: 0; padding: 5px 9px; min-height: 30px; }
-  .kopf .cbtn:not(.neu)::before { font-size: 13px; }
+  .kopf .cbtn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 }
 @media (min-width: 900px) {
   header { position: fixed; top: 0; bottom: 0; left: 0; width: 232px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }
@@ -1057,16 +1056,22 @@ const BM = (() => {
 
   // Archiv (Jonas 13.12.2026: "Archiv muss dabei sein, damit der Kontext nicht explodiert"): Erledigt nach 14 Tagen und
   // Verworfen nach 30 Tagen wandern in eine eigene Datei <Name>-Archiv.md im selben Format. Sie wird nur bei Bedarf gelesen.
-  const ARCHIV_ERL = 14, ARCHIV_VERW = 30;
+  // Standard 14 und 30 Tage; mit einem Dienst stellt board.toml ([archiv]) die Fristen ein (archivEinstellen).
+  let archivErl = 14, archivVerw = 30;
+  function archivEinstellen(erl, verw) {
+    const ok = (n) => Number.isInteger(n) && n >= 1 && n <= 3650;
+    if (ok(erl)) archivErl = erl;
+    if (ok(verw)) archivVerw = verw;
+  }
   function archivFaellig(m, heute) {
-    return m.eintraege.filter(e => (e.status === "Erledigt" && e.erledigt_am && tageBis(e.erledigt_am, heute) <= -ARCHIV_ERL)
-      || (e.status === "Verworfen" && e.verworfen_am && tageBis(e.verworfen_am, heute) <= -ARCHIV_VERW));
+    return m.eintraege.filter(e => (e.status === "Erledigt" && e.erledigt_am && tageBis(e.erledigt_am, heute) <= -archivErl)
+      || (e.status === "Verworfen" && e.verworfen_am && tageBis(e.verworfen_am, heute) <= -archivVerw));
   }
   function archivName(boardName) { return String(boardName || "Board.md").replace(/\.(md|markdown|txt)$/i, "") + "-Archiv.md"; }
   // Neuer Archivtext: alter Text plus die Karten, deren Kennung dort noch fehlt (ein abgebrochener Lauf doppelt nichts).
   function archivText(alt, karten, boardName) {
     const m = String(alt || "").trim() ? lesen(alt) : {kopf: ["# " + archivName(boardName).replace(/\.md$/, ""), "",
-      "> Von der Board-Maske archivierte Karten aus „" + boardName + "“: Erledigt nach " + ARCHIV_ERL + " Tagen, Verworfen nach " + ARCHIV_VERW + " Tagen.",
+      "> Von der Board-Maske archivierte Karten aus „" + boardName + "“: Erledigt nach " + archivErl + " Tagen, Verworfen nach " + archivVerw + " Tagen.",
       "> Nur lesen. Die Suche der Maske findet sie hier."], eintraege: [], frei: {}, crlf: false, stand: standLeer()};
     STATUS.forEach(s => { m.frei[s] = m.frei[s] || []; });
     const da = new Set(m.eintraege.map(e => e.id));
@@ -1139,7 +1144,7 @@ const BM = (() => {
   return {STATUS, KEIN_FOKUS, ZU, AUFWAND, FOKUS_MAX, TITEL_LANG, ISO_RE, ALLE_RE, PROJ_RE, leer, lesen, schreiben, zeileAus,
     normalisieren, naechstes, tageBis, abhaken, verschieben, titelKurz, mehrzeilig, einzeilig, kopfLesen, kopfSchreiben, neueDatei, liste,
     kurzLesen, kurzNeu, kurzGelesen, KURZ_ID_RE, QUEST_MAX, standLeer, standPflegen, pruefsumme, werWort, letzterTag,
-    slug, ordnerName, ordnerFuer, archivFaellig, archivName, archivText, ARCHIV_ERL, ARCHIV_VERW, wartetBis, weckGrund};
+    slug, ordnerName, ordnerFuer, archivFaellig, archivName, archivText, archivEinstellen, get ARCHIV_ERL() { return archivErl; }, get ARCHIV_VERW() { return archivVerw; }, wartetBis, weckGrund};
 })();
 if (typeof module !== "undefined") module.exports = BM;
 
@@ -1160,6 +1165,9 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   const DIENST_ANHAENGE = SERVER && !!dienstAngabe("board-anhaenge");
   const DIENST_WEITER = SERVER && !!dienstAngabe("board-weiter");     // Dienst reicht Kurz, Inbox und Assistent-Start weiter
   const DIENST_NUR_LESEN = dienstAngabe("board-archiv") === "lesen";
+  BM.archivEinstellen(parseInt(dienstAngabe("board-archiv-erl"), 10), parseInt(dienstAngabe("board-archiv-verw"), 10));   // board.toml [archiv]
+  const ARCHIV_TAGE = Math.max(1, parseInt(dienstAngabe("board-archiv-tage"), 10) || 1);                                  // wie oft geprüft wird
+  const DIENST_QUELLE = SERVER && !!dienstAngabe("board-quelle");        // Live-Modus: das echte Board weckt und archiviert selbst
   const KI_NAMEN = new RegExp("^(" + ["ki", "ai", "claude", "agent", "assistent", "assistant", "bot", "chatgpt", "gpt", "gemini", "copilot",
     ...DIENST_KI.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ _]"))].join("|") + ")$", "i");
 
@@ -1410,7 +1418,10 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
       const r = await fetch("board.md", {method: "PUT", cache: "no-store", body: text,
         headers: {"Content-Type": "text/markdown; charset=utf-8", "If-Match": Q.etag || "*"}});
       if (r.status === 412) { const e = new Error("Die Datei wurde gerade woanders geändert."); e.konflikt = true; throw e; }
-      if (!r.ok) throw new Error("Speichern fehlgeschlagen (" + r.status + ")");
+      if (!r.ok) {
+        const grund = DIENST_QUELLE ? ((await r.text().catch(() => "")) || "").trim().slice(0, 240) : "";
+        throw new Error(DIENST_QUELLE && grund ? "Nicht im echten Board angekommen: " + grund : "Speichern fehlgeschlagen (" + r.status + ")");
+      }
       Q.etag = r.headers.get("ETag");
     }
     zustand.fehler = false;
@@ -1443,7 +1454,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
         try { if (neu !== text) await quelleSchreiben(neu); }
         catch (err) { if (err.konflikt && versuch < 2) continue; throw err; }
         setzeModell(m, neu);
-        if (okText) typeof okText === "function" ? okText(erg) : hinweis(okText);
+        if (okText) typeof okText === "function" ? okText(erg) : hinweis(okText + (DIENST_QUELLE && neu !== text ? ", im echten Board angekommen" : ""));
         return erg;
       }
       return false;
@@ -1503,7 +1514,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   // Nur wer einen Namen gewaehlt hat und schreiben darf, weckt; die Notizzeile verhindert doppeltes Wecken.
   let weckLaeuft = false;
   function wecken() {
-    if (weckLaeuft || !ich() || !zustand.m || !Q || Q.beispiel || !zustand.recht || zustand.fehler) return;
+    if (DIENST_QUELLE || weckLaeuft || !ich() || !zustand.m || !Q || Q.beispiel || !zustand.recht || zustand.fehler) return;
     const still = (m, e) => { const k = m.stand && m.stand.karten.get(e.id); return k ? -BM.tageBis(k.t.slice(0, 10), heute()) : 0; };
     const jetzt = zeitJetzt();
     if (!zustand.m.eintraege.some(e => BM.weckGrund(e, jetzt, still(zustand.m, e), KI_NAMEN))) return;
@@ -1547,8 +1558,12 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
       return weg.size;
     }, (n) => hinweis(n + (n === 1 ? " Karte" : " Karten") + " ins Archiv „" + BM.archivName(Q.name) + "“ verschoben."));
   }
+  function archivNochNicht() {      // die letzte Prüfung liegt weniger als ARCHIV_TAGE Tage zurück
+    const zuletzt = LS.get("archivTag:" + Q.name, "");
+    return !!zuletzt && BM.ISO_RE.test(zuletzt) && -BM.tageBis(zuletzt, heute()) < ARCHIV_TAGE;
+  }
   function archivAuto() {
-    if (!ordnerGeht() || (Q.art === "server" && DIENST_NUR_LESEN) || !zustand.recht || LS.get("archivTag:" + Q.name, "") === heute()) return;
+    if (!ordnerGeht() || (Q.art === "server" && DIENST_NUR_LESEN) || !zustand.recht || archivNochNicht()) return;
     const name = Q.name;   // nur abhaken, wenn der Lauf wirklich lief (ohne verbundenen Ordner morgen bzw. beim naechsten Laden erneut)
     archivieren(true).then((n) => { if (n !== null) LS.set("archivTag:" + name, heute()); }, () => {});
   }
@@ -3358,9 +3373,9 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     const on = istOnline(), neu = ungelesen().length;
     b.hidden = false;
     b.className = "cbtn" + (on ? " on" : "") + (neu ? " neu" : "");
-    b.textContent = (on ? "Claude online" : "Claude offline") + (neu ? " · " + neu + " neu" : "");
-    b.title = on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
-      : (cfg().online ? "Zuletzt online " + zeitKurz(cfg().online) + ". " : "Noch nie verbunden. ") + GRENZE_TEXT;
+    b.textContent = "Kurz an Claude" + (neu ? " · " + neu + " neu" : "");
+    b.title = (on ? "Claude ist online. " : "Claude ist offline. ") + "Antippen: Kurznachricht an Claude schreiben. " + (on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
+      : (cfg().online ? "Zuletzt online " + zeitKurz(cfg().online) + ". " : "Noch nie verbunden. ") + GRENZE_TEXT);
     if (kurzFuellen && document.contains(kurzFuellen.ziel)) kurzFuellen();
   }
   setInterval(() => { if (claudeAn()) renderClaude(); }, 30000);

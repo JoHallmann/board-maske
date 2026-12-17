@@ -114,7 +114,7 @@ Die Maske lässt alles stehen, was sie nicht versteht: freie Zeilen, fremde Feld
 
 **Ab v2: Anhang-Ordner mit Datum und Titel.** Neue Ordner heißen `JJJJMMTT_titel_id`, z. B. `anhaenge/20261213_board-maske_3a58b7/`. Das Datum ist das Erstellungsdatum der Karte (`seit:`), damit der Ordner nicht wandert; die Kennung am Ende hält ihn bei einem neuen Titel zusammen. Ein vorhandener Ordner der Karte (auch der alte `anhaenge/<id>/` aus v1) wird weiter benutzt.
 
-**Ab v2: Archiv.** Erledigtes nach 14 Tagen und Verworfenes nach 30 Tagen verschiebt die Maske einmal am Tag (und über das Menü „Archivieren“) in die Datei `<Name>-Archiv.md` im verbundenen Ordner, im selben Format. Erst wird ins Archiv geschrieben, dann aus dem Board genommen. Bei einer Suche bietet die Maske „Auch im Archiv suchen“ an; die Treffer sind nur zum Lesen. So bleibt die Board-Datei klein, auch für die KI.
+**Ab v2: Archiv.** Erledigtes nach 14 Tagen und Verworfenes nach 30 Tagen (mit Dienst in `board.toml` unter `[archiv]` einstellbar: `erledigt_nach_tagen`, `verworfen_nach_tagen`, `pruefen_alle_tage`) verschiebt die Maske einmal am Tag (und über das Menü „Archivieren“) in die Datei `<Name>-Archiv.md` im verbundenen Ordner, im selben Format. Erst wird ins Archiv geschrieben, dann aus dem Board genommen. Bei einer Suche bietet die Maske „Auch im Archiv suchen“ an; die Treffer sind nur zum Lesen. So bleibt die Board-Datei klein, auch für die KI.
 
 **Ab v2: Wecken.** Steht in der letzten Stand-Zeile einer wartenden Karte `WARTET BIS TT.MM. [HH:MM]` und ist der Zeitpunkt erreicht, holt die Maske sie nach Offen und schreibt darunter `Name TT.MM. HH:MM (Board): Wieder offen, …`. Ohne Datum geschieht das nach 7 Tagen ohne Änderung (Wiedervorlage); Karten einer KI mit `allein:ja` wachen erst mit ihrem `ab:` auf.
 
@@ -141,6 +141,7 @@ Ausnahmen bisher: v1 wurde am 25.11.2026 um die optionale Claude-Anbindung ergä
 python werkzeuge/build.py v1          # baut v1/ aus src/ (mit ZIP); freigegebene Version nur mit --nachtrag "Text"
 python test/rundlauf.py               # Formatlogik: Rundlauf, Einrichtung, CRLF, fremde Wörter
 node test/v2.js                       # v2-Formatlogik: Ordnernamen, Archiv, WARTET BIS
+python test/quelle.py                 # Live-Modus gegen ein Attrappen-Board und die Archiv-Einstellungen
 node test/browser.js v2 <bildordner>  # Edge/Chrome headless: Klickwege, Dienst, CSP, Netz, Bildschirmfotos
 ```
 
