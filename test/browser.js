@@ -355,7 +355,7 @@ async function main() {
   // Claude antwortet: Herzschlag + Antwort in die Datei (so wie die Claude-Code-Sitzung)
   fs.writeFileSync(BOARD, datei().replace(/^(Inbox: inbox)$/m, "$1\nClaude online: " + jetzt())
     .replace(kz, kz + "\n  Claude " + jetzt() + ": Geprüft, drei Pflanzen fehlen. Steht jetzt in der Karte.\n  Zweite Zeile mit Details."));
-  pruefe("Claude: Online-Anzeige und „1 neu“", await bis("document.getElementById('claudeBtn').textContent === 'Claude online · 1 neu'", 9000),
+  pruefe("Claude: Online-Anzeige und „1 neu“", await bis("document.getElementById('claudeBtn').textContent === 'Kurz an Claude · 1'", 9000),
     await ev("document.getElementById('claudeBtn').textContent"));
   pruefe("Claude: Antwort erscheint als Hinweis oben", await ev("[...document.querySelectorAll('.banner.claude')].some(b => b.textContent.includes('drei Pflanzen fehlen'))"));
   await foto("pc_claude_antwort_hell");

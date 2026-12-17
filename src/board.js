@@ -770,10 +770,12 @@
   // Vermerk beim Wiederoeffnen (statusSetzen): danach gilt keine fruehere Frage mehr, fuer keinen Namen
   const WIEDER_RE = /\(Board\): Wieder geöffnet, die Frage von davor ist erledigt\./;
   function frageInfo(e, name = ich()) {
-    if (!name || BM.ZU(e.status) || !e.notiz) return null;
+    if (!name || BM.ZU(e.status) || !e.notiz || (e.ab && e.ab > heute())) return null;  // noch nicht dran (ab): keine Frage, wie im echten Board
     const z = e.notiz.split("\n");
     const braucht = new RegExp("\\bbraucht\\s+" + escRe(name) + "\\b\\s*:?", "i");
-    const antwort = new RegExp("^" + escRe(name) + "\\s+\\d{2}\\.\\d{2}\\.\\s+\\d{2}:\\d{2}\\s+\\(Board\\)", "i");
+    // Antwort = jede Zeile "<Name> ...:" (auch Sprachmodus u. a.), ausser reinen Notizen; so zaehlt auch das echte Board (8765)
+    const antwortZeile = new RegExp("^(?:Stand\\s+[^:]*:\\s*)?" + escRe(name) + "\\b[^:]{0,40}:", "i"), nurNotiz = new RegExp("^" + escRe(name) + "\\b.{0,40}?\\(Board, Notiz\\):", "i");
+    const antwort = {test: (x) => antwortZeile.test(x) && !nurNotiz.test(x)};
     let i = -1;
     for (let k = z.length - 1; k >= 0; k--) if (braucht.test(z[k])) { i = k; break; }
     if (i < 0) return null;
@@ -2220,7 +2222,7 @@
     const on = istOnline(), neu = ungelesen().length;
     b.hidden = false;
     b.className = "cbtn" + (on ? " on" : "") + (neu ? " neu" : "");
-    b.textContent = "Kurz an Claude" + (neu ? " · " + neu + " neu" : "");
+    b.textContent = "Kurz an Claude" + (neu ? " · " + neu : "");
     b.title = (on ? "Claude ist online. " : "Claude ist offline. ") + "Antippen: Kurznachricht an Claude schreiben. " + (on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
       : (cfg().online ? "Zuletzt online " + zeitKurz(cfg().online) + ". " : "Noch nie verbunden. ") + GRENZE_TEXT);
     if (kurzFuellen && document.contains(kurzFuellen.ziel)) kurzFuellen();

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-ZaZliyGk9Z8KMab+im8+8WlvbByqWCFWfgzI71R7kmM='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-HAcrtOLnao1ib/nR/rFtHB6tox0WbWCG5PxLNf7Kjn4='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -433,10 +433,11 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
 @media (min-width: 900px) {
   header { position: fixed; top: 0; bottom: 0; left: 0; width: 232px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }
   header:not([hidden]) ~ main { margin-left: 232px; padding: 14px 20px 90px; }
-  .kopf h1 { flex: 1 1 0; max-width: none; }
+  .kopf h1 { flex: 1 0 calc(100% - 52px); max-width: none; }
   .mbtn { order: 1; width: 36px; min-height: 34px; }
-  .neu { order: 2; width: 100%; margin: 2px 0 0; }
-  .cbtn, .sbtn { order: 3; max-width: 100%; }
+  .neu { order: 2; flex: 1 1 0; min-width: 52px; padding-left: 6px; padding-right: 6px; white-space: nowrap; margin: 2px 0 0; }   /* Kurz an Claude direkt neben Neu */
+  .cbtn { order: 3; flex: none; max-width: 100%; margin-top: 2px; padding: 6px 8px; font-size: 12.5px; }
+  .sbtn { order: 4; max-width: 100%; }
   #chips, #qchips, #pchips { flex-direction: column; flex-wrap: nowrap; overflow: visible; gap: 1px; padding-top: 6px; }
   header .chip.nav, header .chip.pchip { display: flex; align-items: center; gap: 0; width: 100%; border: 0; background: none; border-radius: 8px; padding: 6px 8px; font-size: 14px; text-align: left; color: var(--text); font-weight: 400; }
   header .chip.nav:hover, header .chip.pchip:hover { background: var(--chip); }
