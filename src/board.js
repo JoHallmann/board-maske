@@ -301,7 +301,7 @@
         try { if (neu !== text) await quelleSchreiben(neu); }
         catch (err) { if (err.konflikt && versuch < 2) continue; throw err; }
         setzeModell(m, neu);
-        if (okText) typeof okText === "function" ? okText(erg) : hinweis(okText + (DIENST_QUELLE && neu !== text ? ", im echten Board angekommen" : ""));
+        if (okText) typeof okText === "function" ? okText(erg) : hinweis(DIENST_QUELLE && neu !== text ? okText.replace(/[.!\s]+$/, "") + ", im echten Board angekommen" : okText);
         return erg;
       }
       return false;

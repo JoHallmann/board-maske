@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EsjB4tiMds8rshcFj7fF/nuGgPJiuwjw33upQIr1CHQ='; style-src 'sha256-U/6X1AtoPXSduCNoKtEVKD9YTVN6FmV7ynasxE7rPAg='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5u2an9n8iqahrp+GoMhj193VVotIkbZqjWcp6+VJMxI='; style-src 'sha256-ZaZliyGk9Z8KMab+im8+8WlvbByqWCFWfgzI71R7kmM='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -425,6 +425,12 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .kopf .sbtn.ok { font-size: 0; padding: 5px 9px; }
   .kopf .sbtn.ok::before { font-size: 13px; content: "●"; }
   .kopf .cbtn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+  /* Handy: Zeile 1 = Titel und Menü, Zeile 2 = + Neu, Kurz an Claude, Speicherstand (alles mit dem Daumen erreichbar) */
+  .kopf h1 { order: 1; flex: 1 0 calc(100% - 52px); max-width: none; }
+  .mbtn { order: 2; }
+  .neu { order: 3; margin-left: 0; flex: 1 1 0; min-width: 0; min-height: 40px; }
+  .cbtn { order: 4; max-width: none; flex: none; }
+  .sbtn { order: 5; flex: none; }
 }
 @media (min-width: 900px) {
   header { position: fixed; top: 0; bottom: 0; left: 0; width: 232px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }
@@ -1454,7 +1460,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
         try { if (neu !== text) await quelleSchreiben(neu); }
         catch (err) { if (err.konflikt && versuch < 2) continue; throw err; }
         setzeModell(m, neu);
-        if (okText) typeof okText === "function" ? okText(erg) : hinweis(okText + (DIENST_QUELLE && neu !== text ? ", im echten Board angekommen" : ""));
+        if (okText) typeof okText === "function" ? okText(erg) : hinweis(DIENST_QUELLE && neu !== text ? okText.replace(/[.!\s]+$/, "") + ", im echten Board angekommen" : okText);
         return erg;
       }
       return false;
