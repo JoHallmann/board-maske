@@ -188,19 +188,31 @@ class Quelle:
         if (d.get("assistent") or {}).get("laeuft"):       # Herzschlag: die Maske zeigt dann "Claude online"
             kopf.append("> Claude online: " + time.strftime("%Y-%m-%d %H:%M"))
         kopf += self.kurz_zeilen(d)
-        eintraege = []
-        for e in d["eintraege"]:
-            x = bf.leer(e.get("status") or "Offen")
-            for k in x:
-                if k not in ("status", "allein") and e.get(k) is not None:
-                    x[k] = str(e[k])
-            x["allein"] = bool(e.get("allein"))
-            anhang = [self.anhang_zeile(e["id"], a) for a in (e.get("anhaenge") or [])]
-            x["notiz"] = "\n".join(z for z in [e.get("notiz") or ""] + anhang if z)
-            eintraege.append(x)
+        eintraege = [self.eintrag(e) for e in d["eintraege"]]
         text = bf.text_aus(kopf, eintraege, {s: [] for s in bf.STATUS})
         stand = self.stand_laden()
         return text + ("\n" + stand if stand else "")
+
+    def eintrag(self, e):
+        """Eine Karte des echten Boards (JSON) als Eintrag der Board-Datei (Notiz samt Anhangszeilen)."""
+        x = bf.leer(e.get("status") or "Offen")
+        for k in x:
+            if k not in ("status", "allein") and e.get(k) is not None:
+                x[k] = str(e[k])
+        x["allein"] = bool(e.get("allein"))
+        anhang = [self.anhang_zeile(e["id"], a) for a in (e.get("anhaenge") or [])]
+        x["notiz"] = "\n".join(z for z in [e.get("notiz") or ""] + anhang if z)
+        return x
+
+    def archiv_md(self, q="", kennung=""):
+        """Archivierte Karten des echten Boards (GET /api/archiv?q=... oder ?id=..., nur lesend) als Markdown, höchstens 50."""
+        frage = ("id=" + quote(kennung.lstrip("^"))) if kennung else ("q=" + quote(q[:200]))
+        status, a = self.aufruf("/api/archiv?" + frage, zeit=15)
+        if status != 200 or not isinstance(a.get("eintraege"), list):
+            raise QuelleFehler(502 if status != 404 else 404,
+                               "Das echte Board kennt kein Archiv (Antwort %s)." % (status or "keine Verbindung"))
+        eintraege = [self.eintrag(e) for e in a["eintraege"][:50] if isinstance(e, dict) and e.get("id")]
+        return bf.text_aus(["# Aufgaben", ""], eintraege, {s: [] for s in bf.STATUS}).encode("utf-8")
 
     @staticmethod
     def anhang_zeile(kid, a):

@@ -103,12 +103,8 @@ class Einstellungen:
         b = d.get("bausteine", {})
         self.archivieren = bool(b.get("archivieren", False))
         self.wecker = bool(b.get("wecker", False))
-        if self.quelle:      # dort archiviert, weckt und leitet das echte Board selbst: hier nichts davon doppelt
+        if self.quelle:      # weckt und leitet das echte Board selbst, archiviert dort board_archivieren.py (mit den Fristen aus [archiv]): hier nichts davon doppelt
             self.weiter, self.archivieren, self.wecker = "", False, False
-            if (self.archiv_erl, self.archiv_verw) != (bf.ARCHIV_ERL, bf.ARCHIV_VERW):
-                self.warnungen.append("[archiv] gilt nicht im Live-Modus: das echte Board archiviert fest nach %d und %d Tagen"
-                                      % (bf.ARCHIV_ERL, bf.ARCHIV_VERW))
-                self.archiv_erl, self.archiv_verw = bf.ARCHIV_ERL, bf.ARCHIV_VERW
         self.waechter = bool(b.get("waechter", False))
         self.waechter_datei = p(b.get("waechter_datei") or self.zustand / "fertig.log")
 
@@ -516,8 +512,14 @@ class Dienst(basis.Dienst):
             return self.ansicht(unquote(pfad[len("/ansicht/"):]))
         if pfad.startswith("/ordner/") and self.cfg.anhaenge:
             return self.ordner_lesen(unquote(pfad[len("/ordner/"):]), "liste" in frage)
-        if pfad == "/archiv" and self.cfg.quelle:
-            return self.senden(404, b"Das Archiv liegt im echten Board und ist hier noch nicht durchsuchbar\n")
+        if pfad == "/archiv" and self.cfg.quelle:      # nur lesend, ?q=Worte oder ?id=Kennung, die Suche macht das echte Board
+            q, kennung = (frage.get("q") or [""])[0].strip(), (frage.get("id") or [""])[0].strip()
+            if not q and not kennung:
+                return self.senden(404, b"Das Archiv liegt im echten Board: nur mit ?q=Worte oder ?id=Kennung durchsuchbar\n")
+            try:
+                return self.senden(200, self.quelle.archiv_md(q, kennung), "text/markdown; charset=utf-8")
+            except board_quelle.QuelleFehler as f:
+                return self.senden(f.status, (f.text + "\n").encode("utf-8"))
         if pfad == "/archiv":
             daten = self.cfg.archiv.read_bytes() if self.cfg.archiv.is_file() else None
             if daten is None:

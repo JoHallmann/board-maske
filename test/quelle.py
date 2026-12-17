@@ -53,6 +53,23 @@ class Attrappe(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(k)))
             self.end_headers()
             self.wfile.write(k)
+        elif self.path.startswith("/api/archiv"):
+            AUFRUFE.append((self.path, None, None))
+            alle = [karte("eee555", "Alte Gardinen", "Erledigt", erledigt_am="2026-10-01", notiz="Stand 01.10.: Gardinen gewaschen",
+                          anhaenge=[{"n": 1, "name": "foto.png", "von": "Anna", "zeit": "2026-10-01 10:00"}]),
+                    karte("fff666", "Alter Vertrag", "Verworfen", verworfen_am="2026-09-01", beschreibung="Gardinen Vertrag")]
+            if "id=fff666" in self.path:
+                alle = alle[1:]
+            elif "q=Gardinen" in self.path:
+                pass
+            else:
+                alle = []
+            k = json.dumps({"eintraege": alle}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(k)))
+            self.end_headers()
+            self.wfile.write(k)
         else:
             self.send_response(404)
             self.end_headers()
@@ -106,8 +123,19 @@ def main():
         pruefe("Dienst: kein Wecker und kein Archivieren im Live-Modus", anfrage(PORT, "PUT", "/archiv", {"Origin": "http://127.0.0.1:%d" % PORT}, b"x")[0] in (403, 404))
         st, seite, _ = anfrage(PORT, "GET", "/")
         pruefe("Meta: Live-Modus gemeldet", 'name="board-quelle"' in seite)
-        pruefe("Meta: Archivfristen im Live-Modus bleiben 14 und 30 (echtes Board archiviert fest)",
-               'name="board-archiv-erl" content="14"' in seite and 'name="board-archiv-verw" content="30"' in seite)
+        pruefe("Meta: Archivfristen aus [archiv] gelten auch im Live-Modus (3 gesetzt, -5 ungueltig ergibt 30)",
+               'name="board-archiv-erl" content="3"' in seite and 'name="board-archiv-verw" content="30"' in seite)
+        AUFRUFE.clear()
+        st, md, kp = anfrage(PORT, "GET", "/archiv?q=Gardinen")
+        k2, es2, _ = bf.lesen_text(md)
+        pruefe("Archivsuche: Treffer des echten Boards als Markdown, nur lesend", st == 200 and sorted(e["id"] for e in es2) == ["eee555", "fff666"]
+               and [a[0] for a in AUFRUFE] == ["/api/archiv?q=Gardinen"], (st, md[:200], AUFRUFE))
+        pruefe("Archivsuche: Status und Anhangszeile kommen mit", "Anhang: anhaenge/eee555/1_foto.png" in md and "## Verworfen" in md, md[:300])
+        st, md, _ = anfrage(PORT, "GET", "/archiv?id=%5Efff666")
+        pruefe("Archivsuche: ?id= liefert genau diese Karte", st == 200 and [e["id"] for e in bf.lesen_text(md)[1]] == ["fff666"], (st, md[:200]))
+        st, md, _ = anfrage(PORT, "GET", "/archiv?q=nichtda")
+        pruefe("Archivsuche: ohne Treffer leeres Archiv statt Fehler", st == 200 and not bf.lesen_text(md)[1], (st, md[:120]))
+        pruefe("Archivsuche: ohne q und id 404 mit Hinweis", anfrage(PORT, "GET", "/archiv")[0] == 404)
         k, es, f = bf.lesen_text(text)
 
         def schreiben(aend, etag=None):

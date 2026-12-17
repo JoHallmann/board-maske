@@ -58,7 +58,8 @@ waechter = false                # Arbeitssitzungen melden sich ueber waechter_da
 
 # Optional: Live-Modus. Die Maske zeigt dann kein Datei-Abbild, sondern liest und schreibt ein laufendes Board ueber
 # dessen Schnittstelle (/api/daten, /api/neu, /api/aendern, /api/abhaken, /api/antwort ...). Das echte Board wecken,
-# archivieren und weiterleiten bleibt dort; [weiterleitung], archivieren und wecker gelten dann nicht, und [archiv]
-# aendert nichts (das echte Board hat seine eigenen Fristen). Stand und "Gesehen" bleiben in zustand/quelle_stand.txt.
+# archivieren und weiterleiten bleibt dort; [weiterleitung], archivieren und wecker gelten dann nicht. Die Fristen aus
+# [archiv] liest dort das Archivierskript des echten Boards selbst. "Auch im Archiv suchen" fragt das echte Board (nur
+# lesend). Stand und "Gesehen" bleiben in zustand/quelle_stand.txt.
 # [quelle]
 # url = "http://127.0.0.1:8765"

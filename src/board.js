@@ -415,20 +415,29 @@
     archivieren(true).then((n) => { if (n !== null) LS.set("archivTag:" + name, heute()); }, () => {});
   }
   async function archivSuchen() {
-    const fh = await archivDatei(true, false);
-    if (!fh) { hinweis("Noch kein Archiv „" + BM.archivName(Q.name) + "“ im verbundenen Ordner."); return; }
-    const m = BM.lesen(await (await fh.getFile()).text());
+    let m;
+    if (DIENST_QUELLE) {      // Live-Modus: das echte Board sucht in seinem Archiv (nur lesend), der Dienst gibt es als Markdown weiter
+      try {
+        const r = await fetch("archiv?q=" + encodeURIComponent(zustand.suche.trim()), {cache: "no-store"});
+        if (!r.ok) throw new Error(((await r.text().catch(() => "")) || "Antwort " + r.status).trim().slice(0, 200));
+        m = BM.lesen(await r.text());
+      } catch (e) { hinweis("Archivsuche im echten Board geht gerade nicht: " + (e.message || e)); return; }
+    } else {
+      const fh = await archivDatei(true, false);
+      if (!fh) { hinweis("Noch kein Archiv „" + BM.archivName(Q.name) + "“ im verbundenen Ordner."); return; }
+      m = BM.lesen(await (await fh.getFile()).text());
+    }
     const q = zustand.suche.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const treffer = m.eintraege.filter(e => {
+    const treffer = (DIENST_QUELLE ? m.eintraege : m.eintraege.filter(e => {
       const heu = [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase();
       return q.every(w => heu.includes(w));
-    }).slice(0, 50);
+    })).slice(0, 50);
     const inhalt = treffer.length ? treffer.map(e => el("details", {class: "archivkarte"},
       el("summary", {}, el("span", {translate: "no", text: e.text}), " · ", e.status, (e.erledigt_am || e.verworfen_am ? " " + (e.erledigt_am || e.verworfen_am) : "") + " · ^" + e.id),
       e.beschreibung ? htmlEl("div", "md", mdHtml(e.beschreibung)) : null,
       e.notiz ? htmlEl("div", "md", mdHtml(e.notiz)) : null))
       : [el("p", {text: "Im Archiv passt nichts zu „" + zustand.suche.trim() + "“."})];
-    ebeneZeigen(panel("Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen. " + m.eintraege.length + " Karten im Archiv."}), ...inhalt]));
+    ebeneZeigen(panel("Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen. " + (DIENST_QUELLE ? "Gesucht wird im Archiv des echten Boards (höchstens 50 Treffer)." : m.eintraege.length + " Karten im Archiv.")}), ...inhalt]));
   }
 
   // Fremde Aenderungen (z. B. Deine KI schreibt in die Datei) alle 4 Sekunden nachladen
