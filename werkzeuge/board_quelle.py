@@ -247,19 +247,32 @@ class Quelle:
 
     def board_md(self, frisch=False):
         """(Bytes, ETag) des Boards, wie die Maske es liest."""
+        daten, tag, _ = self.board_md_neu(frisch)
+        return daten, tag
+
+    def board_md_neu(self, frisch=False):
+        """(Bytes, ETag, Neu) des Boards. Neu = Kennungen, die das echte Board fuer Jonas als neu fuehrt (board_gesehen.json
+        dort, gleiche Zahl in beiden Boards); der ETag aendert sich auch, wenn nur das Neu wechselt."""
         d = self.daten(frisch)
         schluessel = (self._gen, self.stand_laden(), json.dumps(self.kurz_karte(), sort_keys=True))
         with self.sperre:
             if self._letzter and self._letzter[0] == schluessel:
-                return self._letzter[1], self._letzter[2]
+                return self._letzter[1], self._letzter[2], self._letzter[3]
             text = self.synthese(d)
             daten = text.encode("utf-8")
-            tag = basis.etag(daten)
+            neu = ",".join(sorted(str(e["id"]) for e in d["eintraege"] if e.get("neu") and e.get("id")))
+            tag = basis.etag(daten + b"\nneu:" + neu.encode("utf-8")) if neu else basis.etag(daten)
             self._texte[tag] = text
             while len(self._texte) > 8:
                 self._texte.popitem(last=False)
-            self._letzter = (schluessel, daten, tag)
-            return daten, tag
+            self._letzter = (schluessel, daten, tag, neu)
+            return daten, tag, neu
+
+    def gesehen(self, ids=None, alle=False):
+        """Gesehenes an das echte Board melden (/api/gesehen), dort fuehrt Jonas' Stand; kein Weckruf."""
+        daten = {"alle": True} if alle else {"ids": [str(i).lstrip("^") for i in (ids or [])][:500]}
+        self.aufruf_ok("/api/gesehen", daten, was="Gesehen")
+        self.vergessen()
 
     def vergessen(self):
         """Nach einem Schreiben: naechste Anfrage liest frisch beim echten Board."""

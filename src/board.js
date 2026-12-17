@@ -249,6 +249,9 @@
     const r = await fetch("board.md", {cache: "no-store"});
     if (!r.ok) throw new Error("Der Board-Dienst antwortet mit " + r.status);
     Q.etag = r.headers.get("ETag");
+    // Live-Modus: das echte Board fuehrt, was neu ist (X-Board-Neu, leer = nichts); die Maske rechnet dort nichts selbst
+    Q.neu = r.headers.has("X-Board-Neu") ? new Set((r.headers.get("X-Board-Neu") || "").split(",").filter(Boolean)) : null;
+    Q.neuText = r.headers.get("X-Board-Neu");
     return await r.text();
   }
   async function quelleSchreiben(text) {
@@ -458,8 +461,9 @@
         const r = await fetch("board.md", {cache: "no-store", headers: {"If-None-Match": Q.etag || ""}});
         if (r.status !== 200) return;
         await kette;
+        const vorNeu = Q.neuText;
         const text = await quelleLesen();
-        if (text !== zustand.text) setzeModell(BM.lesen(text), text);
+        if (text !== zustand.text || Q.neuText !== vorNeu) setzeModell(BM.lesen(text), text);
       }
     } catch (e) { /* naechster Versuch */ } finally { pruefeLaeuft = false; }
   }, 4000);
@@ -527,6 +531,7 @@
     return name && zustand.m && zustand.m.stand ? zustand.m.stand.gesehen.get(BM.werWort(name)) : null;
   }
   function istNeu(e) {
+    if (DIENST_QUELLE && Q && Q.neu) return Q.neu.has(e.id);
     const g = meinGesehen();
     // v2 (wie das Original seit 13.12.2026, ^bb0275): jede Antwort an einer Karte setzt den Punkt, auch LAEUFT und WARTET BIS
     return !(!g || !e._t || e._t <= g.ab || e._wer === BM.werWort(ich()) || g.karten.get(e.id) === e._h);
@@ -535,14 +540,14 @@
   // Nach 30 Minuten Pause beginnt ein neuer Besuch: was davor geaendert war, gilt als gesehen.
   function besuchMoeglich() { return !!(ich() && zustand.m && Q && Q.art !== "kopie" && zustand.recht && !zustand.fehler); }
   function besuch() {
-    if (!besuchMoeglich() || document.hidden) return;
+    if (DIENST_QUELLE || !besuchMoeglich() || document.hidden) return;
     const g = meinGesehen();
     if (g && minutenSeit(g.blick) < 10) return;
     const w = BM.werWort(ich());
     aendern(m => {
       const st = m.stand, jetzt = zeitJetzt();
       let x = st.gesehen.get(w);
-      if (!x) { st.gesehen.set(w, {ab: heute() + " 00:00", blick: jetzt, karten: new Map()}); return true; }
+      if (!x) { st.gesehen.set(w, {ab: jetzt, blick: jetzt, karten: new Map()}); return true; }     // erster Besuch: nichts ist neu
       if (minutenSeit(x.blick) < 10) return false;
       if (minutenSeit(x.blick) >= 30) {
         x.ab = x.blick;
@@ -559,7 +564,17 @@
     besuchLetzt = Date.now();
     besuch();
   }, true);
+  // Live-Modus: Gesehenes geht an das echte Board (POST gesehen), dort steht Jonas' Stand
+  async function gesehenMelden(obj) {
+    const r = await fetch("gesehen", {method: "POST", cache: "no-store", headers: {"Content-Type": "application/json"}, body: JSON.stringify(obj)});
+    if (!r.ok) throw new Error("Gesehen kam nicht im echten Board an (" + r.status + ")");
+    if (Q.neu) { if (obj.alle) Q.neu.clear(); else for (const i of obj.ids) Q.neu.delete(i); }
+  }
   function gesehenSetzen(id) {
+    if (DIENST_QUELLE) {
+      if (Q && Q.neu && Q.neu.has(id)) gesehenMelden({ids: [id]}).then(() => render()).catch(() => {});
+      return;
+    }
     if (!besuchMoeglich()) return;
     const w = BM.werWort(ich());
     aendern(m => {
@@ -570,6 +585,7 @@
     });
   }
   function alleGesehen() {
+    if (DIENST_QUELLE) return gesehenMelden({alle: true}).then(() => { hinweis("Alles als gesehen markiert."); return true; }, (err) => { fehler(err); return false; });
     const w = BM.werWort(ich());
     return aendern(m => {
       const jetzt = zeitJetzt();

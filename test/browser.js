@@ -147,7 +147,7 @@ async function main() {
   await geh(dienstUrl);
   pruefe("Dienst: Board lädt", await bis("document.querySelectorAll('.karte').length >= 7"));
   pruefe("Dienst: Speicherstand zeigt PC", await ev("document.getElementById('speicherBtn').textContent.includes('PC')"));
-  pruefe("E5: Besuch legt Stand-Abschnitt und „Gesehen Anna“ in der Datei an", await bis("true", 10) && (await warte(1200), /\n### Board-Maske: Stand und Gesehen \(nicht bearbeiten\)\n(\^[0-9a-z]+ \d{4}-\d\d-\d\d \d\d:\d\d [0-9a-f]{8} \S+\n)+Gesehen Anna: ab \d{4}-\d\d-\d\d 00:00 blick /.test(datei())));
+  pruefe("E5: Besuch legt Stand-Abschnitt und „Gesehen Anna“ in der Datei an", await bis("true", 10) && (await warte(1200), /\n### Board-Maske: Stand und Gesehen \(nicht bearbeiten\)\n(\^[0-9a-z]+ \d{4}-\d\d-\d\d \d\d:\d\d [0-9a-f]{8} \S+\n)+Gesehen Anna: ab \d{4}-\d\d-\d\d \d\d:\d\d blick /.test(datei())));
 
   // Abhaken einer einfachen und einer wiederkehrenden Aufgabe
   await ev(`document.querySelector('.karte[data-id="abcdef"] .haken').click()`);
@@ -264,6 +264,8 @@ async function main() {
   pruefe("1e3819: Wieder öffnen beendet auch die Frage an eine andere Person", /^  Anna \d\d\.\d\d\. \d\d:\d\d \(Board\): Wieder geöffnet, die Frage von davor ist erledigt\.$/.test(zeilenVon("fe0004").pop()), zeilenVon("fe0004").join(" | "));
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
 
+  // Erster Besuch: nichts ist neu, "ab" ist der Besuchszeitpunkt (auf die Minute). Erst eine Aenderung in einer SPAETEREN Minute ist neu.
+  await warte((61 - new Date().getSeconds()) * 1000);
   // Fremde Aenderung waehrend die Seite offen ist (KI schreibt in die Datei), dann eigene Aenderung: nichts geht verloren
   fs.writeFileSync(BOARD, datei().replace("## Wartet auf", "- [ ] Von der KI eingetragen #arbeit @KI ^fe0001\n- [ ] KI ist dran #arbeit @KI ^fe0002\n  Stand 30.11. 12:00: LAEUFT: Ich sortiere **September**. Nächster Schritt: Oktober.\n\n## Wartet auf"));
   pruefe("Fremde Änderung erscheint ohne Neuladen", await bis(`document.querySelector('.karte[data-id="fe0001"]') !== null`, 9000));
@@ -327,7 +329,7 @@ async function main() {
   await ev("document.querySelector('.panel form').requestSubmit()"); await warte(1200);
   const kopfC = datei().split("## Offen")[0];
   pruefe("Claude: Einrichtung schreibt „Claude: an“ und „Inbox: inbox“", /^Claude: an$/m.test(kopfC) && /^Inbox: inbox$/m.test(kopfC), kopfC.slice(-300));
-  pruefe("Claude: Knopf zeigt „Claude offline“", await bis("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').textContent.startsWith('Claude offline')"));
+  pruefe("Claude: Knopf zeigt „Claude offline“", await bis("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').title.startsWith('Claude ist offline')"));
   await klick("#claudeBtn");
   pruefe("Claude: Kurz-Fenster mit Grenze und Ablage", await bis("document.querySelector('.panel textarea') !== null && document.querySelector('.hilfe.grenze') !== null && document.querySelector('.ablage') !== null"));
   await ev(`(() => { const t = document.querySelector('.panel textarea'); t.value = 'Bitte die Gartenliste prüfen'; t.dispatchEvent(new Event('input')); })()`);

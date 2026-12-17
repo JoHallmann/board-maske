@@ -643,12 +643,13 @@ class Dienst(basis.Dienst):
 
     def quelle_lesen(self):
         try:
-            daten, tag = self.quelle.board_md()
+            daten, tag, neu = self.quelle.board_md_neu()
         except board_quelle.QuelleFehler as f:
             return self.senden(f.status, (f.text + "\n").encode("utf-8"))
+        kopf = {"ETag": tag, "X-Board-Neu": neu}       # Neu aus dem echten Board (leer = nichts neu)
         if self.headers.get("If-None-Match") == tag:
-            return self.senden(304, kopf={"ETag": tag})
-        return self.senden(200, daten, "text/markdown; charset=utf-8", {"ETag": tag})
+            return self.senden(304, kopf=kopf)
+        return self.senden(200, daten, "text/markdown; charset=utf-8", kopf)
 
     def quelle_schreiben(self):
         herkunft = self.headers.get("Origin")
@@ -745,10 +746,34 @@ class Dienst(basis.Dienst):
             status, antwort = weiter_aufruf(self.cfg, "/api/assistent", {})
         return self.antwort(200 if status == 200 else (status or 502), {"ok": status == 200, "fehler": antwort.get("fehler", "")})
 
+    def gesehen_melden(self):
+        """Aus der Maske (Live-Modus): geoeffnete Karten oder "Alle als gesehen" an das echte Board, das Jonas' Stand fuehrt."""
+        herkunft = self.headers.get("Origin")
+        if not self.cfg.quelle or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
+            return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
+        try:
+            laenge = int(self.headers.get("Content-Length") or "-1")
+            if not 0 <= laenge <= 65536:
+                return self.senden(413, b"zu gross oder ohne Laenge\n", kopf={"Connection": "close"})
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            assert isinstance(daten, dict)
+        except (ValueError, AssertionError):
+            return self.antwort(400, {"ok": False, "fehler": "kein JSON-Objekt"})
+        ids = daten.get("ids")
+        if daten.get("alle") is not True and not (isinstance(ids, list) and ids):
+            return self.antwort(400, {"ok": False, "fehler": "ids oder alle fehlt"})
+        try:
+            self.quelle.gesehen(ids if isinstance(ids, list) else None, daten.get("alle") is True)
+        except board_quelle.QuelleFehler as f:
+            return self.antwort(f.status, {"ok": False, "fehler": f.text})
+        return self.antwort(200, {"ok": True})
+
     def do_POST(self):
         self.close_connection = True
         if urlsplit(self.path).path == "/assistent":
             return self.assistent_neu()
+        if urlsplit(self.path).path == "/gesehen":
+            return self.gesehen_melden()
         if not self.api_erlaubt() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
         if self.cfg.quelle:

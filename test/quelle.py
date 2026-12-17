@@ -36,7 +36,7 @@ def karte(i, text, status="Offen", **w):
     return e
 
 
-STAND = {"eintraege": [karte("aaa111", "Fenster putzen"), karte("bbb222", "Steuer"), karte("ccc333", "Alt", "Erledigt", erledigt_am="2026-12-10")],
+STAND = {"eintraege": [karte("aaa111", "Fenster putzen", neu=True), karte("bbb222", "Steuer", neu=True), karte("ccc333", "Alt", "Erledigt", erledigt_am="2026-12-10")],
          "projekte": ["haushalt"], "quests": [], "kurz": [], "assistent": {"laeuft": False}}
 AUFRUFE = []
 
@@ -136,6 +136,31 @@ def main():
         st, md, _ = anfrage(PORT, "GET", "/archiv?q=nichtda")
         pruefe("Archivsuche: ohne Treffer leeres Archiv statt Fehler", st == 200 and not bf.lesen_text(md)[1], (st, md[:120]))
         pruefe("Archivsuche: ohne q und id 404 mit Hinweis", anfrage(PORT, "GET", "/archiv")[0] == 404)
+        # Neu: das echte Board fuehrt es (board_gesehen.json dort), die Maske rechnet nichts selbst
+        st, md, kp = anfrage(PORT, "GET", "/board.md")
+        pruefe("Neu: Kopfzeile X-Board-Neu nennt genau die neuen Karten des echten Boards", kp.get("X-Board-Neu") == "aaa111,bbb222", kp)
+        etag1 = kp["ETag"]
+        st304 = anfrage(PORT, "GET", "/board.md", {"If-None-Match": etag1})
+        pruefe("Neu: unveraendert gibt 304 und die Kopfzeile bleibt", st304[0] == 304 and st304[2].get("X-Board-Neu") == "aaa111,bbb222", st304[0])
+        STAND["eintraege"][0]["neu"] = False
+        time.sleep(1.8)
+        st, md2, kp2 = anfrage(PORT, "GET", "/board.md", {"If-None-Match": etag1})
+        pruefe("Neu: wechselt nur das Neu (Text gleich), gibt es einen neuen ETag und die neue Liste",
+               st == 200 and md2 == md and kp2["ETag"] != etag1 and kp2.get("X-Board-Neu") == "bbb222", (st, kp2))
+        STAND["eintraege"][0]["neu"] = True
+        time.sleep(1.8)
+        ursprung = {"Origin": "http://127.0.0.1:%d" % PORT, "Content-Type": "application/json"}
+        AUFRUFE.clear()
+        st = anfrage(PORT, "POST", "/gesehen", ursprung, b'{"ids": ["^aaa111"]}')[0]
+        pruefe("Gesehen: geoeffnete Karte geht an /api/gesehen des echten Boards",
+               st == 200 and [(a[0], a[1], a[2]) for a in AUFRUFE] == [("/api/gesehen", {"ids": ["aaa111"]}, "board")], (st, AUFRUFE))
+        AUFRUFE.clear()
+        st = anfrage(PORT, "POST", "/gesehen", ursprung, b'{"alle": true}')[0]
+        pruefe("Gesehen: Alle als gesehen geht als alle:true weiter", st == 200 and [a[1] for a in AUFRUFE] == [{"alle": True}], (st, AUFRUFE))
+        AUFRUFE.clear()
+        pruefe("Gesehen: leere Anfrage ergibt 400, nichts geht weiter",
+               anfrage(PORT, "POST", "/gesehen", ursprung, b'{"ids": []}')[0] == 400 and not AUFRUFE)
+        pruefe("Gesehen: ohne Herkunft (fremde Seite) verboten", anfrage(PORT, "POST", "/gesehen", {"Content-Type": "application/json"}, b'{"alle": true}')[0] == 403 and not AUFRUFE)
         k, es, f = bf.lesen_text(text)
 
         def schreiben(aend, etag=None):
