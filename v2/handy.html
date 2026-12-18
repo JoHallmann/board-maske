@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-d9PIGQBehWpHRBF/DvwPcx089iFdpR9rXncnXdAlRrM='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-me1KxCzlcWhOgvzi8zXsSNmZmAC/mC7kTFiqK+JgYFg='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -477,17 +477,20 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .kopf .sbtn.ok { font-size: 0; padding: 5px 9px; }
   .kopf .sbtn.ok::before { font-size: 13px; content: "●"; }
   /* Handy: Zeile 1 = Titel und Menü, Zeile 2 = + Neu, Kurz an Assistent, Speicherstand (alles mit dem Daumen erreichbar) */
-  .kopf h1 { order: 1; flex: 1 0 calc(100% - 52px); max-width: none; }
-  .mbtn { order: 2; }
+  .kopf h1 { order: 1; flex: 0 1 auto; max-width: 34vw; }
+  .nutzbtn { order: 1; flex: 1 1 130px; max-width: 260px; margin: 0 auto; }
+  .sbtn { order: 1; }
+  .mbtn { order: 1; }
   .neu { order: 3; margin-left: 0; flex: 0 0 auto; min-height: 40px; }
   .cbtn { order: 4; flex: 1 1 auto; }
-  .sbtn { order: 5; flex: none; }
+  .sbtn { flex: none; }
 }
 @media (min-width: 900px) {
   header { position: fixed; top: 0; bottom: 0; left: 0; width: 256px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }
   header:not([hidden]) ~ main { margin-left: 256px; padding: 14px 20px 90px; }
   .kopf h1 { flex: 1 0 calc(100% - 52px); max-width: none; }
-  .mbtn { order: 1; width: 36px; min-height: 34px; }
+  .mbtn { order: 0; width: 36px; min-height: 34px; }
+  .nutzbtn { order: 1; flex: 1 0 100%; margin-top: 4px; }
   .neu { order: 2; flex: 0 0 auto; margin: 2px 0 0; padding: 8px 9px; font-size: 13px; white-space: nowrap; }   /* Kurz an Assistent direkt neben Neu */
   .cbtn { order: 3; flex: 1 1 auto; margin-top: 2px; padding: 8px 8px; font-size: 13px; }   /* passt der Text nicht neben Neu (EN), rutscht der Knopf in eine eigene Zeile */
   .sbtn { order: 4; max-width: 100%; }
@@ -574,12 +577,33 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .nutzname { font-weight: 600; color: var(--text); display: block; margin-bottom: 2px; }
 .nutzz { display: grid; grid-template-columns: 3.3em minmax(0, 1fr) auto; column-gap: 8px; align-items: center; line-height: 1.5; }
 .nutzz .nutzb { grid-column: 2 / 4; font-size: 11.5px; margin: -2px 0 3px; }
-.nutzbalken { height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.nutzbalken { position: relative; height: 6px; border-radius: 3px; background: var(--chip); }
 .nutzbalken i { display: block; height: 100%; background: var(--akzent); opacity: .7; border-radius: 3px; }
 .nutzz.hoch .nutzbalken i { background: var(--gelb); opacity: 1; }
 .nutzz.voll .nutzbalken i { background: var(--rot); opacity: 1; }
+.nutzbalken i { display: block; }
 .nutzz .nutzp { font-variant-numeric: tabular-nums; text-align: right; }
 .nutzz.unbekannt { display: block; }
+.soll { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); opacity: .9; pointer-events: none; }
+.nutzsoll { display: inline; }
+.nutzsoll.knapp { color: var(--text); font-weight: 600; }
+/* Knopf oben: je Claude-Fenster ein Mini-Balken mit Sollmarker, ⚡ bei Sparmodus */
+.nutzbtn { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 40px; padding: 4px 9px; border: 1px solid var(--rand); border-radius: 10px; background: var(--karte); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; text-align: left; }
+.nutzbtn[hidden] { display: none; }
+.nutzbtn.hoch { border-color: var(--gelb); }
+.nutzbtn.voll { border-color: var(--rot); }
+.nutzbtn.spar { background: color-mix(in srgb, var(--gelb) 22%, var(--karte)); }
+.nutzbtn.offen { box-shadow: 0 0 0 2px color-mix(in srgb, var(--akzent) 45%, transparent); }
+.nsp { font-size: 14px; line-height: 1; flex: none; }
+.nmrows { display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-width: 0; }
+.nm { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 2.6em; column-gap: 6px; align-items: center; line-height: 1.1; color: var(--leise); }
+.nm .nml { white-space: nowrap; }
+.nm .nmp { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+.nmb { position: relative; height: 6px; border-radius: 3px; background: var(--chip); }
+.nmb i { display: block; height: 100%; background: var(--akzent); opacity: .75; border-radius: 3px; }
+.nm.hoch .nmb i { background: var(--gelb); opacity: 1; }
+.nm.voll .nmb i { background: var(--rot); opacity: 1; }
+#nutzbox { max-height: 60dvh; overflow: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--rand); padding-bottom: 8px; margin-bottom: 6px; }
 .nutzprog.knapp { color: var(--rot); font-weight: 600; }
 .spar { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rand); font-size: 12.5px; color: var(--leise); }
 .sparkopf { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 28px; }
@@ -588,7 +612,6 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .sparwahl input[type=checkbox] { width: 20px; height: 20px; flex: none; margin: 0; }
 .sparwahl select { font: inherit; font-size: 13px; }
 .sparknopf { font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; margin-top: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--akzent); background: var(--karte); color: var(--text); cursor: pointer; }
-.sparbtn { font: inherit; font-size: 13px; font-weight: 600; min-height: 36px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--gelb); background: color-mix(in srgb, var(--gelb) 30%, var(--karte)); color: var(--text); cursor: pointer; }
 .fdopts.lang { gap: 4px; }
 .fdopts.lang button { width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; }
 .fdopts button.empfk { border-color: var(--akzent); color: var(--akzent); }

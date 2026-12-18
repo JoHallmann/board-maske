@@ -2377,7 +2377,7 @@
   function nutzFenster(z) {
     if (!z.bis) return null;
     let dauer = typeof z.dauer === "number" ? z.dauer : /^5 ?Std|^5 ?h/i.test(z.label) ? 5 * 3600 : /^Woche|^Week/i.test(z.label) ? 7 * 86400 : 0;
-    if (!dauer && /^Monat|^Month/i.test(z.label)) { const m = new Date((z.bis - 1) * 1000); dauer = z.bis - new Date(m.getFullYear(), m.getMonth(), 1).getTime() / 1000; }
+    if (!dauer && /^Monat|^Month/i.test(z.label)) { const e = new Date(z.bis * 1000), v = new Date(e); v.setMonth(e.getMonth() - 1); dauer = z.bis - v.getTime() / 1000; }   // Abrechnungsmonat: genau ein Kalendermonat vor dem Ende (Apify 28. bis 28.)
     return dauer > 0 ? {start: z.bis - dauer, ende: z.bis} : null;
   }
   function nutzSoll(f, jetzt) { return f ? Math.max(0, Math.min(100, Math.round(100 * (jetzt - f.start) / (f.ende - f.start)))) : null; }
