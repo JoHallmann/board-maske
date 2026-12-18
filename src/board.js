@@ -1269,6 +1269,13 @@
   }
 
   function menuZu() { $("menu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); }
+  // Geöffnete Karte: Zuständig, Frist, Projekt, Dateien als eine Reihe kleiner Chips statt fünf Zeilen (Wahl wird gemerkt).
+  function kompaktUm(an) {
+    const neu = typeof an === "boolean" ? an : !document.body.classList.contains("kompaktfelder");
+    document.body.classList.toggle("kompaktfelder", neu);
+    LS.set("kompaktfelder", neu);
+  }
+  if (LS.get("kompaktfelder", false)) document.body.classList.add("kompaktfelder");
   function menuAuf() {
     const m = $("menu"), punkte = [];
     const knopf = (t, f) => el("button", {type: "button", role: "menuitem", text: t, onclick: () => { menuZu(); f(); }});
@@ -1282,6 +1289,7 @@
     punkte.push(knopf("Einrichtung: Namen, Projekte, Prompt …", () => einrichtung(false)));
     punkte.push(knopf("Wer bin ich? (" + (ich() || "nicht gewählt") + ")", waehleIch));
     punkte.push(el("div", {class: "mtext msprache"}, el("span", {text: "Sprache"}), spracheWahl()));
+    punkte.push(knopf(document.body.classList.contains("kompaktfelder") ? "Kartenfelder als Liste zeigen" : "Kartenfelder kompakt zeigen (Chips)", () => kompaktUm()));
     punkte.push(el("hr"));
     punkte.push(knopf("Zuletzt geöffnet …", zuletztZeigen));
     punkte.push(knopf("Bilanz (7 Tage) …", bilanzZeigen));

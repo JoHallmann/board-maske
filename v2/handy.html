@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-RpxuWJLA40b6fq/GW9tmqP9WodrUSW+2b4np8zqHH+k='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-HcYTO1LYirMWTJGBhjJVDFERLBJPBFlSPh88d7PBI4o='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -504,6 +504,16 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
 .dazu { border: 0; background: none; padding: 4px 0; color: var(--leise); font-style: italic; cursor: pointer; }
 .dazu.da { color: var(--akzent); font-style: normal; }
 .dfelder .meta { padding: 7px 0 0; }
+/* Kompakte Kartenfelder (Menü „Kartenfelder kompakt zeigen“): eine Reihe Chips; leere Felder als „Frist +“ */
+body.kompaktfelder .dfelder { display: flex; flex-wrap: wrap; gap: 6px; border-top: 0; padding: 4px 0 2px; }
+body.kompaktfelder .dfeld { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 2px 12px 2px 10px; border: 1px solid var(--rand); border-radius: 999px; background: var(--karte); max-width: 100%; }
+body.kompaktfelder .dfeld .fl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.kompaktfelder .dfeld:has(.dazu:not(.da)) { border-style: dashed; color: var(--leise); }
+body.kompaktfelder .dfeld:has(.dazu:not(.da)) .fl { position: static; width: auto; height: auto; clip-path: none; font-size: 13.5px; font-style: italic; }
+body.kompaktfelder .dazu:not(.da) { font-size: 0; padding: 0; min-width: 20px; min-height: 28px; }
+body.kompaktfelder .dazu:not(.da)::after { content: "+"; font-size: 17px; font-style: normal; color: var(--akzent); font-weight: 700; }
+body.kompaktfelder .dfeld .fw .kid { margin-left: 0; }
+body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .dmehr { margin-top: 14px; border-top: 1px solid var(--rand); }
 .dmehr summary { cursor: pointer; padding: 10px 0 4px; margin: 0; }
 .panel.feld > .dmehr:last-child { margin-bottom: 18px; }

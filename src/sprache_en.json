@@ -527,6 +527,8 @@
   "Nächste Möglichkeit": "Next option",
   "Lässt diese Möglichkeit offen und zeigt die nächste": "Leaves this option open and shows the next one",
   "Nutzung": "Usage",
+    "Kartenfelder als Liste zeigen": "Show card fields as list",
+    "Kartenfelder kompakt zeigen (Chips)": "Show card fields compactly (chips)",
     "mehr": "more",
     "weniger": "less",
     "Sparmodus": "Saver mode",

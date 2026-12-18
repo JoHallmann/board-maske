@@ -112,6 +112,20 @@ async function main() {
   pruefe("Karte öffnet als Seitenfeld rechts, Zeile markiert", await ev("(() => { const p = document.querySelector('#ebene.seite .panel.feld'); if (!p) return false; const r = p.getBoundingClientRect(); return innerWidth - r.right <= 20 && r.width < innerWidth / 2 && !!document.querySelector('.spalten .karte.gewaehlt[data-id=\"d4e5f6\"]'); })()"));
   pruefe("Seitenfeld zeigt Felder Status, Zuständig, Projekt, Frist, Dateien", await ev("[...document.querySelectorAll('.dfelder .fl')].map(x => x.textContent).join() === 'Status,Zuständig,Projekt,Frist,Dateien'"));
   await foto("pc_detail_hell");
+  // Kompakte Kartenfelder (Menü): Chips statt fünf Zeilen; Höhe vorher/nachher, Wahl bleibt nach Neuladen
+  const kompaktPruefen = async (name, maxH) => {
+    const h0 = await ev("document.querySelector('.dfelder').getBoundingClientRect().height");
+    await ev("document.getElementById('menuBtn').click()"); await warte(150);
+    const gef = await klickText("#menu button", "Kartenfelder kompakt"); await warte(250);
+    const h1 = await ev("document.querySelector('.dfelder').getBoundingClientRect().height");
+    pruefe("Kartenfelder kompakt (" + name + "): Menüpunkt vorhanden, Felder deutlich niedriger", gef && h1 < h0 * 0.62 && h1 <= maxH, "Liste " + Math.round(h0) + " px, Chips " + Math.round(h1) + " px");
+    pruefe("Kartenfelder kompakt (" + name + "): alle fünf Felder als Chips, Beschriftung nur für Vorlesegeräte", await ev("document.querySelectorAll('.dfelder .dfeld').length === 5 && [...document.querySelectorAll('.dfelder .dfeld')].every(c => c.getBoundingClientRect().height <= 44) && document.documentElement.scrollWidth <= innerWidth"));
+    await foto(name + "_detail_kompakt");
+    await ev("document.getElementById('menuBtn').click()"); await warte(150);
+    await klickText("#menu button", "Kartenfelder als Liste"); await warte(250);
+    pruefe("Kartenfelder kompakt (" + name + "): zurück zur Liste", Math.abs((await ev("document.querySelector('.dfelder').getBoundingClientRect().height")) - h0) < 2);
+  };
+  await kompaktPruefen("pc", 120);
   await ev("history.state && history.state.ebene ? history.back() : document.querySelector('.zu-btn').click()"); await warte(300);
   pruefe("Zurück schließt das Popup", await ev("document.getElementById('ebene').hidden"));
 
@@ -656,6 +670,7 @@ async function main() {
   await bis("document.querySelectorAll('.karte').length >= 5");
   await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3");
   await foto("handy_detail_hell");
+  await kompaktPruefen("handy", 130);
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await klick('.karte[data-id="beef01"]'); await bis("document.querySelector('.nbox textarea') !== null");
   pruefe("1e3819: Handy zeigt bei Anhängen einen Hinweis statt nichts", await ev("/nur am PC in Chrome oder Edge/.test((document.querySelector('.anhaenge .hilfe') || {}).textContent || '')"));
