@@ -2491,8 +2491,24 @@
   $("chatbar").addEventListener("submit", (ev) => { ev.preventDefault(); chatSenden(); });
   $("chatText").addEventListener("input", () => { LS.set("kurzEntwurf", $("chatText").value); chatHoehe(); chatLeiste(); });
   $("chatText").addEventListener("focus", chatLeiste);
-  // Enter bricht nur die Zeile um (Jonas, 18.12., ^a680e6: am Handy kam eine Nachricht in drei Teilen an); gesendet wird mit ➤ oder Strg+Enter
-  $("chatText").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) { ev.preventDefault(); chatSenden(); } });
+  // Am Rechner (Maus) sendet Enter, Strg+Enter und Umschalt+Enter brechen um; am Handy (Touch) bricht Enter um, gesendet wird mit ➤ oder Strg+Enter.
+  // Jonas 18.12. 16:25 (^a680e6): "Am Rechner bitte mit Enter abschicken und Strg+Enter naechste Zeile, so ist es fast ueberall."
+  const chatTouch = () => !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  $("chatSend").title = chatTouch() ? "Senden (Strg+Enter)" : "Senden (Enter; Strg+Enter = neue Zeile)";
+  $("chatText").addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || ev.isComposing) return;
+    const mod = ev.ctrlKey || ev.metaKey;
+    if (chatTouch()) { if (mod) { ev.preventDefault(); chatSenden(); } return; }
+    if (mod) { // Strg+Enter: neue Zeile (das Feld macht das von selbst nicht)
+      ev.preventDefault();
+      const ta = ev.target;
+      ta.setRangeText("\n", ta.selectionStart, ta.selectionEnd, "end");
+      ta.dispatchEvent(new Event("input", {bubbles: true}));
+      return;
+    }
+    if (ev.shiftKey) return; // Umschalt+Enter: neue Zeile
+    ev.preventDefault(); chatSenden();
+  });
   $("chatText").addEventListener("blur", () => setTimeout(chatLeiste, 150));
   $("chatKarte").addEventListener("click", () => { chat.karte = !chat.karte; chatLeiste(); });
   $("chatAnh").addEventListener("click", () => { if (!INBOX_SERVER && !(KANN_ORDNER && Q && Q.art === "handle")) { hinweis("Anhänge gehen nur mit dem Board-Dienst oder verbundenem Ordner."); return; } $("chatWahl").click(); });

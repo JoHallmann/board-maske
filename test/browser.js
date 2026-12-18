@@ -490,10 +490,13 @@ async function main() {
   pruefe("Chat: Datei liegt in der Inbox", fs.existsSync(path.join(TMP, "inbox", "chat.txt")));
   pruefe("Chat: Feld, Schalter und Anhang nach dem Senden zurückgesetzt", await ev("document.getElementById('chatText').value === '' && document.querySelectorAll('.chatdatei').length === 0 && document.getElementById('chatKarte').getAttribute('aria-pressed') === 'false'"));
   await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Ohne Karte'; t.dispatchEvent(new Event('input')); })()`);
+  await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true}))"); await warte(400);
+  pruefe("Chat: Strg+Enter bricht die Zeile um und sendet NICHT (Jonas 18.12. 16:25)", !datei().includes("Ohne Karte") && await ev("document.getElementById('chatText').value === 'Ohne Karte\\n'"));
+  await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, bubbles: true, cancelable: true}))"); await warte(400);
+  pruefe("Chat: Umschalt+Enter sendet nicht", !datei().includes("Ohne Karte"));
+  await ev("document.getElementById('chatText').value = 'Ohne Karte'");
   await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))"); await warte(1200);
-  pruefe("Chat: einfaches Enter sendet NICHT (Zeilenumbruch, Jonas 18.12.)", !datei().includes("Ohne Karte") && await ev("document.getElementById('chatText').value === 'Ohne Karte'"));
-  await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true}))"); await warte(1200);
-  pruefe("Chat: Strg+Enter sendet, ohne Schalter keine Karten-Marke", /Anna: Ohne Karte \^k[0-9a-f]{6}$/m.test(datei()));
+  pruefe("Chat: Enter sendet am Rechner, ohne Schalter keine Karten-Marke", /Anna: Ohne Karte \^k[0-9a-f]{6}$/m.test(datei()));
   await klick("#claudeBtn");
   pruefe("Chat: Verlauf-Knopf öffnet den Verlauf mit beiden Nachrichten", await bis("document.querySelector('.kurzliste') !== null && document.querySelector('.kurzliste').textContent.includes('Chat-Test mit Karte') && document.querySelector('.kurzliste').textContent.includes('Ohne Karte')"));
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
