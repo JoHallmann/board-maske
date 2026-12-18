@@ -36,6 +36,14 @@ header { position: sticky; top: 0; background: var(--bg); padding: 10px 12px 8px
 .cbtn.ant { background: color-mix(in srgb, var(--akzent) 18%, var(--karte)); }
 .suche { width: 100%; font: inherit; font-size: 16px; padding: 7px 11px; border: 1px solid var(--rand);
   border-radius: 10px; background: var(--karte); color: var(--text); }
+.suchzeile { position: relative; }
+.suche { padding-right: 38px; }
+.suche::-webkit-search-cancel-button, .suche::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.suchx { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--leise); font-size: 22px; line-height: 1; cursor: pointer; padding: 0; }
+.suchx:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.suchx:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; }
+.suchx[hidden] { display: none; }
 .suche:focus { outline: 2px solid var(--akzent); outline-offset: -1px; }
 .suche::placeholder { font-size: 14px; }
 .leiste { display: flex; gap: 6px; overflow-x: auto; padding-top: 8px; scrollbar-width: none; }
@@ -234,14 +242,17 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .info h2 { font-size: 15px; color: var(--text); margin: 0 0 6px; }
 .info p { margin: 0 0 10px; }
 
-.hinweis { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 14px;
-  border-radius: 10px; font-size: 14px; z-index: 40; width: max-content; max-width: calc(100% - 24px); }
+.hinweis { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 12px 16px;
+  border-radius: 12px; font-size: 16px; z-index: 40; width: max-content; max-width: calc(100% - 24px); }
+/* Hinweis mit Rueckgaengig (Jonas 18.12.2026, ^3a58b7): grosse Flaeche, Knopf gut tippbar am Handy */
+.hinweis.mitaktion { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; font-size: 17px; bottom: 24px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 .banner { background: var(--karte); border: 1px solid var(--gelb); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; font-size: 13.5px;
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .banner button { border: 1px solid var(--rand); background: var(--chip); color: var(--text); border-radius: 9px; padding: 6px 11px; cursor: pointer; min-height: 38px; }
 .lnk { overflow-wrap: anywhere; }
 .banner { grid-column: 1 / -1; margin-bottom: 0; }
 .hinweis .mehr { display: inline-block; margin: 0 0 0 8px; padding: 3px 10px; background: var(--bg); color: var(--text); }
+.hinweis.mitaktion .mehr { margin: 0; min-height: 48px; min-width: 112px; padding: 10px 20px; font-size: 17px; font-weight: 700; border-radius: 10px; }
 .doku { max-width: 760px; margin-top: 3vh; }
 .doku h2 { font-size: 18px; margin: 26px 0 6px; }
 .doku p, .doku li { font-size: 15px; line-height: 1.5; }
@@ -272,7 +283,7 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 :root { --q0:#7a3fb0; --q1:#0e7a74; --q2:#b0522a; --neu:var(--akzent); }
 @media (prefers-color-scheme: dark) { :root { --q0:#c39af0; --q1:#5fcfc6; --q2:#f0a070; } }
 .q0 { --qf: var(--q0); } .q1 { --qf: var(--q1); } .q2 { --qf: var(--q2); }
-.karte.q, .jkarte.q { border-left: 4px solid var(--qf); padding-left: 8px; }
+.karte.q { border-left: 4px solid var(--qf); padding-left: 8px; }
 .tag.qtag { color: var(--qf); border-color: var(--qf); font-weight: 600; }
 .chip.qchip:not(.an) { border-color: var(--qf); color: var(--qf); font-weight: 600; }
 .chip.qchip.an { background: var(--qf); border-color: var(--qf); }
@@ -293,9 +304,6 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .fdnav { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 6px; font-size: 13px; color: var(--leise); white-space: nowrap; }
 .fdnav button { border: 1px solid var(--rand); background: var(--chip); color: var(--text); border-radius: 8px; min-width: 34px; min-height: 34px; font-size: 17px; cursor: pointer; }
 .fdnav button:disabled { opacity: .35; cursor: default; }
-.jkarte { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
-.jkarte .jwarum { font-size: 12px; font-weight: 700; color: var(--akzent); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
-.jkarte .frage { font-weight: 600; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dbeschrbox { margin: 4px 0 8px; }
 .dbeschrbox > summary { cursor: pointer; list-style: revert; }
 .dbeschrbox[open] > summary { margin-bottom: 4px; }
@@ -333,8 +341,12 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .md hr { border: 0; border-top: 1px solid var(--rand); margin: 10px 0; }
 .bzahl { font-weight: 600; margin: 0 0 6px; }
 .anhaenge { margin: 8px 0; }
-.anhk { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.anhdl { font-size: 15px; line-height: 1; padding: 6px 12px; border: 1px solid var(--rand); border-radius: 8px; color: var(--text); text-decoration: none; }
+.anhk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* Herunterladen liegt als runder Knopf auf der Vorschau (oben rechts) statt in einer eigenen Zeile unter dem Namen (Jonas 18.12.2026, ^3a58b7) */
+.anhdl { position: absolute; top: 4px; right: 4px; z-index: 1; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: color-mix(in srgb, var(--karte) 88%, transparent); border: 1px solid var(--rand); color: var(--text); text-decoration: none;
+  box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.anhdl .dlsvg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .anhdl:hover, .anhdl:focus-visible { border-color: var(--akzent); color: var(--akzent); }
 .anhliste { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
 .anh { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 108px; text-decoration: none; color: var(--text); font-size: 12px; }

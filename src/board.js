@@ -177,8 +177,18 @@
   function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
   let hinweisZeit = 0;
+  // Klares Herunterladen-Zeichen (Pfeil in die Ablage) als SVG, damit es auf jedem Geraet gleich aussieht (Jonas 18.12.2026, ^3a58b7)
+  function dlSymbol() {
+    const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "dlsvg");
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", "M12 3v12m0 0l-5-5m5 5l5-5M5 20h14");
+    s.append(p);
+    return s;
+  }
   function hinweis(text, aktion) {
     const h = $("hinweis");
+    h.classList.toggle("mitaktion", !!aktion);
     h.replaceChildren(text);
     if (aktion) h.append(" ", el("button", {class: "mehr", type: "button", text: aktion.text, onclick: () => { h.hidden = true; aktion.tun(); }}));
     h.hidden = false;
@@ -635,18 +645,15 @@
     return n >= 1 && n < 1e5 ? "seit " + n + (n === 1 ? " Tag" : " Tagen") : "";
   }
 
-  // Jetzt: eins nach dem anderen (Rang: Stern, Frage an Dich, Frist bald, Quest, Rest)
-  function jetztWeg() { const w = LS.get("jetztWeg", {}); return w.tag === heute() ? w.ids || [] : []; }
-  function jetztListe() {
-    const name = ich(), weg = jetztWeg(), h = heute();
-    if (!name || !zustand.m) return [];
-    const rang = (e, info) => e.fokus ? 0 : info ? 1 : autoFokus(e) ? 2 : questVon(e) >= 0 ? 3 : 4;
-    return zustand.m.eintraege.map(e => ({e, info: frageInfo(e)}))
-      .filter(({e, info}) => !weg.includes(e.id) && !(e.ab && e.ab > h) && e.status !== "Zurückgestellt" &&
-        ((info && !BM.ZU(e.status)) || (e.status === "Offen" && gleich(e.wer, name))))
-      .map(x => Object.assign(x, {r: rang(x.e, x.info)}))
-      .sort((a, b) => a.r - b.r || (a.e.fokus || "9").localeCompare(b.e.fokus || "9") ||
-        (a.e.frist || "9999").localeCompare(b.e.frist || "9999") || (b.e._t || "").localeCompare(a.e._t || ""));
+  // KI arbeitet (Jonas 18.12.2026, ^3a58b7, ersetzt "Jetzt: eins nach dem anderen"): Karten, die gerade bei einer KI liegen.
+  // Offen, heute dran, @wer ist eine KI, und entweder sagt die Notiz LAEUFT oder nach dem letzten Stand (bzw. ohne Stand) hat
+  // jemand eine Nachricht geschrieben, auf die die KI antwortet. Nicht dazu: WARTET BIS, Frage an Jonas ohne Nachricht, Erledigtes.
+  function kiDran(e) {
+    if (e.status !== "Offen" || (e.ab && e.ab > heute()) || !KI_NAMEN.test(e.wer || "")) return false;
+    const ns = notizStand(e);
+    if (ns && ns.art === "laeuft") return true;
+    if (ns && ns.art === "warten") return false;
+    return (e.notiz || "").split("\n").slice(ns ? ns.i + 1 : 0).some(z => { const m = PERSON_ZEILE.exec(z); return !!m && !KI_NAMEN.test(m[1]); });
   }
 
   // Markdown in Notizen, Beschreibung und Wiki-Seiten (aus dem Original, ohne Inline-Stile wegen der CSP)
@@ -848,6 +855,7 @@
     if (c === "meine" && !gleich(e.wer, ich())) return false;
     if (c === "fokus" && !e.fokus && !autoFokus(e)) return false;
     if (c === "neu" && !istNeu(e)) return false;
+    if (c === "ki" && !kiDran(e)) return false;
     if (c === "heute" && !geschafftHeute(e)) return false;
     if (zustand.quest >= 0 && questVon(e) !== zustand.quest) return false;
     if (c === "frist" && !(e.frist && BM.tageBis(e.frist, heute()) <= 7)) return false;
@@ -916,6 +924,9 @@
     if (name) {
       nav.push(navKnopf("☻", "Meine", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
     } else if (namen().length) nav.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
+    const kk = navKnopf("⚙", "KI arbeitet", alle.filter(kiDran).length, c === "ki", () => zeige("", c === "ki" ? "" : "ki"), "kichip");
+    kk.title = "Aufgaben, an denen gerade eine KI arbeitet";
+    nav.push(kk);
     nav.push(el("button", {type: "button", class: "chip nav mehrknopf" + (zustand.projekt || zustand.aufwand || zustand.quest >= 0 || c === "frist" || c === "heute" || c.startsWith("wer:") ? " an" : ""),
       "aria-expanded": $("kopf").classList.contains("auf") ? "true" : "false",
       onclick: (ev) => { const auf = $("kopf").classList.toggle("auf"); ev.currentTarget.setAttribute("aria-expanded", auf ? "true" : "false"); }},
@@ -1272,7 +1283,6 @@
     punkte.push(knopf("Wer bin ich? (" + (ich() || "nicht gewählt") + ")", waehleIch));
     punkte.push(el("div", {class: "mtext msprache"}, el("span", {text: "Sprache"}), spracheWahl()));
     punkte.push(el("hr"));
-    punkte.push(knopf("▶ Jetzt: eins nach dem anderen", () => jetztZeigen(0)));
     punkte.push(knopf("Zuletzt geöffnet …", zuletztZeigen));
     punkte.push(knopf("Bilanz (7 Tage) …", bilanzZeigen));
     if (ordnerGeht() && Q.art === "handle") punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true, true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
@@ -1534,37 +1544,6 @@
   function zuletztZeigen() {
     const liste = LS.get("zuletzt", []).map(id => zustand.m.eintraege.find(e => e.id === id)).filter(Boolean);
     ebeneZeigen(panel("Zuletzt geöffnet", liste.length ? el("div", {class: "liste"}, liste.map(karte)) : el("p", {class: "leer", text: "Noch nichts geöffnet."})));
-  }
-
-  // Jetzt (E2): eine Karte nach der anderen, Spaeter blendet sie fuer heute aus
-  function jetztZeigen(i) {
-    const liste = jetztListe();
-    if (!liste.length) {
-      const weg = jetztWeg().length;
-      ebeneZeigen(panel("Jetzt", [el("p", {class: "leer", text: !ich() ? "Erst wählen, wer Du bist (Menü: Wer bin ich?)." : "Gerade nichts für Dich. Gut gemacht."}),
-        weg ? el("div", {class: "knoepfe"}, el("button", {type: "button", text: "Später-Liste zurückholen (" + weg + ")", onclick: () => { LS.set("jetztWeg", {}); render(); jetztZeigen(0); }})) : null], true));
-      return;
-    }
-    i = Math.max(0, Math.min(i || 0, liste.length - 1));
-    const {e, info, r} = liste[i], qi = questVon(e);
-    const warum = ["★ im Fokus", "wartet auf Deine Antwort", "Frist bald", "Quest " + (qi >= 0 ? quests()[qi].name : ""), "ohne Quest"][r];
-    const k = el("div", {class: "jkarte" + (qi >= 0 ? " q q" + qi : "")},
-      el("div", {class: "jwarum", text: warum}),
-      el("div", {class: "dtext", text: e.text}),
-      info && info.frage ? el("div", {class: "frage", text: info.frage}) : null,
-      e.beschreibung ? el("details", {class: "dbeschrbox"}, el("summary", {class: "dlabel", text: "Beschreibung"}), htmlEl("p", "dbeschr", e.beschreibung.slice(0, 600).split("\n").map(mdInline).join("<br>"))) : null,
-      el("div", {class: "meta"}, metaTeile(e, info, false)));
-    const nav = el("span", {class: "fdnav"},
-      el("button", {type: "button", "aria-label": "Vorige", text: "‹", disabled: i === 0, onclick: () => jetztZeigen(i - 1)}),
-      (i + 1) + " von " + liste.length,
-      el("button", {type: "button", "aria-label": "Nächste", text: "›", disabled: i === liste.length - 1, onclick: () => jetztZeigen(i + 1)}));
-    const kn = el("div", {class: "knoepfe"},
-      info ? null : el("button", {type: "button", class: "speichern", text: "✓ Erledigt", onclick: () => haken(e.id).then(x => { if (x) jetztZeigen(i); })}),
-      el("button", {type: "button", class: info ? "speichern" : "", text: info ? "Antworten" : "Öffnen", onclick: () => detail(e.id)}),
-      el("button", {type: "button", text: "Später", title: "Für heute aus der Jetzt-Liste nehmen", onclick: () => { LS.set("jetztWeg", {tag: heute(), ids: [...jetztWeg(), e.id]}); render(); jetztZeigen(i); }}));
-    const p = panel("Jetzt", [k, kn]);
-    p.querySelector(".zu-btn").before(nav);
-    ebeneZeigen(p);
   }
 
   // Bilanz (E2): die letzten 7 Tage
@@ -1840,7 +1819,7 @@
           const link = el("a", {class: "anh", href: url, download: a.name, title: (a.titel || a.name) + (an ? " (antippen für die Vorschau)" : "")},
             an && an.art === "bild" ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: an ? {pdf: "📕", video: "🎬", audio: "🎵", text: "📝"}[an.art] : "📄"}),
             el("span", {class: "anhname", text: a.name}));
-          const dl = el("a", {class: "anhdl", href: url, download: a.name, title: "Herunterladen: " + a.name, "aria-label": "Herunterladen: " + a.name, text: "⬇"});
+          const dl = el("a", {class: "anhdl", href: url, download: a.name, title: "Herunterladen: " + a.name, "aria-label": "Herunterladen: " + a.name}, dlSymbol());
           if (Q.art === "server") {
             link.href = ansichtUrl(a); link.target = "_blank"; link.rel = "noopener noreferrer"; link.removeAttribute("download");
             link.title = (a.titel || a.name) + " (öffnet in neuem Tab)";
@@ -2684,8 +2663,13 @@
   // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf (E1)
   // Titel antippen laedt die Datei neu (wie das Original seit 02.12.2026, ^6ff5af)
   $("titel").addEventListener("click", () => { if (Q && zustand.m) neuLesen(); });
+  // Jonas 18.12.2026 (^3a58b7): das X zum Leeren steht, sobald Text im Feld ist, immer da (auch ohne Fokus, auch am Handy)
+  const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; };
+  $("suchx").addEventListener("click", () => {
+    $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render(); $("suche").focus();
+  });
   $("suche").addEventListener("input", () => {
-    zustand.suche = $("suche").value;
+    zustand.suche = $("suche").value; suchXZeigen();
     if (zustand.suche.trim()) zustand.ansicht = "";   // Suche geht immer ueber alle Gruppen
     renderLeisten(); renderSpalten();
   });
@@ -2698,7 +2682,7 @@
     if (ev.key === "Escape") {
       if (!$("menu").hidden) menuZu();
       else if (!$("ebene").hidden) ebeneZu();
-      else if ($("suche").value) { $("suche").value = ""; zustand.suche = ""; render(); }
+      else if ($("suche").value) { $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render(); }
       else if (inFeld) document.activeElement.blur();
       return;
     }

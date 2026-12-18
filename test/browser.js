@@ -134,11 +134,7 @@ async function main() {
   pruefe("E1: Zuletzt geöffnet zeigt die letzten Karten, neueste zuerst", await ev("[...document.querySelectorAll('.panel .karte')].map(k => k.dataset.id).slice(0, 2).join(',') === 'a1b2c3,d4e5f6'"));
   await ev("document.querySelector('.zu-btn').click()"); await warte(150);
   await ev("document.getElementById('menuBtn').click()"); await warte(150);
-  await klickText("#menu button", "▶ Jetzt"); await warte(200);
-  pruefe("Leiste ohne Jetzt", await ev("![...document.querySelectorAll('#chips .chip')].some(x => x.textContent.includes('Jetzt'))"));
-  pruefe("E2: Jetzt zeigt eine Karte mit Grund und 1 von n", await ev("document.querySelector('.jkarte .jwarum') !== null && /^‹1 von \\d+›$/.test(document.querySelector('.panel .fdnav').textContent)"));
-  await foto("pc_jetzt_hell");
-  await ev("document.querySelector('.zu-btn').click()"); await warte(150);
+  pruefe("Jonas 18.12.: Menü ohne „Jetzt: eins nach dem anderen“, dafür Filter „KI arbeitet“ in der Leiste", await ev("![...document.querySelectorAll('#menu button')].some(x => x.textContent.includes('Jetzt')) && [...document.querySelectorAll('#chips .chip')].some(x => /KI arbeitet/.test(x.textContent))"));
 
   // ---------------- B: Dienst-Variante (board_lokal.py) mit Datei-Kopie
   const dienstUrl = "http://127.0.0.1:" + PORT_DIENST + "/";
@@ -170,6 +166,14 @@ async function main() {
   pruefe("Notizfeld: Popup bleibt offen, Feld leer, Zeile im Verlauf als eigene", await ev("!document.getElementById('ebene').hidden && document.querySelector('.nbox textarea').value === '' && [...document.querySelectorAll('.verlauf .vz.person.ich')].some(v => v.textContent.includes('Pfarrsaal'))"));
   pruefe("Notizfeld: Karte bleibt bei @Ben, Status Offen", /^- \[ \] Vereinsfeier.* @Ben /.test(zeilenVon("beef01")[0]), zeilenVon("beef01")[0]);
   await foto("pc_notiz_gesendet");
+  // Jonas 18.12.: Rückgängig-Einblendung deutlich größer, Knopf gut tippbar (PC und Handy 412)
+  const hinweisMass = "(() => { const h = document.getElementById('hinweis'), b = h.querySelector('button'); const rb = b.getBoundingClientRect(), rh = h.getBoundingClientRect();"
+    + " return !h.hidden && rb.height >= 44 && rb.width >= 100 && parseFloat(getComputedStyle(h).fontSize) >= 16 && rh.left >= 0 && rh.right <= innerWidth; })()";
+  pruefe("Rückgängig-Einblendung: Knopf ≥ 44 px hoch, Schrift ≥ 16 px, ganz im Bild (PC)", await ev(hinweisMass), await ev("JSON.stringify(document.querySelector('#hinweis button').getBoundingClientRect())"));
+  await groesse(412, 800, true); await warte(400);
+  pruefe("Rückgängig-Einblendung: Knopf ≥ 44 px hoch, ganz im Bild (Handy 412)", await ev(hinweisMass), await ev("JSON.stringify(document.getElementById('hinweis').getBoundingClientRect())"));
+  await foto("handy_rueckgaengig");
+  await groesse(1280, 800); await warte(400);
   await klickText("#hinweis button", "Rückgängig"); await warte(1200);
   pruefe("Notizfeld: Rückgängig nimmt die Zeile zurück, Text wieder im Feld", !/\(Board, Notiz\)/.test(zeilenVon("beef01").join("\n"))
     && await ev("document.querySelector('.nbox textarea').value.includes('Pfarrsaal')"));
@@ -505,10 +509,61 @@ async function main() {
     await foto("pc_anhang_gruppiert");
     await ev("document.querySelectorAll('details.anhalt')[1].open = true; document.querySelector('.anhaltkopf').scrollIntoView({block: 'start'})"); await warte(500);
     await foto("pc_anhang_gruppiert_offen");
+    const dlMass = "(() => { const ks = [...document.querySelectorAll('.anhk')].filter(k => k.querySelector('img')); if (!ks.length) return false;       return ks.every(k => { const d = k.querySelector('.anhdl'), im = k.querySelector('img'); if (!d || !d.querySelector('svg')) return false; const rd = d.getBoundingClientRect(), ri = im.getBoundingClientRect();         return rd.width >= 30 && rd.height >= 30 && rd.left >= ri.left && rd.right <= ri.right + 1 && rd.top >= ri.top && rd.bottom <= ri.bottom && !/⬇/.test(d.textContent) && d.querySelector('svg').getBoundingClientRect().width >= 16; }); })()";
+    pruefe("Download-Knopf: rund, mit Symbol, liegt auf der Vorschau (PC)", await ev(dlMass));
+    pruefe("Download-Knopf: kein eigener Platz unter dem Namen (Kachel nur Bild + Name hoch)", await ev("[...document.querySelectorAll('.anhk')].filter(k => k.querySelector('img')).every(k => k.getBoundingClientRect().height < 125)"), await ev("[...document.querySelectorAll('.anhk')].map(k => Math.round(k.getBoundingClientRect().height)).join(',')"));
+    await ev("document.querySelector('.anhk').scrollIntoView({block: 'center'})"); await warte(300);
+    await foto("pc_anhang_download");
     await groesse(412, 800, true); await warte(500);
     await ev("document.querySelector('.anhaltkopf').scrollIntoView({block: 'start'})"); await warte(500);
     pruefe("Anhänge gruppiert: Handy 412 ohne waagerechte Scrollleiste", await ev("document.documentElement.scrollWidth <= innerWidth + 1"), await ev("document.documentElement.scrollWidth"));
     await foto("handy_anhang_gruppiert");
+    pruefe("Download-Knopf: liegt auf der Vorschau (Handy 412)", await ev(dlMass));
+    await ev("document.querySelector('.anhk').scrollIntoView({block: 'center'})"); await warte(300);
+    await foto("handy_anhang_download");
+    await groesse(1280, 800);
+  }
+  // ---------------- v2 (^3a58b7, Jonas 18.12.): Filter "KI arbeitet" statt "Jetzt: eins nach dem anderen"
+  {
+    await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(200);
+    const st2 = () => { const d = new Date(); const z2 = (n) => String(n).padStart(2, "0"); return z2(d.getDate()) + "." + z2(d.getMonth() + 1) + ". " + z2(d.getHours()) + ":" + z2(d.getMinutes()); };
+    // c0ffee (@KI): Anna schreibt eine Nachricht, die KI hat noch nicht geantwortet = die KI ist dran. a1b2c3 (@Anna) bleibt draussen.
+    await ev(`(async () => { const r = await navigator.storage.getDirectory(); const fh = await r.getFileHandle("board.md"); const t = await (await fh.getFile()).text();
+      const z = t.split("\\n"); const i = z.findIndex(x => x.includes("^c0ffee")); if (i < 0) return false; let j = i + 1; while (j < z.length && /^\\s/.test(z[j])) j++;
+      z.splice(j, 0, "  Anna ${st2()} (Board, Notiz): Bitte auch die Rechnungen von 2025 ansehen."); const neu = z.join("\\n");
+      const w = await fh.createWritable(); await w.write(neu); await w.close(); return neu !== t; })()`);
+    await ev("location.reload()"); await warte(600); await bis("document.readyState === 'complete' && document.querySelectorAll('#chips .chip').length > 3");
+    await foto("pc_ki_vorher");
+    pruefe("KI-Filter: Knopf mit Zähler 1 (c0ffee)", await ev("[...document.querySelectorAll('#chips .chip')].some(x => /KI arbeitet\\s*1$/.test(x.textContent.trim()))"), await ev("[...document.querySelectorAll('#chips .chip')].map(x => x.textContent.trim()).join('|')"));
+    await klick(".kichip"); await warte(300);
+    const sichtbar = await ev("[...document.querySelectorAll('.karte')].map(k => k.dataset.id).join(',')");
+    pruefe("KI-Filter: zeigt nur c0ffee, keine Anna-Karten", sichtbar === "c0ffee", sichtbar);
+    await foto("pc_ki_filter");
+    await groesse(412, 800, true); await warte(500);
+    pruefe("KI-Filter Handy 412: Filter an, ohne waagerechte Scrollleiste", await ev("document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.karte')].map(k => k.dataset.id).join(',') === 'c0ffee'"));
+    await foto("handy_ki_filter");
+    await klick(".kichip"); await warte(300);
+    pruefe("KI-Filter: nochmal tippen hebt ihn auf", await ev("document.querySelectorAll('.karte').length > 3"));
+    await groesse(1280, 800);
+  }
+  // ---------------- v2 (^3a58b7, Jonas 18.12.): X im Suchfeld bleibt sichtbar und klickbar, auch ohne Fokus
+  {
+    await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(200);
+    const xPruefen = "(() => { const x = document.getElementById('suchx'), s = document.getElementById('suche'); const r = x.getBoundingClientRect(), rs = s.getBoundingClientRect();"
+      + " const mitte = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !x.hidden && r.width >= 32 && r.height >= 32 && r.right <= rs.right + 1 && r.left > rs.left && (mitte === x) && document.activeElement !== s; })()";
+    pruefe("Suchfeld: leer = kein X", await ev("document.getElementById('suchx').hidden === true"));
+    await foto("pc_suche_leer");
+    await ev("(() => { const s = document.getElementById('suche'); s.focus(); s.value = 'Waschmaschine'; s.dispatchEvent(new Event('input')); s.blur(); })()"); await warte(200);
+    pruefe("Suchfeld: X steht mit Text auch ohne Fokus, ist ≥ 32 px und liegt oben (PC)", await ev(xPruefen));
+    await foto("pc_suche_x_ohne_fokus");
+    await groesse(412, 800, true); await warte(500);
+    pruefe("Suchfeld: X steht auch am Handy 412 ohne Fokus, ohne waagerechte Scrollleiste", await ev(xPruefen) && await ev("document.documentElement.scrollWidth <= innerWidth + 1"));
+    await foto("handy_suche_x_ohne_fokus");
+    await ev("document.getElementById('suchx').click()"); await warte(300);
+    pruefe("Suchfeld: Klick auf X leert das Feld, die Suche und blendet das X aus", await ev("document.getElementById('suche').value === '' && document.getElementById('suchx').hidden && document.querySelectorAll('.karte').length > 3"));
+    await ev("(() => { const s = document.getElementById('suche'); s.value = 'x'; s.dispatchEvent(new Event('input')); })()"); await warte(150);
+    await ev("document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await warte(150);
+    pruefe("Suchfeld: Esc leert und blendet das X aus", await ev("document.getElementById('suche').value === '' && document.getElementById('suchx').hidden"));
     await groesse(1280, 800);
   }
   // ---------------- v2 (^3a58b7): Wecken (WARTET BIS erreicht) und Archiv in eigener Datei
@@ -556,12 +611,6 @@ async function main() {
   await farbe(true); await warte(200); await foto("handy_kurz_dunkel"); await farbe(false);
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await foto("handy_board_hell");
-  await ev("document.getElementById('menuBtn').click()"); await warte(150);
-  await klickText("#menu button", "▶ Jetzt"); await warte(200);
-  pruefe("Handy: Jetzt ohne waagerechte Scrollleiste", await ev("document.querySelector('.jkarte') !== null && document.querySelector('.panel').scrollWidth <= document.querySelector('.panel').clientWidth + 1"));
-  await foto("handy_jetzt_hell");
-  await farbe(true); await warte(200); await foto("handy_jetzt_dunkel"); await farbe(false);
-  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   await farbe(true); await warte(200); await foto("handy_board_dunkel"); await farbe(false);
   // Frage im Beispiel ist beantwortet; fuer das Handyfoto die Frage-Karte aus dem file://-Beispiel nehmen
   await geh(dateiUrl);
