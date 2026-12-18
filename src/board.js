@@ -2373,23 +2373,80 @@
     const d = new Date(bis * 1000), jetzt = new Date(), gleich = d.toDateString() === jetzt.toDateString();
     return "bis " + (gleich ? "" : ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getDay()] + " " + zwei(d.getDate()) + "." + zwei(d.getMonth() + 1) + ". ") + zwei(d.getHours()) + ":" + zwei(d.getMinutes());
   }
+  // Sollmarker: Wo die Nutzung jetzt stehen dürfte, wenn sie gleichmäßig genau bis zum Reset reicht (linear über das Fenster).
+  function nutzFenster(z) {
+    if (!z.bis) return null;
+    let dauer = typeof z.dauer === "number" ? z.dauer : /^5 ?Std|^5 ?h/i.test(z.label) ? 5 * 3600 : /^Woche|^Week/i.test(z.label) ? 7 * 86400 : 0;
+    if (!dauer && /^Monat|^Month/i.test(z.label)) { const m = new Date((z.bis - 1) * 1000); dauer = z.bis - new Date(m.getFullYear(), m.getMonth(), 1).getTime() / 1000; }
+    return dauer > 0 ? {start: z.bis - dauer, ende: z.bis} : null;
+  }
+  function nutzSoll(f, jetzt) { return f ? Math.max(0, Math.min(100, Math.round(100 * (jetzt - f.start) / (f.ende - f.start)))) : null; }
+  function nutzGueltig(z, jetzt) { return z.bis && z.bis > jetzt; }
+  function nutzStufe(z, soll) { return z.prozent >= 90 || z.voll ? "voll" : soll != null && z.prozent > soll + 3 ? "hoch" : ""; }
+  function sollMarke(f, jetzt) {
+    const m = el("b", {class: "soll", "aria-hidden": "true"});
+    if (f) { m.dataset.start = f.start; m.dataset.ende = f.ende; m.style.left = nutzSoll(f, jetzt) + "%"; }
+    else m.hidden = true;
+    return m;
+  }
+  function sollText(z, soll) {
+    if (soll == null) return null;
+    const d = z.prozent - soll;
+    return el("span", {class: "nutzsoll" + (d > 3 ? " knapp" : "")}, el("span", {class: "nutzsolln", "data-soll": "1", text: "Soll jetzt " + soll + " %"}), " · ",
+      d > 3 ? d + " % über Soll" : d < -3 ? -d + " % unter Soll" : "im Soll");
+  }
+  let nutzDaten = null, nutzOffen = false;
+  function nutzBalken(z, f, jetzt, klasse) {
+    const i = el("i"); i.style.width = Math.min(100, z.prozent) + "%";
+    return el("span", {class: klasse, "aria-hidden": "true"}, i, sollMarke(f, jetzt));
+  }
   function nutzungZeichnen(d) {
-    const box = $("nutzbox");
-    if (!d || !d.quellen || !d.quellen.length) { box.hidden = true; return; }
+    nutzDaten = d;
+    const box = $("nutzbox"), knopf = $("nutzBtn"), jetzt = Date.now() / 1000;
+    if (!d || !d.quellen || !d.quellen.length) { box.hidden = true; knopf.hidden = true; return; }
     box.replaceChildren(el("div", {class: "navtitel", text: "Nutzung"}), ...d.quellen.map(q => el("div", {class: "nutzq"},
       el("span", {class: "nutzname", translate: "no", text: q.name}),
-      q.bekannt ? q.zeilen.map(z => el("div", {class: "nutzz" + (z.prozent >= 90 ? " voll" : z.prozent >= 70 ? " hoch" : "")},
-        el("span", {class: "nutzl", text: z.label}), el("span", {class: "nutzbalken", "aria-hidden": "true"}, (() => { const i = el("i"); i.style.width = Math.min(100, z.prozent) + "%"; return i; })()),
-        el("span", {class: "nutzp", text: z.prozent + " %"}), el("span", {class: "nutzb", text: z.text ? z.text + (z.bis ? ", " + nutzZeit(z.bis) : "") : nutzZeit(z.bis)}),
-        z.prognose ? el("span", {class: "nutzb nutzprog" + (z.voll ? " knapp" : ""), text: z.voll ? "voll ca. " + nutzZeit(z.voll).replace(/^bis /, "") : z.prognose}) : null))
+      q.bekannt ? q.zeilen.map(z => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
+        return el("div", {class: "nutzz" + (st ? " " + st : "")},
+          el("span", {class: "nutzl", text: z.label}), nutzBalken(z, soll == null ? null : f, jetzt, "nutzbalken"),
+          el("span", {class: "nutzp", text: z.prozent + " %"}), el("span", {class: "nutzb", text: z.text ? z.text + (z.bis ? ", " + nutzZeit(z.bis) : "") : nutzZeit(z.bis)}),
+          sollText(z, soll) ? el("span", {class: "nutzb"}, sollText(z, soll)) : null,
+          z.prognose ? el("span", {class: "nutzb nutzprog" + (z.voll ? " knapp" : ""), text: z.voll ? "voll ca. " + nutzZeit(z.voll).replace(/^bis /, "") : z.prognose}) : null); })
         : el("div", {class: "nutzz unbekannt"}, el("span", {class: "nutzp", text: "unbekannt"}),
             el("span", {class: "nutzb", text: q.alter_min != null ? "letzter Messwert vor " + q.alter_min + " Min" : "keine Messung"})))),
       d.sparen_moeglich ? sparBereich(d.sparmodus || {an: false}) : null);
-    box.hidden = false;
-    const sp = d.sparmodus || {an: false}, sb = $("sparBtn");
-    sb.hidden = !sp.an;
-    if (sp.an) { sb.textContent = "Sparmodus bis " + nutzZeit(sp.bis).replace(/^bis /, ""); sb.title = "Sparmodus ist an: " + sp.wege.map(w => SPAR_NAMEN[w]).join(", "); }
+    box.hidden = !nutzOffen;
+    nutzKnopf(d, jetzt);
   }
+  // Knopf oben zwischen Name und Menü: je Claude-Fenster ein Mini-Balken mit Sollmarker, bei Sparmodus ein ⚡ davor.
+  function nutzKnopf(d, jetzt) {
+    const k = $("nutzBtn"), sp = d.sparmodus || {an: false};
+    const claude = d.quellen.find(q => q.bekannt && q.zeilen.length && q.name === "Claude") || d.quellen.find(q => q.bekannt && q.zeilen.length);
+    const alle = d.quellen.filter(q => q.bekannt).flatMap(q => q.zeilen);
+    let schlimm = "";
+    for (const z of alle) { const st = nutzStufe(z, nutzGueltig(z, jetzt) ? nutzSoll(nutzFenster(z), jetzt) : null); if (st === "voll" || (st === "hoch" && !schlimm)) schlimm = st; }
+    k.className = "nutzbtn" + (schlimm ? " " + schlimm : "") + (sp.an ? " spar" : "") + (nutzOffen ? " offen" : "");
+    k.setAttribute("aria-expanded", nutzOffen ? "true" : "false");
+    const teile = [];
+    if (sp.an) teile.push("Sparmodus ist an bis " + nutzZeit(sp.bis).replace(/^bis /, "") + ": " + sp.wege.map(w => SPAR_NAMEN[w]).join(", "));
+    const zeilen = claude ? claude.zeilen.filter(z => nutzGueltig(z, jetzt) || z.prozent >= 0) : [];
+    const rows = claude ? zeilen.map(z => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
+      teile.push((claude.name || "") + " " + z.label + ": " + z.prozent + " %" + (soll != null ? ", Soll jetzt " + soll + " %" : ""));
+      return el("span", {class: "nm" + (st ? " " + st : "")}, el("span", {class: "nml", text: z.label}), nutzBalken(z, soll == null ? null : f, jetzt, "nmb"), el("span", {class: "nmp", text: z.prozent + " %"})); }) : [];
+    k.replaceChildren(...(sp.an ? [el("span", {class: "nsp", text: "⚡"})] : []), rows.length ? el("span", {class: "nmrows"}, rows) : el("span", {class: "nml", text: "Nutzung"}));
+    k.title = (teile.length ? teile.join("\n") + "\n" : "") + "Antippen: Nutzung und Sparmodus";
+    k.hidden = false;
+  }
+  function nutzSollAuffrischen() {   // das Soll wandert mit der Zeit; neu zeichnen, solange niemand im Panel gerade etwas bedient
+    if (nutzDaten && !$("nutzbox").contains(document.activeElement)) nutzungZeichnen(nutzDaten);
+  }
+  $("nutzBtn").addEventListener("click", () => {
+    nutzOffen = !nutzOffen;
+    const box = $("nutzbox");
+    box.hidden = !nutzOffen || !nutzDaten;
+    $("nutzBtn").classList.toggle("offen", nutzOffen); $("nutzBtn").setAttribute("aria-expanded", nutzOffen ? "true" : "false");
+  });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && nutzOffen && !$("nutzbox").hidden && $("ebene").hidden) $("nutzBtn").click(); });
   const SPAR_NAMEN = {zurueckstellen: "Karten nach dem Reset", modell: "Günstigeres Modell", effort: "Weniger Aufwand"};
   const SPAR_TEXT = {zurueckstellen: "Nicht dringende Karten erst nach dem Reset", modell: "Günstigeres Modell (Sonnet, ohne Berater)", effort: "Weniger Aufwand (mittel statt hoch)"};
   let sparWahl = {wege: ["zurueckstellen", "modell", "effort"], bis: "5h", offen: false};
@@ -2415,12 +2472,11 @@
       nutzungHolen();
     } catch (err) { hinweis("Sparmodus: " + err.message); }
   }
-  $("sparBtn").addEventListener("click", () => { $("kopf").classList.add("auf"); $("nutzbox").scrollIntoView({block: "nearest"}); });
   async function nutzungHolen() {
     if (!NUTZUNG_AN) return;
     try { const r = await fetch("nutzung", {cache: "no-store"}); nutzungZeichnen(r.ok ? await r.json() : null); } catch (err) { /* ruhig bleiben */ }
   }
-  if (NUTZUNG_AN) { nutzungHolen(); setInterval(nutzungHolen, 120000); }
+  if (NUTZUNG_AN) { nutzungHolen(); setInterval(nutzungHolen, 120000); setInterval(nutzSollAuffrischen, 60000); }
 
   function renderClaude() {
     const b = $("claudeBtn");

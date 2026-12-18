@@ -15,10 +15,11 @@
 <header id="kopf" hidden>
   <div class="kopf">
     <h1 id="titel">Board</h1>
-    <button class="sparbtn" id="sparBtn" type="button" hidden></button>
+    <button class="nutzbtn" id="nutzBtn" type="button" aria-expanded="false" aria-controls="nutzbox" hidden></button>
     <button class="sbtn" id="speicherBtn" type="button" title="Speicherstand"></button>
     <button class="mbtn" id="menuBtn" type="button" aria-haspopup="true" aria-label="Menü">☰</button>
   </div>
+  <div class="navgruppe nutzung" id="nutzbox" hidden></div>
   <nav class="leiste" id="chips" aria-label="Ansicht"></nav>
   <div id="mehr">
     <div class="navgruppe" id="qbox"><div class="navtitel">Quests</div><div class="leiste" id="qchips"></div></div>
@@ -27,7 +28,6 @@
       <div class="leiste" id="fchips"></div>
       <div class="aufwand" id="aufwand" role="group" aria-label="Nach Aufwand filtern"></div>
     </details>
-    <div class="navgruppe nutzung" id="nutzbox" hidden></div>
   </div>
 </header>
 <main id="haupt">
