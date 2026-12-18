@@ -257,6 +257,7 @@ async function main() {
     await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'b').click()");
     m = await ev(barMass);
     pruefe(name + ": Tipp wählt E1=b und bleibt bei E1 (kein Auto-Sprung, ^b77544)", /^E1 · 1 von 3 · 1 gewählt/.test(m.st) && await ev("document.querySelector('.entliste .ent .entkn button.an').dataset.w === 'b'"), JSON.stringify(m));
+    await foto(name + "_frage_gewaehlt_bleibt");
     await ev("document.querySelector('.fdpfeil[aria-label=\"Nächste Möglichkeit\"]').click()");
     m = await ev(barMass);
     pruefe(name + ": Nächste-Pfeil führt zu E2", /^E2 · 2 von 3 · 1 gewählt/.test(m.st), JSON.stringify(m));
