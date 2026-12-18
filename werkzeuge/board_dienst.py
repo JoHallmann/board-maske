@@ -22,6 +22,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import urllib.request
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
@@ -105,6 +106,12 @@ class Einstellungen:
         self.wecker = bool(b.get("wecker", False))
         if self.quelle:      # weckt und leitet das echte Board selbst, archiviert dort board_archivieren.py (mit den Fristen aus [archiv]): hier nichts davon doppelt
             self.weiter, self.archivieren, self.wecker = "", False, False
+        n = d.get("nutzung", {})
+        self.nutzung_claude = p(n["claude"]) if n.get("claude") else None            # ratelimit_stand.json (Statuszeile von Claude Code)
+        self.nutzung_apify = p(n["apify_schluessel"]) if n.get("apify_schluessel") else None   # Datei mit dem Apify-Schluessel (nur lesend genutzt)
+        # Sparmodus: nur diese Datei wird geschrieben (an, wege, bis); wer sie liest (Starter, Board-Lauf), richtet sich danach.
+        self.sparmodus_datei = p(n.get("sparmodus") or self.zustand / "sparmodus.json")
+        self.nutzung_verlauf = self.zustand / "nutzung_verlauf.json"
         self.waechter = bool(b.get("waechter", False))
         self.waechter_datei = p(b.get("waechter_datei") or self.zustand / "fertig.log")
 
@@ -183,6 +190,167 @@ def frage_von(cfg, e):
         return False, "", ""
     frage, _, empfehlung = staende[-1].partition("Empfehlung:")
     return True, frage.strip(), empfehlung.strip()
+
+
+_NUTZ = {"apify": (0.0, None)}
+CLAUDE_MAX_ALTER_MIN = 45
+APIFY_PAUSE_S = 600
+
+
+def nutzung_claude(datei, jetzt=None):
+    """Zwei Fenster aus ratelimit_stand.json. Messwert aelter als 45 Min: unbekannt; Fenster nach dem Ruecksetzen: 0 Prozent."""
+    jetzt = jetzt or time.time()
+    q = {"name": "Claude", "bekannt": False, "zeilen": [], "alter_min": None}
+    try:
+        d = json.loads(Path(datei).read_text(encoding="utf-8"))
+        alter = (jetzt - float(d["gemessen_epoch"])) / 60
+    except (OSError, ValueError, KeyError, TypeError):
+        return q
+    q["alter_min"] = round(alter)
+    if alter > CLAUDE_MAX_ALTER_MIN:
+        return q
+    for schluessel, label in (("five_hour", "5 Std"), ("seven_day", "Woche")):
+        w = d.get(schluessel)
+        if not isinstance(w, dict) or w.get("prozent") is None:
+            if schluessel == "five_hour":           # Claude Code laesst das Fenster nach dem Ruecksetzen weg
+                q["zeilen"].append({"label": label, "prozent": 0, "bis": None})
+            continue
+        bis = w.get("resets_at")
+        q["zeilen"].append({"label": label, "prozent": 0 if bis and bis < jetzt else round(float(w["prozent"])), "bis": bis})
+    q["bekannt"] = bool(q["zeilen"])
+    return q
+
+
+def nutzung_apify(schluessel_datei, jetzt=None):
+    """Monatsverbrauch bei Apify (GET /v2/users/me/limits), hoechstens alle 10 Minuten; Fehler = unbekannt."""
+    jetzt = jetzt or time.time()
+    zeit, alt = _NUTZ["apify"]
+    if alt is not None and jetzt - zeit < APIFY_PAUSE_S:
+        return alt
+    q = {"name": "Apify", "bekannt": False, "zeilen": [], "alter_min": None}
+    try:
+        schluessel = Path(schluessel_datei).read_text(encoding="utf-8").strip()
+        anfrage = urllib.request.Request("https://api.apify.com/v2/users/me/limits", headers={"Authorization": "Bearer " + schluessel})
+        with urllib.request.urlopen(anfrage, timeout=8) as r:
+            d = json.loads(r.read().decode("utf-8"))["data"]
+        grenze, ist = float(d["limits"]["maxMonthlyUsageUsd"]), float(d["current"]["monthlyUsageUsd"])
+        ende = d["monthlyUsageCycle"]["endAt"]
+        bis = int(datetime.fromisoformat(ende.replace("Z", "+00:00")).timestamp())
+        q.update(bekannt=grenze > 0, alter_min=0, zeilen=[{"label": "Monat", "prozent": round(100 * ist / grenze) if grenze else 0, "bis": bis,
+                                                          "text": "%.2f / %.0f $" % (ist, grenze)}])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    _NUTZ["apify"] = (jetzt, q)
+    return q
+
+
+VERLAUF_TAGE = 8
+VERLAUF_ABSTAND_S = 240
+_VERLAUF_SPERRE = threading.Lock()
+
+
+def verlauf_merken(c, jetzt=None):
+    """Haengt den aktuellen Messwert an nutzung_verlauf.json (Tempo-Prognose): hoechstens alle 4 Minuten, 8 Tage lang."""
+    jetzt = jetzt or time.time()
+    try:
+        d = json.loads(Path(c.nutzung_claude).read_text(encoding="utf-8"))
+        if jetzt - float(d["gemessen_epoch"]) > CLAUDE_MAX_ALTER_MIN * 60:
+            return
+        f5, f7 = d.get("five_hour") or {}, d.get("seven_day") or {}
+        zeile = [int(d["gemessen_epoch"]), f5.get("prozent"), f5.get("resets_at"), f7.get("prozent"), f7.get("resets_at")]
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    with _VERLAUF_SPERRE:
+        try:
+            alt = json.loads(c.nutzung_verlauf.read_text(encoding="utf-8"))
+            assert isinstance(alt, list)
+        except (OSError, ValueError, AssertionError):
+            alt = []
+        if alt and alt[-1][0] >= zeile[0]:
+            return                                       # derselbe Messwert noch einmal
+        if alt and zeile[0] - alt[-1][0] < VERLAUF_ABSTAND_S and alt[-1][2] == zeile[2]:
+            return
+        alt = [z for z in alt if z[0] > jetzt - VERLAUF_TAGE * 86400] + [zeile]
+        c.zustand.mkdir(parents=True, exist_ok=True)
+        tmp = c.nutzung_verlauf.with_name(c.nutzung_verlauf.name + ".%d.tmp" % os.getpid())
+        tmp.write_text(json.dumps(alt), encoding="utf-8")
+        os.replace(tmp, c.nutzung_verlauf)
+
+
+def prognose(verlauf, spalte, bis, prozent, jetzt, fenster_s):
+    """Wann waere das Fenster bei jetzigem Tempo voll? Rueckgabe: (text, epoch|None). Tempo = Anstieg der letzten Messwerte
+    im selben Fenster (5 Std: letzte 60 Min, Woche: letzte 24 Std), mindestens 2 Messwerte mit 10 Min Abstand."""
+    if bis is None:
+        return "", None
+    rueck = 3600 if fenster_s <= 6 * 3600 else 86400
+    punkte = [(z[0], z[spalte]) for z in verlauf if z[spalte] is not None and z[spalte + 1] == bis and z[0] >= jetzt - rueck]
+    if len(punkte) < 2 or punkte[-1][0] - punkte[0][0] < 600:
+        return "Prognose braucht noch Messwerte", None
+    (t0, p0), (t1, p1) = punkte[0], punkte[-1]
+    tempo = (p1 - p0) / (t1 - t0)                       # Prozentpunkte je Sekunde
+    if tempo <= 0:
+        return "reicht bis Reset", None
+    voll = t1 + (100 - p1) / tempo
+    if voll >= bis:
+        return "reicht bis Reset", None
+    return "voll ca. " + time.strftime("%H:%M" if voll - jetzt < 20 * 3600 else "%a %d.%m. %H:%M", time.localtime(voll)), int(voll)
+
+
+def sparmodus_lesen(c, jetzt=None):
+    jetzt = jetzt or time.time()
+    try:
+        d = json.loads(c.sparmodus_datei.read_text(encoding="utf-8"))
+        if d.get("an") and float(d.get("bis") or 0) > jetzt:
+            return {"an": True, "wege": [w for w in d.get("wege", []) if w in SPAR_WEGE], "bis": int(d["bis"]), "seit": d.get("seit")}
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return {"an": False, "wege": [], "bis": None}
+
+
+SPAR_WEGE = ("zurueckstellen", "modell", "effort")
+
+
+def sparmodus_schreiben(c, daten, jetzt=None):
+    """an=True: wege (Teilmenge von SPAR_WEGE) und bis ("5h" oder "woche" = Reset-Zeit des Fensters). Schreibt NUR sparmodus.json."""
+    jetzt = jetzt or time.time()
+    if daten.get("an") is not True:
+        neu = {"an": False, "wege": [], "bis": None, "seit": None, "geaendert": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(jetzt))}
+    else:
+        wege = [w for w in SPAR_WEGE if w in (daten.get("wege") or [])]
+        if not wege:
+            raise ValueError("kein Weg gewaehlt")
+        q = nutzung_claude(c.nutzung_claude) if c.nutzung_claude else {"zeilen": []}
+        z = {"5h": "5 Std", "woche": "Woche"}.get(daten.get("bis", "5h"))
+        bis = next((t["bis"] for t in q["zeilen"] if t["label"] == z and t.get("bis")), None)
+        if not q.get("bekannt") or not bis or bis <= jetzt:
+            raise ValueError("Reset-Zeit unbekannt (kein frischer Messwert)")
+        neu = {"an": True, "wege": wege, "bis": int(bis), "bis_text": time.strftime("%d.%m. %H:%M", time.localtime(bis)),
+               "seit": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(jetzt))}
+    c.zustand.mkdir(parents=True, exist_ok=True)
+    tmp = c.sparmodus_datei.with_name(c.sparmodus_datei.name + ".%d.tmp" % os.getpid())
+    tmp.write_text(json.dumps(neu, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, c.sparmodus_datei)
+    return sparmodus_lesen(c, jetzt)
+
+
+def nutzung_stand(c):
+    quellen = []
+    if c.nutzung_claude:
+        q = nutzung_claude(c.nutzung_claude)
+        if q["bekannt"]:
+            verlauf_merken(c)
+            try:
+                verlauf = json.loads(c.nutzung_verlauf.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                verlauf = []
+            jetzt = time.time()
+            for z in q["zeilen"]:
+                spalte, dauer = (1, 5 * 3600) if z["label"] == "5 Std" else (3, 7 * 86400)
+                z["prognose"], z["voll"] = prognose(verlauf, spalte, z.get("bis"), z["prozent"], jetzt, dauer)
+        quellen.append(q)
+    if c.nutzung_apify:
+        quellen.append(nutzung_apify(c.nutzung_apify))
+    return {"quellen": quellen, "sparmodus": sparmodus_lesen(c), "sparen_moeglich": bool(c.nutzung_claude)}
 
 
 def eintrag_aussen(cfg, e):
@@ -504,6 +672,8 @@ class Dienst(basis.Dienst):
             return self.senden(403, b"verboten: diese Adresse braucht den Link mit Schluessel\n")
         if pfad in ("/", "/index.html"):
             return self.seite()
+        if pfad == "/nutzung":
+            return self.antwort(200, nutzung_stand(self.cfg))
         if self.cfg.quelle and pfad == "/board.md":
             return self.quelle_lesen()
         if pfad == "/handy.html" and (self.cfg.seite / "handy.html").is_file():
@@ -531,7 +701,7 @@ class Dienst(basis.Dienst):
         c = self.cfg
         html = basis.seite_fuer_dienst((c.seite / "index.html").read_text(encoding="utf-8"), c.inbox if self.inbox else "")
         metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen), "board-assistent": c.assistent,
-                 "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if (c.weiter or c.quelle) else "", "board-quelle": "1" if c.quelle else "",
+                 "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if (c.weiter or c.quelle) else "", "board-quelle": "1" if c.quelle else "", "board-nutzung": "1" if (c.nutzung_claude or c.nutzung_apify) else "",
                  "board-archiv-erl": str(c.archiv_erl), "board-archiv-verw": str(c.archiv_verw), "board-archiv-tage": str(c.archiv_pruefen), "board-archiv": "auto" if c.archivieren else "lesen"}
         zusatz = "".join('<meta name="%s" content="%s">\n' % (n, escape(v, quote=True)) for n, v in metas.items() if v)
         html = html.replace("<head>", "<head>\n" + zusatz, 1)
@@ -746,6 +916,24 @@ class Dienst(basis.Dienst):
             status, antwort = weiter_aufruf(self.cfg, "/api/assistent", {})
         return self.antwort(200 if status == 200 else (status or 502), {"ok": status == 200, "fehler": antwort.get("fehler", "")})
 
+    def sparmodus_setzen(self):
+        """Aus der Maske: Sparmodus an/aus. Schreibt nur sparmodus.json (Einstellung [nutzung] sparmodus), sonst nichts."""
+        herkunft = self.headers.get("Origin")
+        if not self.cfg.nutzung_claude or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
+            return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
+        try:
+            laenge = int(self.headers.get("Content-Length") or "-1")
+            if not 0 <= laenge <= 4096:
+                return self.senden(413, b"zu gross oder ohne Laenge\n", kopf={"Connection": "close"})
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            assert isinstance(daten, dict)
+            neu = sparmodus_schreiben(self.cfg, daten)
+        except (ValueError, AssertionError) as f:
+            return self.antwort(400, {"ok": False, "fehler": str(f) or "kein JSON-Objekt"})
+        except OSError as f:
+            return self.antwort(503, {"ok": False, "fehler": f.strerror or "Datei nicht erreichbar"})
+        return self.antwort(200, {"ok": True, "sparmodus": neu})
+
     def gesehen_melden(self):
         """Aus der Maske (Live-Modus): geoeffnete Karten oder "Alle als gesehen" an das echte Board, das Jonas' Stand fuehrt."""
         herkunft = self.headers.get("Origin")
@@ -774,6 +962,8 @@ class Dienst(basis.Dienst):
             return self.assistent_neu()
         if urlsplit(self.path).path == "/gesehen":
             return self.gesehen_melden()
+        if urlsplit(self.path).path == "/sparmodus":
+            return self.sparmodus_setzen()
         if not self.api_erlaubt() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
         if self.cfg.quelle:
@@ -976,6 +1166,12 @@ def starten(c):
         address_family = socket.AF_INET6 if ":" in c.host else socket.AF_INET
     if c.weiter:
         threading.Thread(target=weiter_schleife, args=(c,), daemon=True).start()
+    if c.nutzung_claude:
+        def verlauf_schleife():
+            while True:
+                verlauf_merken(c)
+                time.sleep(300)
+        threading.Thread(target=verlauf_schleife, daemon=True).start()
     return Server((c.host, c.port), klasse)
 
 

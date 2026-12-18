@@ -1314,6 +1314,7 @@
   // ueberleben das Neuzeichnen, wenn die KI inzwischen in die Datei schreibt.
   const entwurf = {};                    // id -> Text im Feld
   const wahlen = {};                     // id -> Auswahl der Entscheidungsliste
+  const schritte = {};                   // id -> Nummer der Möglichkeit, die im festen Antwortfeld gerade dran ist
   const VERLAUF_SICHTBAR = 8;
   const NOTIZ_TEXT_MAX = 2000;
   const PERSON_ZEILE = /^(\S[^:]{0,40}?)\s+\d{2}\.\d{2}\.\s+\d{2}:\d{2}\s+\(Board(?:, Notiz)?\):/;
@@ -1443,8 +1444,12 @@
     const sb = e.notiz ? standBox(e) : null, ns = sb ? notizStand(e) : null;
     // Steht die Frage schon im Kasten "Stand", zeigt der Antwortkasten sie nicht noch einmal (Jonas 15.12.: "3x der gleiche Text").
     const doppelt = !!(info && info.frage && ns && ns.art === "braucht" && ns.fuer.some(t => t.includes(info.frage.slice(0, 40))));
-    if (doppelt) inhalt.push(sb, frageBox(e, info, true));
-    else { if (info) inhalt.push(frageBox(e, info)); if (sb) inhalt.push(sb); }
+    let frageLeiste = null;
+    if (info) {
+      const fb = frageBox(e, info, doppelt);
+      frageLeiste = fb.bar;
+      if (doppelt) inhalt.push(sb, fb.box); else { inhalt.push(fb.box); if (sb) inhalt.push(sb); }
+    } else if (sb) inhalt.push(sb);
     if (e.notiz && verlaufZeilen(e).length) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
     inhalt.push(anhangBox(e));
     const haupt = el("div", {class: "dhaupt"},
@@ -1478,7 +1483,7 @@
     const mehr = el("details", {class: "dmehr"}, el("summary", {class: "dlabel", text: "Bearbeiten, verschieben, Status"}), haupt, klein);
     if (mehrOffen) mehr.open = true;
     inhalt.push(mehr);
-    if (!info) inhalt.push(notizBox(e));
+    inhalt.push(info ? frageLeiste : notizBox(e));
     const p = panel("", inhalt);
     p.classList.add("feld");
     p.setAttribute("aria-modal", "false");
@@ -1960,7 +1965,8 @@
   }
 
   function frageBox(e, info, ohneText) {
-    const box = el("div", {class: "fdbox"});
+    const box = el("div", {class: "fdbox"}), bar = el("div", {class: "fdbox nbox fdbar"});
+    let stepZeichne = () => {};
     const alter = fdAlter(e);
     box.append(el("div", {class: "dlabel"}, fdArt(info) === "ent" ? "Entscheiden" : "Selbst machen", " · ", ohneText ? "Deine Antwort" : "Frage an Dich", alter ? " · " : null, alter || null));
     if (info.frage && !ohneText) box.append(el("div", {class: "frage", text: info.frage}));
@@ -1982,6 +1988,7 @@
             const w = b.dataset.w;
             b.className = (w === wahl[p.schluessel] ? "an" : "") + (w === "nein" ? " nein" : "") + (w === p.empfWahl ? " empfk" : "");
           }
+          stepZeichne();
         };
         for (const w of werte) kn.append(el("button", {type: "button", "data-w": w, text: w, onclick: () => { wahl[p.schluessel] = wahl[p.schluessel] === w ? "" : w; zeichne(); }}));
         kn.append(anm);
@@ -1999,7 +2006,7 @@
     }
     const ta = notizFeld(e, info.liste.length ? "Zusatz für alle (optional)" : "Antwort oder Ergänzung (bei Passt freiwillig, bei Senden nötig)");
     ta.setAttribute("aria-label", "Antwort");
-    box.append(ta);
+    bar.append(el("div", {class: "dlabel", text: "Antwort"}));
     // Wer danach zuständig ist, weist der Assistent von selbst zu: kein Feld dafür.
     const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const kn = el("div", {class: "dhaupt"});
@@ -2044,8 +2051,31 @@
     kn.append(el("button", {type: "button", class: "nurnotiz", text: "💬 Nur Notiz senden", title: "Schreibt Deinen Text als Notiz (Rückfrage, Nachbessern, Info). Deine Auswahl bleibt stehen.", onclick: () => {
       notizSenden(e.id, ta.value, fehlt, ta);
     }}));
-    box.append(kn, fehlt);
-    return box;
+    if (info.liste.length) {
+      // Festes Antwortfeld: eine Möglichkeit nach der anderen, Tipp wählt und springt weiter, "Überspringen" lässt sie offen.
+      const n = info.liste.length, stepper = el("div", {class: "fdstep"});
+      stepZeichne = () => {
+        const i = schritte[e.id] = Math.max(0, Math.min(n - 1, schritte[e.id] || 0));
+        const p = info.liste[i], gewaehlt = info.liste.filter(q => wahl[q.schluessel]).length;
+        const gehe = (j) => { schritte[e.id] = j; stepZeichne(); };
+        const werte = p.optionen.length ? p.optionen : [["ja", ""], ["nein", ""]];
+        const wahlKn = el("div", {class: "fdopts" + (p.optionen.length ? " lang" : "")}, werte.map(([w, t]) => el("button", {type: "button", "data-w": w,
+          class: (w === wahl[p.schluessel] ? "an" : "") + (w === "nein" ? " nein" : "") + (w === p.empfWahl ? " empfk" : ""),
+          onclick: () => { const ein = wahl[p.schluessel] !== w; wahl[p.schluessel] = ein ? w : ""; p._zeichne(); if (ein && i < n - 1) gehe(i + 1); }},
+          el("b", {text: w}), t ? el("span", {text: " " + t}) : null)));
+        stepper.replaceChildren(
+          el("div", {class: "fdstepkopf"},
+            el("button", {type: "button", class: "fdpfeil", "aria-label": "Vorige Möglichkeit", text: "‹", disabled: i === 0, onclick: () => gehe(i - 1)}),
+            el("span", {class: "fdstepnr"}, el("b", {translate: "no", text: p.schluessel}), " · " + (i + 1) + " von " + n + " · " + gewaehlt + " gewählt"),
+            el("button", {type: "button", class: "fdpfeil", "aria-label": "Nächste Möglichkeit", text: "›", disabled: i === n - 1, onclick: () => gehe(i + 1)}),
+            el("button", {type: "button", class: "fdskip", text: "Überspringen", disabled: i === n - 1, title: "Lässt diese Möglichkeit offen und zeigt die nächste", onclick: () => gehe(i + 1)})),
+          el("div", {class: "fdsteptext", translate: "no", text: p.text || ""}), wahlKn);
+      };
+      stepZeichne();
+      bar.append(stepper);
+    }
+    bar.append(ta, kn, fehlt);
+    return {box, bar};
   }
 
   // ------------------------------------------------------------------ Formular Neu / Bearbeiten
@@ -2282,6 +2312,62 @@
   function istOnline() { const a = onlineAlter(); return a !== null && a <= ONLINE_MIN && a > -3; }
   function ungelesen() { return claudeAn() ? cfg().kurz.filter(x => x.ungelesen) : []; }
 
+  // Nutzung der verwendeten KIs (nur mit Dienst und [nutzung] in board.toml): ruhige Anzeige am Fuß der Leiste.
+  const NUTZUNG_AN = !!dienstAngabe("board-nutzung");
+  function nutzZeit(bis) {
+    if (!bis) return "";
+    const d = new Date(bis * 1000), jetzt = new Date(), gleich = d.toDateString() === jetzt.toDateString();
+    return "bis " + (gleich ? "" : ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getDay()] + " " + zwei(d.getDate()) + "." + zwei(d.getMonth() + 1) + ". ") + zwei(d.getHours()) + ":" + zwei(d.getMinutes());
+  }
+  function nutzungZeichnen(d) {
+    const box = $("nutzbox");
+    if (!d || !d.quellen || !d.quellen.length) { box.hidden = true; return; }
+    box.replaceChildren(el("div", {class: "navtitel", text: "Nutzung"}), ...d.quellen.map(q => el("div", {class: "nutzq"},
+      el("span", {class: "nutzname", translate: "no", text: q.name}),
+      q.bekannt ? q.zeilen.map(z => el("div", {class: "nutzz" + (z.prozent >= 90 ? " voll" : z.prozent >= 70 ? " hoch" : "")},
+        el("span", {class: "nutzl", text: z.label}), el("span", {class: "nutzbalken", "aria-hidden": "true"}, (() => { const i = el("i"); i.style.width = Math.min(100, z.prozent) + "%"; return i; })()),
+        el("span", {class: "nutzp", text: z.prozent + " %"}), el("span", {class: "nutzb", text: z.text ? z.text + (z.bis ? ", " + nutzZeit(z.bis) : "") : nutzZeit(z.bis)}),
+        z.prognose ? el("span", {class: "nutzb nutzprog" + (z.voll ? " knapp" : ""), text: z.voll ? "voll ca. " + nutzZeit(z.voll).replace(/^bis /, "") : z.prognose}) : null))
+        : el("div", {class: "nutzz unbekannt"}, el("span", {class: "nutzp", text: "unbekannt"}),
+            el("span", {class: "nutzb", text: q.alter_min != null ? "letzter Messwert vor " + q.alter_min + " Min" : "keine Messung"})))),
+      d.sparen_moeglich ? sparBereich(d.sparmodus || {an: false}) : null);
+    box.hidden = false;
+    const sp = d.sparmodus || {an: false}, sb = $("sparBtn");
+    sb.hidden = !sp.an;
+    if (sp.an) { sb.textContent = "Sparmodus bis " + nutzZeit(sp.bis).replace(/^bis /, ""); sb.title = "Sparmodus ist an: " + sp.wege.map(w => SPAR_NAMEN[w]).join(", "); }
+  }
+  const SPAR_NAMEN = {zurueckstellen: "Karten nach dem Reset", modell: "Günstigeres Modell", effort: "Weniger Aufwand"};
+  const SPAR_TEXT = {zurueckstellen: "Nicht dringende Karten erst nach dem Reset", modell: "Günstigeres Modell (Sonnet, ohne Berater)", effort: "Weniger Aufwand (mittel statt hoch)"};
+  let sparWahl = {wege: ["zurueckstellen", "modell", "effort"], bis: "5h", offen: false};
+  function sparBereich(sp) {
+    const kopf = el("div", {class: "navtitel sparkopf"}, "Sparmodus", sp.an ? el("span", {class: "sparan", text: "an bis " + nutzZeit(sp.bis).replace(/^bis /, "")}) : null);
+    if (sp.an) return el("div", {class: "spar"}, kopf, el("div", {class: "nutzb"}, sp.wege.map(w => SPAR_NAMEN[w]).join(", ")),
+      el("button", {type: "button", class: "sparknopf", text: "Sparmodus beenden", onclick: () => sparSenden({an: false})}));
+    const d = el("details", {class: "spar"}, el("summary", {class: "navtitel sparkopf", text: "Sparmodus"}));
+    d.open = sparWahl.offen;
+    d.addEventListener("toggle", () => { sparWahl.offen = d.open; });
+    d.append(...Object.keys(SPAR_TEXT).map(w => el("label", {class: "sparwahl"},
+      el("input", {type: "checkbox", checked: sparWahl.wege.includes(w), onchange: (ev) => { sparWahl.wege = ev.target.checked ? [...sparWahl.wege, w] : sparWahl.wege.filter(x => x !== w); }}), " " + SPAR_TEXT[w])),
+      el("label", {class: "sparwahl"}, "Bis zum Reset: ", el("select", {onchange: (ev) => { sparWahl.bis = ev.target.value; }},
+        el("option", {value: "5h", text: "5-Stunden-Fenster", selected: sparWahl.bis === "5h"}), el("option", {value: "woche", text: "Woche", selected: sparWahl.bis === "woche"}))),
+      el("button", {type: "button", class: "sparknopf", text: "Sparmodus einschalten", onclick: () => sparSenden({an: true, wege: sparWahl.wege, bis: sparWahl.bis})}));
+    return d;
+  }
+  async function sparSenden(daten) {
+    try {
+      const r = await fetch("sparmodus", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(daten)});
+      const a = await r.json();
+      if (!r.ok || !a.ok) throw new Error(a.fehler || "Fehler");
+      nutzungHolen();
+    } catch (err) { hinweis("Sparmodus: " + err.message); }
+  }
+  $("sparBtn").addEventListener("click", () => { $("kopf").classList.add("auf"); $("nutzbox").scrollIntoView({block: "nearest"}); });
+  async function nutzungHolen() {
+    if (!NUTZUNG_AN) return;
+    try { const r = await fetch("nutzung", {cache: "no-store"}); nutzungZeichnen(r.ok ? await r.json() : null); } catch (err) { /* ruhig bleiben */ }
+  }
+  if (NUTZUNG_AN) { nutzungHolen(); setInterval(nutzungHolen, 120000); }
+
   function renderClaude() {
     const b = $("claudeBtn");
     if (!claudeAn()) { b.hidden = true; return; }
@@ -2496,8 +2582,12 @@
     return neu.slice(0, 3).map(x => {
       const a = x.antworten[x.antworten.length - 1];
       const ref = x.karte && zustand.m.eintraege.find(e => e.id === x.karte);
+      // Die ganze Antwort zeigen (nicht abgeschnitten); lange Antworten zunächst auf 4 Zeilen, mit „mehr“ aufklappbar.
+      const lang = a.text.length > 200, antwort = el("div", {class: "bantwort" + (lang ? " eingeklappt" : "")}, mitLinks(a.text.trim()));
+      const mehr = lang ? el("button", {type: "button", class: "bmehr", "aria-expanded": "false", text: "mehr",
+        onclick: (ev) => { const zu = antwort.classList.toggle("eingeklappt"); ev.currentTarget.textContent = zu ? "mehr" : "weniger"; ev.currentTarget.setAttribute("aria-expanded", zu ? "false" : "true"); }}) : null;
       return el("div", {class: "banner claude"},
-        el("div", {class: "btext"}, el("b", {text: KI_ANZEIGE + " antwortet"}), " auf „" + abk(x.text, 60) + "“: ", mitLinks(abk(a.text.replace(/\n/g, " "), 280))),
+        el("div", {class: "btext"}, el("b", {text: KI_ANZEIGE + " antwortet"}), " auf „" + abk(x.text, 60) + "“:", antwort, mehr),
         el("button", {type: "button", text: "Gelesen", onclick: () => kurzGelesen(x.id)}),
         el("button", {type: "button", text: "Antworten", onclick: () => kurzFenster(x.karte)}),
         ref ? el("button", {type: "button", text: "Zur Karte", onclick: () => detail(ref.id)}) : null);

@@ -7,9 +7,9 @@
   "jährlich": "yearly",
   "Tag": "day",
   "Tage": "days",
-  "Woche": "week",
+  "Woche": "Week",
   "Wochen": "weeks",
-  "Monat": "month",
+  "Monat": "Month",
   "Monate": "months",
   "Jahr": "year",
   "Jahre": "years",
@@ -521,9 +521,35 @@
   "Aufgabe": "Task",
   "Heute": "Today",
   "Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.": "Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay.",
-  "Für Claude Code auf Deinem Rechner, im Ordner der Board-Datei. Die Maske selbst baut keine Verbindung auf: ": "For Claude Code on your computer, in the folder of the board file. The board itself builds no connection: "
+  "Für Claude Code auf Deinem Rechner, im Ordner der Board-Datei. Die Maske selbst baut keine Verbindung auf: ": "For Claude Code on your computer, in the folder of the board file. The board itself builds no connection: ",
+  "Überspringen": "Skip",
+  "Vorige Möglichkeit": "Previous option",
+  "Nächste Möglichkeit": "Next option",
+  "Lässt diese Möglichkeit offen und zeigt die nächste": "Leaves this option open and shows the next one",
+  "Nutzung": "Usage",
+    "mehr": "more",
+    "weniger": "less",
+    "Sparmodus": "Saver mode",
+    "Karten nach dem Reset": "Cards after the reset",
+    "Günstigeres Modell": "Cheaper model",
+    "Weniger Aufwand": "Less effort",
+    "Sparmodus einschalten": "Turn saver mode on",
+    "Sparmodus beenden": "End saver mode",
+    "Bis zum Reset: ": "Until reset: ",
+    "5-Stunden-Fenster": "5-hour window",
+    "Nicht dringende Karten erst nach dem Reset": "Non-urgent cards only after the reset",
+    "Günstigeres Modell (Sonnet, ohne Berater)": "Cheaper model (Sonnet, no advisor)",
+    "Weniger Aufwand (mittel statt hoch)": "Less effort (medium instead of high)",
+    "reicht bis Reset": "lasts until reset",
+    "Prognose braucht noch Messwerte": "forecast needs more readings",
+  "unbekannt": "unknown",
+  "keine Messung": "no measurement",
+  "5 Std": "5 h"
  },
  "muster": [
+  ["Sparmodus bis ((?:[A-Z][a-z] )?(?:\\d\\d\\.\\d\\d\\. )?\\d\\d:\\d\\d)", "Saver mode until $1"],
+  ["an bis ((?:[A-Z][a-z] )?(?:\\d\\d\\.\\d\\d\\. )?\\d\\d:\\d\\d)", "on until $1"],
+  ["voll ca\\. ((?:[A-Z][a-z] )?(?:\\d\\d\\.\\d\\d\\. )?\\d\\d:\\d\\d)", "full about $1"],
   [
    "(.+?) ist (online|offline)\\. Antippen: Kurznachricht an (.+?) schreiben\\. Herzschlag (.+?)\\. Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug\\.",
    "$1 is $2. Tap to write a quick note to $3. Heartbeat $4. Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay."
@@ -771,6 +797,18 @@
   [
    "seit (\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?)",
    "since $1"
+  ],
+  [
+   " ?· (\\d+) von (\\d+) · (\\d+) gewählt",
+   " · $1 of $2 · $3 chosen"
+  ],
+  [
+   "letzter Messwert vor (\\d+) Min",
+   "last reading ($1) min ago"
+  ],
+  [
+   "bis ((?:[A-Z][a-z] )?(?:\\d\\d\\.\\d\\d\\. )?\\d\\d:\\d\\d)",
+   "until $1"
   ]
  ]
 }

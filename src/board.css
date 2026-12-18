@@ -261,6 +261,9 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 /* Claude-Anbindung */
 .banner.claude { border-color: var(--akzent); display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .banner.claude .btext { flex: 1 1 100%; overflow-wrap: anywhere; }
+.bantwort { white-space: pre-line; margin-top: 2px; }
+.bantwort.eingeklappt { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.banner .bmehr { min-height: 32px; padding: 3px 10px; margin-top: 4px; font-size: 13px; }
 .cstatus { display: flex; align-items: center; gap: 7px; font-size: 13.5px; margin: 8px 0; }
 .cpunkt { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--leise); flex: none; }
 .cpunkt.on { background: var(--gruen); border-color: var(--gruen); }
@@ -503,3 +506,44 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
 .panel.feld > .nbox .dhaupt { margin: 0; flex-wrap: nowrap; }
 .panel.feld > .nbox .fehltext { width: 100%; }
 @media (max-width: 699px) { .panel.feld > .nbox { margin: auto -14px 0; padding-left: 14px; padding-right: 14px; } }
+
+.panel.feld > .fdbar { max-height: 52vh; overflow-y: auto; gap: 6px; padding-top: 6px; }
+.fdbar .fdstep { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
+.fdstepkopf { display: flex; align-items: center; gap: 6px; }
+.fdstepnr { flex: 1 1 auto; font-size: 14px; min-width: 0; }
+.fdbar .fdpfeil { width: 40px; min-width: 40px; min-height: 40px; padding: 0; font-size: 22px; line-height: 1; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); }
+.fdbar .fdpfeil:disabled, .fdbar .fdskip:disabled { opacity: .4; }
+.fdbar .fdskip { min-height: 40px; padding: 6px 12px; font-size: 14px; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); white-space: nowrap; }
+.fdsteptext { font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fdopts { display: flex; flex-wrap: wrap; gap: 6px; }
+.fdopts button { min-height: 40px; min-width: 56px; padding: 4px 12px; font-size: 15px; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); text-align: left; }
+.fdopts.lang { flex-direction: column; flex-wrap: nowrap; }
+.nutzung { padding-top: 10px; min-width: 0; box-sizing: border-box; padding-right: 4px; }
+.nutzq { margin-top: 6px; font-size: 12.5px; color: var(--leise); }
+.nutzname { font-weight: 600; color: var(--text); display: block; margin-bottom: 2px; }
+.nutzz { display: grid; grid-template-columns: 3.3em minmax(0, 1fr) auto; column-gap: 8px; align-items: center; line-height: 1.5; }
+.nutzz .nutzb { grid-column: 2 / 4; font-size: 11.5px; margin: -2px 0 3px; }
+.nutzbalken { height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.nutzbalken i { display: block; height: 100%; background: var(--akzent); opacity: .7; border-radius: 3px; }
+.nutzz.hoch .nutzbalken i { background: var(--gelb); opacity: 1; }
+.nutzz.voll .nutzbalken i { background: var(--rot); opacity: 1; }
+.nutzz .nutzp { font-variant-numeric: tabular-nums; text-align: right; }
+.nutzz.unbekannt { display: block; }
+.nutzprog.knapp { color: var(--rot); font-weight: 600; }
+.spar { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rand); font-size: 12.5px; color: var(--leise); }
+.sparkopf { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 28px; }
+.sparan { font-size: 11.5px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--gelb) 40%, var(--karte)); border-radius: 8px; padding: 1px 8px; }
+.sparwahl { display: flex; align-items: flex-start; gap: 6px; padding: 6px 0; font-size: 13px; color: var(--text); min-height: 32px; }
+.sparwahl input[type=checkbox] { width: 20px; height: 20px; flex: none; margin: 0; }
+.sparwahl select { font: inherit; font-size: 13px; }
+.sparknopf { font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; margin-top: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--akzent); background: var(--karte); color: var(--text); cursor: pointer; }
+.sparbtn { font: inherit; font-size: 13px; font-weight: 600; min-height: 36px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--gelb); background: color-mix(in srgb, var(--gelb) 30%, var(--karte)); color: var(--text); cursor: pointer; }
+.fdopts.lang { gap: 4px; }
+.fdopts.lang button { width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; }
+.fdopts button.empfk { border-color: var(--akzent); color: var(--akzent); }
+.fdopts button.an { background: var(--akzent); border-color: var(--akzent); color: var(--aufakzent); font-weight: 700; }
+.fdopts button.an.nein { background: var(--rot); border-color: var(--rot); color: #fff; }
+.panel.feld > .fdbar .dhaupt { flex-wrap: wrap; flex: 1 1 100%; gap: 6px; }
+.panel.feld > .fdbar .dhaupt button { padding: 8px 11px; font-size: 14px; }
+.panel.feld > .fdbar textarea:not(:focus):placeholder-shown { height: 40px; min-height: 40px; }
+.panel.feld > .fdbar textarea { flex: 1 1 100%; }

@@ -211,6 +211,35 @@ async function main() {
   // Frage beantworten: Rest wie empfohlen, Alle senden
   await klick('.karte[data-id="d4e5f6"]');
   await bis("document.querySelectorAll('.entliste .ent').length === 3");
+  // Festes Antwortfeld an der Fragekarte: durchklicken und ueberspringen
+  const barMass = "(() => { const b = document.querySelector('.panel.feld > .fdbar'); if (!b) return null; const r = b.getBoundingClientRect(); return {pos: getComputedStyle(b).position, unten: Math.round(window.innerHeight - r.bottom), hoch: Math.round(r.height), breit: Math.round(r.width), st: (b.querySelector('.fdstepnr') || {}).textContent || ''}; })()";
+  for (const [name, w, h, mob] of [["pc", 1280, 800, false], ["handy", 412, 800, true]]) {
+    await groesse(w, h, mob); await warte(300);
+    await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3"); await warte(200);
+    await ev("document.querySelector('.panel').scrollTop = 0");
+    let m = await ev(barMass);
+    pruefe(name + ": Fragekarte hat das feste Antwortfeld unten (sticky, am Rand)", !!m && m.pos === "sticky" && m.unten <= 2 && m.hoch < h * 0.65, JSON.stringify(m));
+    pruefe(name + ": Antwortfeld startet bei E1 von 3", !!m && /^E1 · 1 von 3 · 0 gewählt/.test(m.st), JSON.stringify(m));
+    await foto(name + "_frage_antwortfeld");
+    await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'b').click()");
+    m = await ev(barMass);
+    pruefe(name + ": Tipp wählt E1=b und springt zu E2", /^E2 · 2 von 3 · 1 gewählt/.test(m.st) && await ev("document.querySelector('.entliste .ent .entkn button.an').dataset.w === 'b'"), JSON.stringify(m));
+    await ev("document.querySelector('.fdskip').click()");
+    m = await ev(barMass);
+    pruefe(name + ": Überspringen lässt E2 offen und zeigt E3, dort gesperrt", /^E3 · 3 von 3 · 1 gewählt/.test(m.st) && await ev("document.querySelector('.fdskip').disabled === true && document.querySelectorAll('.entliste .ent.ok').length === 1"), JSON.stringify(m));
+    await foto(name + "_frage_ueberspringen");
+    await ev("document.querySelector('.fdpfeil').click()"); await ev("document.querySelector('.fdpfeil').click()");
+    m = await ev(barMass);
+    pruefe(name + ": Pfeil zurück erreicht E1 wieder", /^E1 · 1 von 3/.test(m.st), JSON.stringify(m));
+    await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'b').click()");  // abwaehlen
+    await ev("document.querySelector('.panel').scrollTop = 99999");
+    m = await ev(barMass);
+    pruefe(name + ": Antwortfeld bleibt beim Scrollen unten stehen", !!m && m.unten <= 2, JSON.stringify(m));
+    await ev("document.querySelector('.zu-btn').click()"); await warte(300);
+  }
+  await groesse(1280, 800, false); await warte(300);
+  await klick('.karte[data-id="d4e5f6"]');
+  await bis("document.querySelectorAll('.entliste .ent').length === 3");
   await ev("[...document.querySelectorAll('.entkn button')].find(b => b.dataset.w === 'a').click()");
   await klickText(".fdbox button", "Rest wie empfohlen");
   await ev("document.querySelector('.entkn input').value = 'aber günstig'");
@@ -360,11 +389,21 @@ async function main() {
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   // Claude antwortet: Herzschlag + Antwort in die Datei (so wie die Claude-Code-Sitzung)
   fs.writeFileSync(BOARD, datei().replace(/^(Inbox: inbox)$/m, "$1\nClaude online: " + jetzt())
-    .replace(kz, kz + "\n  Claude " + jetzt() + ": Geprüft, drei Pflanzen fehlen. Steht jetzt in der Karte.\n  Zweite Zeile mit Details."));
+    .replace(kz, kz + "\n  Claude " + jetzt() + ": Geprüft, drei Pflanzen fehlen. Steht jetzt in der Karte.\n  Zweite Zeile mit Details, die so lang ist, dass die Anzeige sie früher nach 280 Zeichen abgeschnitten hat: Wir tragen Basilikum, Thymian, Petersilie, Schnittlauch, Rosmarin, Salbei, Oregano und Minze ein, prüfen die Mengen noch einmal gegen die Einkaufsliste und melden uns, sobald alles drin ist. Letzter Satz ENDEMARKE."));
   pruefe("Claude: Online-Anzeige und „1 neu“", await bis("document.getElementById('claudeBtn').textContent === 'Kurz an Assistent · 1'", 9000),
     await ev("document.getElementById('claudeBtn').textContent"));
   pruefe("Claude: Antwort erscheint als Hinweis oben", await ev("[...document.querySelectorAll('.banner.claude')].some(b => b.textContent.includes('drei Pflanzen fehlen'))"));
+  pruefe("Claude: lange Antwort steht vollständig im Hinweis (nicht abgeschnitten) und ist aufklappbar",
+    await ev("(() => { const b = document.querySelector('.banner.claude .bantwort'); return !!b && b.textContent.includes('ENDEMARKE') && b.classList.contains('eingeklappt') && !!document.querySelector('.banner.claude .bmehr'); })()"));
   await foto("pc_claude_antwort_hell");
+  await groesse(412, 800, true); await warte(400);
+  await foto("handy_claude_antwort_zu");
+  await ev("document.querySelector('.banner.claude .bmehr').click()"); await warte(200);
+  pruefe("Claude (Handy): „mehr“ klappt die ganze Antwort auf, ohne waagerechte Scrollleiste",
+    await ev("(() => { const b = document.querySelector('.banner.claude .bantwort'); return !b.classList.contains('eingeklappt') && b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth && document.querySelector('.banner.claude .bmehr').textContent === 'weniger'; })()"));
+  await foto("handy_claude_antwort_auf");
+  await ev("document.querySelector('.banner.claude .bmehr').click()");
+  await groesse(1280, 800, false); await warte(300);
   await farbe(true); await warte(200); await foto("pc_claude_antwort_dunkel"); await farbe(false);
   await ev("[...document.querySelectorAll('.banner.claude button')].find(b => b.textContent === 'Gelesen').click()"); await warte(1200);
   const nachG = datei().split("\n"), iG = nachG.findIndex(z => z.endsWith("^" + kid));
@@ -688,6 +727,55 @@ async function main() {
   const fremd = ereignisse.filter(e => e.method === "Network.requestWillBeSent").map(e => e.params.request.url)
     .filter(u => !u.startsWith("file:") && !u.startsWith("data:") && !u.startsWith("blob:") && !u.startsWith("about:") && !u.startsWith(dienstUrl) && u !== statikUrl);
   pruefe("Keine Netzanfragen außer Datei und eigenem Dienst", !fremd.length, fremd.join(", "));
+
+  // ---------------- Nutzung der KIs (board_dienst.py, [nutzung]): ruhige Anzeige am Fuß der Leiste, Prognose, Sparmodus
+  {
+    const jetztS = Math.floor(Date.now() / 1000), stand = path.join(TMP, "ratelimit_stand.json"), toml = path.join(TMP, "nutzung.toml"), PORT_N = 8807;
+    const SPAR = path.join(TMP, "spar.json"), ZUST = path.join(TMP, "zustand_n"), fw = (p) => p.replace(/\\/g, "/");
+    const schreibe = (alterMin) => fs.writeFileSync(stand, JSON.stringify({gemessen_epoch: jetztS - alterMin * 60, five_hour: {prozent: 17, resets_at: jetztS + 3 * 3600}, seven_day: {prozent: 76, resets_at: jetztS + 2 * 86400}}));
+    schreibe(5);
+    fs.mkdirSync(ZUST, {recursive: true});
+    fs.writeFileSync(path.join(ZUST, "nutzung_verlauf.json"), JSON.stringify([[jetztS - 35 * 60, 2, jetztS + 3 * 3600, 76, jetztS + 2 * 86400]]));   // 5 Std: 2 % -> 17 % in 30 Min, wäre vor dem Reset voll; Woche: gleichbleibend 76 %
+    fs.writeFileSync(toml, ['datei = "' + fw(BOARD) + '"', "port = " + PORT_N, 'personen = ["Anna", "Ben"]', 'zustand = "' + fw(ZUST) + '"',
+      "[nutzung]", 'claude = "' + fw(stand) + '"', 'sparmodus = "' + fw(SPAR) + '"', ""].join("\n"));
+    const nd = spawn("python", [path.join(WURZEL, "werkzeuge", "board_dienst.py"), "--einstellungen", toml], {stdio: "ignore"});
+    const nUrl = "http://127.0.0.1:" + PORT_N + "/";
+    let da = false;
+    for (let i = 0; i < 50 && !da; i++) { await warte(200); try { da = (await fetch(nUrl + "nutzung")).ok; } catch (e) { /* noch nicht */ } }
+    pruefe("Nutzung: Dienst liefert /nutzung", da);
+    if (da) {
+      const roh = await (await fetch(nUrl + "nutzung")).json(), z5 = roh.quellen[0].zeilen[0], z7 = roh.quellen[0].zeilen[1];
+      pruefe("Nutzung: Prognose 5 Std = voll vor dem Reset, Woche reicht bis Reset", typeof z5.voll === "number" && z5.voll < jetztS + 3 * 3600 && /^voll ca\./.test(z5.prognose) && z7.voll === null && /reicht bis Reset/.test(z7.prognose), JSON.stringify([z5, z7]));
+      pruefe("Nutzung: Sparmodus ohne Herkunft (Origin) wird abgelehnt, Datei bleibt aus", (await fetch(nUrl + "sparmodus", {method: "POST", body: JSON.stringify({an: true, wege: ["modell"]})})).status === 403 && !fs.existsSync(SPAR));
+      await groesse(1280, 800, false); await geh(nUrl); await bis("document.querySelector('#nutzbox') && !document.querySelector('#nutzbox').hidden");
+      const sicht = await ev("(() => { const b = document.querySelector('#nutzbox'); return {t: b.innerText.replace(/\\s+/g, ' '), ph: [...b.querySelectorAll('.nutzbalken i')].map(i => i.style.width)}; })()");
+      pruefe("Nutzung (PC): 5 Std 17 %, Woche 76 %, je mit Rücksetzzeit", /Claude/.test(sicht.t) && /(5 Std|5 h) 17 %/.test(sicht.t) && /(Woche|Week) 76 %/.test(sicht.t) && (sicht.t.match(/(bis|until) /g) || []).length >= 2 && sicht.ph.join() === "17%,76%", JSON.stringify(sicht));
+      pruefe("Nutzung (PC): Prognose „voll ca.“ beim 5-Stunden-Fenster, Woche reicht bis Reset", /(voll ca\.|full about) \d\d:\d\d/.test(sicht.t) && /(reicht bis Reset|lasts until reset)/.test(sicht.t), sicht.t);
+      pruefe("Nutzung: Sparmodus ist zu Beginn aus (kein Knopf im Kopf)", await ev("document.getElementById('sparBtn').hidden"));
+      await ev("document.querySelector('#nutzbox details.spar summary').click()"); await warte(150);
+      await ev("document.querySelector('#nutzbox').scrollIntoView({block: 'end'})"); await warte(200);
+      await foto("pc_nutzung");
+      await ev("document.querySelector('#nutzbox .sparknopf').click()");
+      pruefe("Sparmodus: Knopf im Kopf sichtbar, wenn an", await bis("!document.getElementById('sparBtn').hidden && /(bis|until)/.test(document.getElementById('sparBtn').textContent)", 6000), await ev("document.getElementById('sparBtn').textContent"));
+      const sp = fs.existsSync(SPAR) ? JSON.parse(fs.readFileSync(SPAR, "utf8")) : {};
+      pruefe("Sparmodus: schreibt nur sparmodus.json (an, drei Wege, bis = Reset des 5-Std-Fensters)", sp.an === true && sp.wege.join() === "zurueckstellen,modell,effort" && sp.bis === jetztS + 3 * 3600, JSON.stringify(sp));
+      await foto("pc_sparmodus_an");
+      await groesse(412, 800, true); await warte(400);
+      pruefe("Nutzung/Sparmodus (Handy 412): Knopf im Kopf sichtbar, keine waagerechte Scrollleiste", await ev("!document.getElementById('sparBtn').hidden && document.documentElement.scrollWidth <= innerWidth"));
+      await foto("handy_sparmodus_an");
+      await ev("document.getElementById('sparBtn').click()"); await warte(300);
+      await ev("document.querySelector('#nutzbox').scrollIntoView({block: 'start'})"); await warte(200);
+      await foto("handy_nutzung");
+      await ev("document.querySelector('#nutzbox .sparknopf').click()");
+      pruefe("Sparmodus: beenden schreibt an=false und blendet den Knopf aus", await bis("document.getElementById('sparBtn').hidden", 6000) && JSON.parse(fs.readFileSync(SPAR, "utf8")).an === false);
+      await groesse(1280, 800, false);
+      schreibe(60);
+      const alt = await (await fetch(nUrl + "nutzung")).json();
+      pruefe("Nutzung: Messwert älter als 45 Min gilt als unbekannt", alt.quellen[0].bekannt === false && alt.quellen[0].alter_min === 60, JSON.stringify(alt.quellen[0]));
+      pruefe("Sparmodus: ohne frischen Messwert (Reset unbekannt) kein Einschalten", await ev("fetch('sparmodus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({an: true, wege: ['modell']})}).then(r => r.status)") === 400);
+    }
+    nd.kill();
+  }
 
   await cdp("Browser.close").catch(() => {});
   dienst.kill();
