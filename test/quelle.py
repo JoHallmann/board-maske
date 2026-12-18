@@ -189,6 +189,29 @@ def main():
         AUFRUFE.clear()
         st = schreiben(lambda es: None, '"unbekannt"')[0]
         pruefe("Konflikt: veralteter Stand ergibt 412, nichts wird geschrieben", st == 412 and not AUFRUFE, (st, AUFRUFE))
+        # Einrichtung (Jonas 18.12.2026): gespeicherte Einstellungen muessen Neuladen UND Neustart des Dienstes ueberleben
+        st, txt0, kp0 = anfrage(PORT, "GET", "/board.md")
+        k0, es0, f0 = bf.lesen_text(txt0)
+        kn = [z for z in k0 if not z.startswith("> Projekte") and not z.startswith("> Namen")]
+        kn[kn.index("")] = "> Namen: Anna, Bernd"
+        kn.insert(kn.index("> Namen: Anna, Bernd") + 1, "> Projekte: haushalt, garten")
+        kn.insert(kn.index("> Projekte: haushalt, garten") + 1, "> Quest: Umzug (haushalt)")
+        kn += ["", "### Prompt", "Antworte kurz.", "Zweite Zeile."]
+        st = anfrage(PORT, "PUT", "/board.md", {"If-Match": kp0["ETag"], "Origin": "http://127.0.0.1:%d" % PORT, "Content-Type": "text/markdown"},
+                     bf.text_aus(kn, es0, f0).encode("utf-8"))[0]
+        pruefe("Einrichtung: Speichern wird angenommen", st == 204, st)
+
+        def einr_ok(txt):
+            k1 = bf.lesen_text(txt)[0]
+            return (bf.kopf_liste(k1, "Namen") == ["Anna", "Bernd"] and bf.kopf_liste(k1, "Projekte") == ["haushalt", "garten"]
+                    and "> Quest: Umzug (haushalt)" in k1 and "### Prompt" in k1 and "Antworte kurz." in k1)
+        pruefe("Einrichtung: nach dem Neuladen noch da (Namen, Projekte, Quest, Prompt)", einr_ok(anfrage(PORT, "GET", "/board.md")[1]))
+        dienst.kill()
+        dienst.wait()
+        dienst.stderr.close()
+        dienst = starten(toml, PORT)
+        pruefe("Einrichtung: nach Neustart des Dienstes noch da", einr_ok(anfrage(PORT, "GET", "/board.md")[1]))
+        pruefe("Einrichtung: Karten des echten Boards bleiben unberührt", "Fenster putzen" in anfrage(PORT, "GET", "/board.md")[1])
         zwei.shutdown()
         zwei.server_close()
         time.sleep(2)       # so lange hält der Dienst die letzte Antwort im Zwischenspeicher

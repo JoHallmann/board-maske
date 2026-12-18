@@ -153,7 +153,8 @@ async function main() {
     pruefe("Hochladen aus der Maske", await (async () => { for (let i = 0; i < 60; i++) { if (/Anhang: anhaenge\/[^\s]+\/liste\.txt \(Anna /.test(datei())) return true; await warte(100); } return false; })(), datei());
     pruefe("beide Anhänge an der Karte", await bis("document.querySelectorAll('.anh:not(.fehlt)').length === 2"));
     await c("Page.reload"); await bis("document.querySelectorAll('.karte').length > 0");
-    await ev("[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('+ Neu')).click()");
+    await ev("document.getElementById('menuBtn').click()"); await warte(150);
+    await ev("[...document.querySelectorAll('#menu button')].find(b => b.textContent.trim().startsWith('Neue Karte')).click()");
     pruefe("Personen und KIs aus den Einstellungen sind wählbar", await bis("['Ben', 'Claude', 'Laptop KI'].every(n => !!document.querySelector('.werwahl [data-wer=\"' + n + '\"]'))"),
       await ev("[...document.querySelectorAll('[data-wer]')].map(b => b.dataset.wer).join(', ')"));
     const fehler = ereignisse.filter(m => m.method === "Runtime.exceptionThrown" || (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !/404/.test(m.params.entry.text)));

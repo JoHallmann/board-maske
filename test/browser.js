@@ -65,6 +65,7 @@ async function main() {
     fs.writeFileSync(path.join(BILDER, name + ".jpg"), Buffer.from(r.data, "base64"));
   };
   const klick = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
+  const neuKarte = async () => { await ev("document.getElementById('menuBtn').click()"); await warte(150); await klickText("#menu button", "Neue Karte"); };
   const klickText = (sel, text) => ev(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find(x => x.textContent.trim().startsWith(${JSON.stringify(text)})); if (!e) return false; e.click(); return true; })()`);
   const datei = () => fs.readFileSync(BOARD, "utf8");
   const zwei = (n) => String(n).padStart(2, "0");
@@ -94,6 +95,22 @@ async function main() {
   pruefe("Leiste „Für Dich 1“", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('❓ Für Dich 1'))"));
   pruefe("Liste in einer Spalte, Gruppen Für Dich vor Offen", await ev("(() => { const g = [...document.querySelectorAll('#spalten .spalte')].filter(s => s.offsetParent); return g.length >= 2 && g[0].classList.contains('s-fuer') && new Set(g.map(s => Math.round(s.getBoundingClientRect().left))).size === 1; })()"));
   await foto("pc_board_hell");
+  // Abschnitte klappen per Tipp auf die ganze Überschrift auf und zu, mit Anzahl; die Wahl überlebt das Neuladen (Jonas 18.12., k4f21bc)
+  const klappPruefen = async (name) => {
+    const kopf = "document.querySelector('.klapp:has(.s-offen) .klappkopf')";
+    pruefe("Abschnitte (" + name + "): Offen hat Pfeil, Anzahl und ist standardmäßig offen", await ev("(() => { const k = " + kopf + "; return !!k && k.getAttribute('aria-expanded') === 'true' && /^\\d+$/.test(k.querySelector('.kanzahl').textContent) && k.querySelector('.pfeil').getBoundingClientRect().width >= 14 && k.getBoundingClientRect().height >= 40; })()"));
+    const breit = await ev("(() => { const k = " + kopf + ".getBoundingClientRect(), l = document.querySelector('.s-offen .liste').getBoundingClientRect(); return Math.abs(k.width - l.width) < 6; })()");
+    pruefe("Abschnitte (" + name + "): die ganze Überschriftszeile ist der Knopf", breit);
+    const kartenVor = await ev(kopf + ".querySelector('.kanzahl').textContent");
+    await ev(kopf + ".click()"); await warte(300);
+    pruefe("Abschnitte (" + name + "): Tipp klappt Offen zu, Karten nicht mehr sichtbar, Anzahl bleibt", await ev("(() => { const k = " + kopf + "; return k.getAttribute('aria-expanded') === 'false' && !document.querySelector('.s-offen .karte')?.offsetParent && k.querySelector('.kanzahl').textContent === '" + kartenVor + "'; })()"));
+    await foto(name + "_abschnitt_zu");
+    await ev("location.reload()"); await warte(600); await bis("document.readyState === 'complete' && document.querySelectorAll('.klappkopf').length > 3");
+    pruefe("Abschnitte (" + name + "): zugeklappt bleibt nach Neuladen", await ev("" + kopf + ".getAttribute('aria-expanded') === 'false'"));
+    await ev(kopf + ".click()"); await warte(300);
+    pruefe("Abschnitte (" + name + "): zweiter Tipp klappt wieder auf", await ev(kopf + ".getAttribute('aria-expanded') === 'true' && !!document.querySelector('.s-offen .karte')?.offsetParent"));
+  };
+  await klappPruefen("pc");
   await farbe(true); await warte(200); await foto("pc_board_dunkel"); await farbe(false);
 
   // Filter: Projekt-Chip, Suche
@@ -113,17 +130,19 @@ async function main() {
   pruefe("Seitenfeld zeigt Felder Status, Zuständig, Projekt, Frist, Dateien", await ev("[...document.querySelectorAll('.dfelder .fl')].map(x => x.textContent).join() === 'Status,Zuständig,Projekt,Frist,Dateien'"));
   await foto("pc_detail_hell");
   // Kompakte Kartenfelder (Menü): Chips statt fünf Zeilen; Höhe vorher/nachher, Wahl bleibt nach Neuladen
-  const kompaktPruefen = async (name, maxH) => {
-    const h0 = await ev("document.querySelector('.dfelder').getBoundingClientRect().height");
-    await ev("document.getElementById('menuBtn').click()"); await warte(150);
-    const gef = await klickText("#menu button", "Kartenfelder kompakt"); await warte(250);
+  const kompaktPruefen = async (name, maxH) => {      // seit 18.12. (E1 ja) sind die Chips der Standard, die Liste ist die Wahl im Menü
     const h1 = await ev("document.querySelector('.dfelder').getBoundingClientRect().height");
-    pruefe("Kartenfelder kompakt (" + name + "): Menüpunkt vorhanden, Felder deutlich niedriger", gef && h1 < h0 * 0.62 && h1 <= maxH, "Liste " + Math.round(h0) + " px, Chips " + Math.round(h1) + " px");
-    pruefe("Kartenfelder kompakt (" + name + "): alle fünf Felder als Chips, Beschriftung nur für Vorlesegeräte", await ev("document.querySelectorAll('.dfelder .dfeld').length === 5 && [...document.querySelectorAll('.dfelder .dfeld')].every(c => c.getBoundingClientRect().height <= 44) && document.documentElement.scrollWidth <= innerWidth"));
-    await foto(name + "_detail_kompakt");
+    pruefe("Kartenfelder (" + name + "): Chips sind der Standard", await ev("document.body.classList.contains('kompaktfelder')") && h1 <= maxH, "Chips " + Math.round(h1) + " px");
     await ev("document.getElementById('menuBtn').click()"); await warte(150);
-    await klickText("#menu button", "Kartenfelder als Liste"); await warte(250);
-    pruefe("Kartenfelder kompakt (" + name + "): zurück zur Liste", Math.abs((await ev("document.querySelector('.dfelder').getBoundingClientRect().height")) - h0) < 2);
+    const gef = await klickText("#menu button", "Kartenfelder als Liste"); await warte(250);
+    const h0 = await ev("document.querySelector('.dfelder').getBoundingClientRect().height");
+    pruefe("Kartenfelder (" + name + "): Menüpunkt „als Liste“ vorhanden, Chips deutlich niedriger", gef && h1 < h0 * 0.62, "Liste " + Math.round(h0) + " px, Chips " + Math.round(h1) + " px");
+    await foto(name + "_detail_liste");
+    await ev("document.getElementById('menuBtn').click()"); await warte(150);
+    await klickText("#menu button", "Kartenfelder kompakt"); await warte(250);
+    pruefe("Kartenfelder (" + name + "): alle fünf Felder als Chips, Beschriftung nur für Vorlesegeräte", await ev("document.querySelectorAll('.dfelder .dfeld').length === 5 && [...document.querySelectorAll('.dfelder .dfeld')].every(c => c.getBoundingClientRect().height <= 44) && document.documentElement.scrollWidth <= innerWidth + 1"));
+    pruefe("Kartenfelder (" + name + "): zurück zu den Chips", Math.abs((await ev("document.querySelector('.dfelder').getBoundingClientRect().height")) - h1) < 2);
+    await foto(name + "_detail_kompakt");
   };
   await kompaktPruefen("pc", 120);
   await ev("history.state && history.state.ebene ? history.back() : document.querySelector('.zu-btn').click()"); await warte(300);
@@ -156,7 +175,7 @@ async function main() {
   await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna')); localStorage.setItem('bm.sprache', JSON.stringify(localStorage.getItem('bm.sprache') ? JSON.parse(localStorage.getItem('bm.sprache')) : 'de'))");
   await geh(dienstUrl);
   pruefe("Dienst: Board lädt", await bis("document.querySelectorAll('.karte').length >= 7"));
-  pruefe("Dienst: Speicherstand zeigt PC", await ev("document.getElementById('speicherBtn').textContent.includes('PC')"));
+  pruefe("Dienst: Menü nennt den PC als Speicherort, oben keine Sicherungs- und Neu-Knöpfe mehr", await ev("(() => { document.getElementById('menuBtn').click(); const t = document.querySelector('#menu .mtext').textContent; const ok = t.includes('PC') && [...document.querySelectorAll('#menu button')].some(b => b.textContent.startsWith('Sicherung aller Karten')) && !document.getElementById('neuBtn') && document.getElementById('speicherBtn').hidden; document.getElementById('menuBtn').click(); return ok; })()"));
   pruefe("E5: Besuch legt Stand-Abschnitt und „Gesehen Anna“ in der Datei an", await bis("true", 10) && (await warte(1200), /\n### Board-Maske: Stand und Gesehen \(nicht bearbeiten\)\n(\^[0-9a-z]+ \d{4}-\d\d-\d\d \d\d:\d\d [0-9a-f]{8} \S+\n)+Gesehen Anna: ab \d{4}-\d\d-\d\d \d\d:\d\d blick /.test(datei())));
 
   // Abhaken einer einfachen und einer wiederkehrenden Aufgabe
@@ -267,13 +286,13 @@ async function main() {
   pruefe("Frage gilt danach als beantwortet", await ev("[...document.querySelectorAll('.chip')].some(c => c.textContent.startsWith('❓ Für Dich 0'))"));
 
   // Neue Aufgabe
-  await klick("#neuBtn"); await bis("document.querySelector('.panel form') !== null");
+  await neuKarte(); await bis("document.querySelector('.panel form') !== null");
   await ev(`(() => { const f = document.querySelector('.panel form'); const i = f.querySelectorAll('input'); i[0].value = 'Testaufgabe aus dem Browser'; i[1].value = 'garten'; f.querySelector('select[aria-label=Aufwand]').value = 'u30m'; f.requestSubmit(); })()`);
   await warte(1200);
   const neu = datei().split("\n").find(z => z.includes("Testaufgabe aus dem Browser")) || "";
   pruefe("Neue Aufgabe mit #projekt, aufwand, seit, ^id", /^- \[ \] Testaufgabe aus dem Browser #garten @Anna aufwand:u30m seit:\d{4}-\d{2}-\d{2} \^[0-9a-f]{6}$/.test(neu), neu);
   // ^1e3819 Fehler 3: beim Anlegen direkt an die KI geben, Wer per Knopf
-  await klick("#neuBtn"); await bis("document.querySelector('.panel form') !== null");
+  await neuKarte(); await bis("document.querySelector('.panel form') !== null");
   pruefe("1e3819: Formular zeigt Wer-Knöpfe (Anna markiert) und „An KI“", await ev("[...document.querySelectorAll('.werwahl button')].map(b => b.textContent + (b.classList.contains('an') ? '*' : '')).join(',').startsWith('Anna*,Ben,KI') && (document.querySelector('.knoepfe .anki') || {}).textContent === 'An KI'"),
     await ev("[...document.querySelectorAll('.werwahl button')].map(b => b.textContent).join(',')"));
   await foto("pc_neu_an_ki");
@@ -284,7 +303,7 @@ async function main() {
   pruefe("1e3819: Doppelklick auf „An KI“ legt nur einmal an", datei().split("\n").filter(z => z.includes("Für die KI angelegt")).length === 1);
   const neuKi = datei().split("\n").find(z => z.includes("Für die KI angelegt")) || "";
   pruefe("1e3819: „An KI“ legt mit @KI und allein:ja an", /^- \[ \] Für die KI angelegt @KI allein:ja seit:\d{4}-\d{2}-\d{2} \^[0-9a-f]{6}$/.test(neuKi), neuKi);
-  await klick("#neuBtn"); await bis("document.querySelector('.panel form') !== null");
+  await neuKarte(); await bis("document.querySelector('.panel form') !== null");
   await klickText(".werwahl button", "Ben");
   pruefe("1e3819: Wer-Knopf setzt den Namen ins Feld", await ev("document.querySelector('.panel input[aria-label=Wer]').value === 'Ben' && document.querySelector('.werwahl button.an').textContent === 'Ben'"));
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
@@ -404,6 +423,32 @@ async function main() {
   // Chat unten: Text, Anhang, Schalter „Karte daraus machen“, Verlauf-Knopf (Jonas 18.12.)
   pruefe("Chat: Leiste fest am unteren Rand, Verlauf-Knopf darin, Knopf im Kopf weg", await ev("(() => { const b = document.getElementById('chatbar'), r = b.getBoundingClientRect(); return !b.hidden && Math.abs(r.bottom - innerHeight) < 2 && b.contains(document.getElementById('claudeBtn')) && !document.querySelector('#kopf #claudeBtn'); })()"));
   await foto("pc_chat_ruhe");
+  // Jonas 18.12. (k2a0a00): die feste Leiste darf das Scrollen der Liste nicht einschränken
+  const wische = async (x, y) => {      // Finger von (x,y) 300 px nach oben ziehen, in kleinen Schritten
+    await c("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x, y}]});
+    for (let i = 1; i <= 15; i++) { await c("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x, y: y - i * 20}]}); await warte(16); }
+    await c("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+  };
+  const scrollPruefen = async (name, touch) => {
+    await ev("window.scrollTo(0, 0)"); await warte(200);
+    const p = await ev("(r => ({y: Math.round(r.top + 4), voll: document.documentElement.scrollHeight > innerHeight + 50, h: document.documentElement.scrollHeight, ih: innerHeight, y2: r.top}))(document.getElementById('chatbar').getBoundingClientRect())");
+    if (touch) await wische(4, p.y);
+    else await c("Input.dispatchMouseEvent", {type: "mouseWheel", x: 4, y: p.y, deltaX: 0, deltaY: 300});
+    await warte(600);
+    if (touch) {         // Gegenprobe: tut die Wischgeste überhaupt etwas, wenn sie mitten auf der Liste beginnt?
+      const y0 = await ev("window.scrollY");
+      await ev("window.scrollTo(0, 0)"); await warte(150);
+      await wische(200, 300); await warte(600);
+      p.kontrolle = await ev("window.scrollY"); p.leiste = y0;
+      await ev("window.scrollTo(0, 0)"); await warte(150);
+    }
+    pruefe("Chat (" + name + "): " + (touch ? "Wischen" : "Mausrad") + " über der Leiste scrollt die Liste dahinter", p.voll && (touch ? p.leiste > 60 : await ev("window.scrollY > 60")), "scrollY " + await ev("window.scrollY") + " " + JSON.stringify(p));
+    await ev("window.scrollTo(0, 1e6)"); await warte(250);
+    pruefe("Chat (" + name + "): letzter Eintrag liegt ganz über der Leiste", await ev("document.getElementById('spalten').getBoundingClientRect().bottom <= document.getElementById('chatbar').getBoundingClientRect().top + 1"));
+    pruefe("Chat (" + name + "): Seite nicht gesperrt (kein Scroll-Stopp, keine abgefangenen Ereignisse)", await ev("getComputedStyle(document.body).overflowY !== 'hidden' && getComputedStyle(document.getElementById('chatbar')).touchAction.includes('pan-y') || getComputedStyle(document.getElementById('chatbar')).touchAction === 'auto'"));
+    await ev("window.scrollTo(0, 0)"); await warte(150);
+  };
+  await scrollPruefen("PC", false);
   await ev("document.getElementById('chatText').focus()"); await warte(200);
   pruefe("Chat: beim Fokus erscheinen Schalter und Anhangszeile", await ev("!document.getElementById('chatextra').hidden"));
   await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Chat-Test mit Karte'; t.dispatchEvent(new Event('input')); document.getElementById('chatKarte').click(); })()`);
@@ -661,6 +706,38 @@ async function main() {
   pruefe("Archiv (v2): alte Erledigte stehen in board-Archiv.md und nicht mehr im Board", !nachArchiv.includes("^a0a001") && !nachArchiv.includes("^aa11bb") && archiv.includes("^a0a001") && archiv.includes("^aa11bb") && /^## Erledigt$/m.test(archiv),
     archiv.slice(0, 300));
   pruefe("Archiv (v2): Verworfenes nach 30 Tagen unter ## Verworfen im Archiv, Offenes bleibt", abschnitt(archiv, "ee33ff") === "Verworfen" && !archiv.includes("^a0a002") && nachArchiv.includes("^a0a002"));
+  // ---------------- v2 (^3a58b7, Jonas 18.12., k264c48): genannte Kartenkennungen sind Links
+  await ev(`(async () => { const r = await navigator.storage.getDirectory(); const fh = await r.getFileHandle("board.md"); const t = await (await fh.getFile()).text();
+    const neu = t.replace("## Offen\\n", "## Offen\\n- [ ] Verweis auf a0a002 und a0a003 #arbeit @Anna ^b1b1b1\\n  Anna 18.12. 10:00 (Board, Notiz): Siehe ^a0a001, dazu a0a003, aber nicht fe0099 und ^aaaaaa.\\n");
+    const w = await fh.createWritable(); await w.write(neu); await w.close(); return true; })()`);
+  pruefe("Kartenlink: Karte mit Verweisen erscheint", await bis(`document.querySelector('.karte[data-id="b1b1b1"]') !== null`, 12000));
+  pruefe("Kartenlink: Kennungen im Titel der Liste sind Links (ohne ^, nur existierende; ^ im Titel liest das Format als Kennung der Karte)", await ev(`[...document.querySelectorAll('.karte[data-id="b1b1b1"] .ktext a.kartenlink')].map(a => a.dataset.kid).join() === 'a0a002,a0a003'`));
+  await klick('.karte[data-id="b1b1b1"] .ktext a.kartenlink'); await warte(500);
+  pruefe("Kartenlink: Tipp im Listentitel öffnet die genannte Karte, nicht die eigene", await ev("document.querySelector('.dtext') && document.querySelector('.dtext').textContent.startsWith('Wartet auf den Saal')"));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await klick('.karte[data-id="b1b1b1"]'); await warte(500);
+  pruefe("Kartenlink: im Titel und in der Notiz (Verlauf); ^ immer, ohne ^ nur bei vorhandener Karte", await ev(`(() => { const k = (sel) => [...document.querySelectorAll(sel + ' a.kartenlink')].map(a => a.dataset.kid).join();
+    return k('.dtext') === 'a0a002,a0a003' && [k('.dnotiz'), k('.nstand')].some(x => x === 'a0a001,a0a003,aaaaaa') && document.querySelector('.panel').textContent.includes('fe0099'); })()`));
+  await foto("pc_kartenlink");
+  await ev(`[...document.querySelectorAll('.panel .dnotiz a.kartenlink, .panel .nstand a.kartenlink')].find(a => a.dataset.kid === 'a0a003').click()`); await warte(500);
+  pruefe("Kartenlink: Tipp in der Notiz öffnet die Karte (Wartet noch)", await ev("document.querySelector('.dtext').textContent.startsWith('Wartet noch')"));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await klick('.karte[data-id="b1b1b1"]'); await warte(400);
+  await ev(`[...document.querySelectorAll('.panel a.kartenlink')].find(a => a.dataset.kid === 'a0a001').click()`); await warte(900);
+  pruefe("Kartenlink: archivierte Karte öffnet sich aus dem Archiv, offen und nur lesend", await ev("[...document.querySelectorAll('.panel .archivkarte[open] summary')].some(s => s.textContent.includes('Uralt erledigt'))"));
+  await foto("pc_kartenlink_archiv");
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await klick('.karte[data-id="b1b1b1"]'); await warte(400);
+  await ev(`[...document.querySelectorAll('.panel a.kartenlink')].find(a => a.dataset.kid === 'aaaaaa').click()`); await warte(900);
+  pruefe("Kartenlink: unbekannte Kennung meldet sich ehrlich als nicht gefunden", await ev("document.querySelector('.panel').textContent.includes('gibt es weder im Board noch im Archiv')"));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await groesse(412, 800, true); await warte(400);
+  await klick('.karte[data-id="b1b1b1"]'); await warte(500);
+  pruefe("Handy: Kartenlinks im Titel, Antippfläche mindestens 24 px hoch, keine waagerechte Scrollleiste", await ev(`(() => { const a = document.querySelector('.panel .dtext a.kartenlink'); const r = a.getBoundingClientRect();
+    return r.height >= 24 && document.documentElement.scrollWidth <= innerWidth + 1; })()`));
+  await foto("handy_kartenlink");
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  await groesse(1280, 800, false); await warte(300);
   await tippe("#suche", "Winterreifen"); await warte(400);
   pruefe("Archiv (v2): Suche bietet „Auch im Archiv suchen“", await klickText("#spalten .banner button", "Auch im Archiv suchen")); await warte(800);
   pruefe("Archiv (v2): Archivsuche zeigt den Treffer nur lesend", await ev("[...document.querySelectorAll('.panel .archivkarte summary')].some(s => s.textContent.includes('Winterreifen'))"));
@@ -683,6 +760,8 @@ async function main() {
   pruefe("Handy: Claude-Knopf sichtbar", await ev("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').getBoundingClientRect().right <= innerWidth"));
   pruefe("Handy: Chat-Leiste unten, ohne waagerechten Rand, Liste bleibt erreichbar", await ev("(() => { const b = document.getElementById('chatbar').getBoundingClientRect(); const l = document.querySelector('.karte:last-of-type'); const hauptPad = parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom); return b.height <= 70 && b.right <= innerWidth && b.left >= 0 && hauptPad >= b.height && document.documentElement.scrollWidth <= innerWidth + 1; })()"));
   await foto("handy_chat_ruhe");
+  await scrollPruefen("Handy", true);
+  await klappPruefen("handy");
   await ev("document.getElementById('chatText').focus()"); await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Bitte aus dieser Nachricht eine Karte machen, mit einem etwas längeren Text, der in zwei Zeilen läuft.'; t.dispatchEvent(new Event('input')); document.getElementById('chatKarte').click(); })()`); await warte(300);
   pruefe("Handy: Chat offen, Leiste höchstens 190 px hoch und ohne waagerechten Rand", await ev("(() => { const b = document.getElementById('chatbar').getBoundingClientRect(); return b.height <= 190 && b.width <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; })()"));
   await foto("handy_chat_offen");

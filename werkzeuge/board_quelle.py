@@ -52,6 +52,29 @@ def stand_aus(text):
     return ""
 
 
+QUEST_ZEILE = re.compile(r"^(>\s*)?\**Quest\**\s*:", re.I)
+PROMPT_KOPF = re.compile(r"^###\s+Prompt\b", re.I)
+
+
+def einrichtung_aus(kopf):
+    """Die Einrichtung (Titel, Namen, Projekte, Quests, Prompt) aus den Kopfzeilen einer Board-Datei (Jonas 18.12.2026:
+    gespeicherte Einstellungen gingen im Live-Modus beim Neuladen verloren, weil der Kopf immer neu gebaut wird)."""
+    titel = next((z[2:].strip() for z in kopf if re.match(r"^#\s+", z)), "")
+    prompt, im = [], False
+    for z in kopf:
+        if PROMPT_KOPF.match(z):
+            im = True
+            continue
+        if im and re.match(r"^#{1,6}\s", z):
+            im = False
+        if im:
+            prompt.append(z)
+    while prompt and not prompt[-1].strip():
+        prompt.pop()
+    return {"titel": titel, "namen": bf.kopf_liste(kopf, "Namen"), "projekte": bf.kopf_liste(kopf, "Projekte"),
+            "quests": [re.sub(r"^>\s*", "", z).strip() for z in kopf if QUEST_ZEILE.match(z)], "prompt": prompt}
+
+
 class QuelleFehler(Exception):
     def __init__(self, status, text):
         super().__init__(text)
@@ -163,6 +186,17 @@ class Quelle:
         self.zustand.mkdir(parents=True, exist_ok=True)
         bf.atomar(self.stand_datei(), text.encode("utf-8"))
 
+    def einrichtung_laden(self):
+        try:
+            d = json.loads((self.zustand / "quelle_einrichtung.json").read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def einrichtung_speichern(self, d):
+        self.zustand.mkdir(parents=True, exist_ok=True)
+        bf.atomar(self.zustand / "quelle_einrichtung.json", json.dumps(d, indent=1, ensure_ascii=False).encode("utf-8"))
+
     def kurz_karte(self):
         try:
             return json.loads((self.zustand / "quelle_kurz.json").read_text(encoding="utf-8"))
@@ -176,17 +210,25 @@ class Quelle:
     # ------------------------------------------------------------ Lesen: Daten -> Markdown
 
     def synthese(self, d):
-        kopf = ["# Aufgaben", ""]
-        if self.namen:
-            kopf.append("> Namen: " + ", ".join(self.namen))
-        kopf.append("> Projekte: " + ", ".join(d.get("projekte") or []))
-        for q in (d.get("quests") or [])[:3]:
-            kopf.append("> Quest: %s (%s)" % (re.sub(r"[()]", "", str(q.get("name", ""))), ", ".join(q.get("projekte") or [])))
+        eig = self.einrichtung_laden()          # was Jonas in der Maske unter "Einrichtung" gespeichert hat, gilt vor dem Echtboard
+        kopf = ["# " + (eig.get("titel") or "Aufgaben"), ""]
+        namen = eig["namen"] if isinstance(eig.get("namen"), list) else self.namen
+        if namen:
+            kopf.append("> Namen: " + ", ".join(namen))
+        projekte = eig["projekte"] if isinstance(eig.get("projekte"), list) else (d.get("projekte") or [])
+        kopf.append("> Projekte: " + ", ".join(projekte))
+        if isinstance(eig.get("quests"), list):
+            kopf += ["> " + q for q in eig["quests"]]
+        else:
+            for q in (d.get("quests") or [])[:3]:
+                kopf.append("> Quest: %s (%s)" % (re.sub(r"[()]", "", str(q.get("name", ""))), ", ".join(q.get("projekte") or [])))
         kopf.append("> Claude: an")
         if self.inbox:
             kopf.append("> Inbox: " + self.inbox)
         if (d.get("assistent") or {}).get("laeuft"):       # Herzschlag: die Maske zeigt dann "Claude online"
             kopf.append("> Claude online: " + time.strftime("%Y-%m-%d %H:%M"))
+        if eig.get("prompt"):
+            kopf += ["", "### Prompt"] + list(eig["prompt"])
         kopf += self.kurz_zeilen(d)
         eintraege = [self.eintrag(e) for e in d["eintraege"]]
         text = bf.text_aus(kopf, eintraege, {s: [] for s in bf.STATUS})
@@ -256,7 +298,7 @@ class Quelle:
         """(Bytes, ETag, Neu) des Boards. Neu = Kennungen, die das echte Board fuer Jonas als neu fuehrt (board_gesehen.json
         dort, gleiche Zahl in beiden Boards); der ETag aendert sich auch, wenn nur das Neu wechselt."""
         d = self.daten(frisch)
-        schluessel = (self._gen, self.stand_laden(), json.dumps(self.kurz_karte(), sort_keys=True))
+        schluessel = (self._gen, self.stand_laden(), json.dumps(self.kurz_karte(), sort_keys=True), json.dumps(self.einrichtung_laden(), sort_keys=True))
         with self.sperre:
             if self._letzter and self._letzter[0] == schluessel:
                 return self._letzter[1], self._letzter[2], self._letzter[3]
@@ -301,6 +343,10 @@ class Quelle:
         if len(weg) > 1:
             raise QuelleFehler(409, "Abgelehnt: %d Karten sollten auf einmal entfernt werden. Entfernen geht nur einzeln." % len(weg))
         n = self.kurz_uebersetzen(ka, kn)
+        vor, nach = einrichtung_aus(ka), einrichtung_aus(kn)
+        geaendert = {k: nach[k] for k in nach if nach[k] != vor[k]}
+        if geaendert:                           # das echte Board kennt diese Felder nicht: hier dauerhaft merken
+            self.einrichtung_speichern(dict(self.einrichtung_laden(), **geaendert))
         for e in en:
             if e["id"] and e["id"] not in A:
                 n += self.karte_neu(e)

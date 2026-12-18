@@ -428,11 +428,13 @@
     const name = Q.name;   // nur abhaken, wenn der Lauf wirklich lief (ohne verbundenen Ordner morgen bzw. beim naechsten Laden erneut)
     archivieren(true).then((n) => { if (n !== null) LS.set("archivTag:" + name, heute()); }, () => {});
   }
-  async function archivSuchen() {
+  async function archivSuchen(kennung) {
+    kennung = typeof kennung === "string" ? kennung : "";
+    const suche = kennung ? "^" + kennung : zustand.suche.trim();
     let m;
     if (DIENST_QUELLE) {      // Live-Modus: das echte Board sucht in seinem Archiv (nur lesend), der Dienst gibt es als Markdown weiter
       try {
-        const r = await fetch("archiv?q=" + encodeURIComponent(zustand.suche.trim()), {cache: "no-store"});
+        const r = await fetch("archiv?" + (kennung ? "id=" : "q=") + encodeURIComponent(kennung || suche), {cache: "no-store"});
         if (!r.ok) throw new Error(((await r.text().catch(() => "")) || "Antwort " + r.status).trim().slice(0, 200));
         m = BM.lesen(await r.text());
       } catch (e) { hinweis("Archivsuche im echten Board geht gerade nicht: " + (e.message || e)); return; }
@@ -441,17 +443,17 @@
       if (!fh) { hinweis("Noch kein Archiv „" + BM.archivName(Q.name) + "“ im verbundenen Ordner."); return; }
       m = BM.lesen(await (await fh.getFile()).text());
     }
-    const q = zustand.suche.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const treffer = (DIENST_QUELLE ? m.eintraege : m.eintraege.filter(e => {
+    const q = suche.toLowerCase().split(/\s+/).filter(Boolean);
+    const treffer = (DIENST_QUELLE ? (kennung ? m.eintraege.filter(e => e.id === kennung) : m.eintraege) : m.eintraege.filter(e => {
       const heu = [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase();
       return q.every(w => heu.includes(w));
     })).slice(0, 50);
-    const inhalt = treffer.length ? treffer.map(e => el("details", {class: "archivkarte"},
+    const inhalt = treffer.length ? treffer.map(e => el("details", {class: "archivkarte", open: kennung ? true : false},
       el("summary", {}, el("span", {translate: "no", text: e.text}), " · ", e.status, (e.erledigt_am || e.verworfen_am ? " " + (e.erledigt_am || e.verworfen_am) : "") + " · ^" + e.id),
       e.beschreibung ? htmlEl("div", "md", mdHtml(e.beschreibung)) : null,
       e.notiz ? htmlEl("div", "md", mdHtml(e.notiz)) : null))
-      : [el("p", {text: "Im Archiv passt nichts zu „" + zustand.suche.trim() + "“."})];
-    ebeneZeigen(panel("Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen. " + (DIENST_QUELLE ? "Gesucht wird im Archiv des echten Boards (höchstens 50 Treffer)." : m.eintraege.length + " Karten im Archiv.")}), ...inhalt]));
+      : [el("p", {text: kennung ? "Die Karte ^" + kennung + " gibt es weder im Board noch im Archiv." : "Im Archiv passt nichts zu „" + suche + "“."})];
+    ebeneZeigen(panel(kennung ? "Archiv: Karte ^" + kennung : "Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen. " + (DIENST_QUELLE ? "Gesucht wird im Archiv des echten Boards (höchstens 50 Treffer)." : m.eintraege.length + " Karten im Archiv.")}), ...inhalt]));
   }
 
   // Fremde Aenderungen (z. B. Deine KI schreibt in die Datei) alle 4 Sekunden nachladen
@@ -659,6 +661,27 @@
   // Markdown in Notizen, Beschreibung und Wiki-Seiten (aus dem Original, ohne Inline-Stile wegen der CSP)
   const WIKI_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
   const wikiA = (n, a) => '<a href="#" class="wiki" data-wiki="' + esc(n.trim()) + '">' + a + "</a>";
+  // Kartenkennungen als Link: ^1a2b3c immer, 6 Hex-Zeichen ohne ^ nur, wenn es die Karte im Board gibt (Jonas 18.12.)
+  const KID_RE = /(^|[^\w^])(?:\^([0-9a-f]{6})\b|([0-9a-f]{6})\b)/g;
+  const kartenDa = (id) => !!(zustand.m && zustand.m.eintraege.some(x => x.id === id));
+  const kidA = (id, a) => '<a href="#" class="kartenlink" data-kid="' + id + '" title="Karte ^' + id + ' öffnen">' + a + "</a>";
+  function idText(text) {      // Klartext (Titel) als Bausteine: Kennungen werden Links
+    const aus = []; let ab = 0, m;
+    const re = new RegExp(KID_RE.source, "g");
+    while ((m = re.exec(String(text)))) {
+      const id = m[2] || m[3];
+      if (!m[2] && !kartenDa(id)) continue;
+      const von = m.index + m[1].length;
+      aus.push(String(text).slice(ab, von), el("a", {href: "#", class: "kartenlink", "data-kid": id, title: "Karte ^" + id + " öffnen", text: String(text).slice(von, m.index + m[0].length)}));
+      ab = m.index + m[0].length;
+    }
+    aus.push(String(text).slice(ab));
+    return aus;
+  }
+  function kartenOeffnen(id) {
+    if (kartenDa(id)) { detail(id); return; }
+    archivSuchen(id).catch(fehler);
+  }
   function mdInline(s) {
     const ph = [], halte = (h) => "\u0000" + (ph.push(h) - 1) + "\u0000";
     let t = esc(String(s).replace(/\u0000/g, ""));
@@ -672,6 +695,7 @@
       return txt;
     });
     t = t.replace(/\bhttps?:\/\/[^\s<>"\u0000]+[^\s<>".,;:!?)\]\u0000]/g, u => halte('<a class="lnk" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"));
+    t = t.replace(KID_RE, (m, vor, ka, bar) => { const id = ka || bar; return !id || (!ka && !kartenDa(id)) ? m : vor + halte(kidA(id, "^" + id)); });
     t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<b>$1</b>").replace(/~~([^~]+)~~/g, "<s>$1</s>");
     t = t.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![*\w])/g, "$1<i>$2</i>").replace(/(^|[^_\w])_([^_\s][^_]*?)_(?![_\w])/g, "$1<i>$2</i>");
     for (let i = 0; i < 3 && t.includes("\u0000"); i++) t = t.replace(/\u0000(\d+)\u0000/g, (m, n) => ph[n]);
@@ -886,6 +910,7 @@
     else if (Q.art === "kopie") t = "Kopie im Browser";
     else if (Q.art === "server") t = "Board über Deinen PC";
     b.className = cls;
+    b.hidden = !(zustand.fehler || (Q.art === "handle" && !zustand.recht));    // oben nur noch, wenn etwas zu tun ist (Jonas 18.12.: Sicherung und Neu liegen im Menü)
     b.textContent = t;
     b.title = Q.art === "handle" ? "Gespeichert direkt in " + Q.name : t;
   }
@@ -1003,7 +1028,7 @@
       teile.push(el("div", {class: "banner gut"}, "Heute geschafft: " + g.length + " (Du " + z.du + " · KI " + z.ki + " · andere " + z.andere + ")"));
     }
     if (zustand.suche.trim() && ordnerGeht()) teile.push(el("div", {class: "banner leise-banner"}, "Ältere erledigte Karten liegen im Archiv.",
-      el("button", {type: "button", text: "Auch im Archiv suchen", onclick: archivSuchen})));
+      el("button", {type: "button", text: "Auch im Archiv suchen", onclick: () => archivSuchen()})));
     if (Q && Q.beispiel) teile.push(el("div", {class: "banner"}, "Das ist das Beispiel-Board. Änderungen bleiben nur in diesem Browser.",
       el("button", {type: "button", text: "Eigene Datei öffnen", onclick: oeffnen})));
     // Neu wie im Original (aufgaben_server.py): eine Liste ueber alle Status, neueste Aenderung zuerst, nur die Suche gilt zusaetzlich
@@ -1050,13 +1075,17 @@
         onclick: () => { zustand.mehrErledigt += 100; render(); }}));
       return [sec, liste.length];
     };
-    const klapp = (s, cls) => {
-      const [sec, n] = spalte(s, s, cls, gr.get(s) || []);
-      const offen = !!zustand.klapp[s] || ((!!zustand.suche.trim() || zustand.chip === "heute" || zustand.chip === "neu") && n > 0);
+    // Jeder Abschnitt klappt per Tipp auf die ganze Überschrift auf und zu (Jonas 18.12.2026, Kurz k4f21bc). Für Dich, Läuft, Offen
+    // und Wartet sind standardmäßig offen, das Ruhende zu; die Wahl bleibt im Browser erhalten (klapp).
+    const klapp = (s, cls, titel, standardAuf, leerWeg) => {
+      const [sec, n] = spalte(s, titel || s, cls, gr.get(s) || []);
+      if (leerWeg && !n) return null;
+      const gemerkt = zustand.klapp[s];
+      const offen = (typeof gemerkt === "boolean" ? gemerkt : !!standardAuf) || ((!!zustand.suche.trim() || zustand.chip === "heute" || zustand.chip === "neu") && n > 0);
       return el("div", {class: "klapp" + (offen ? " offen" : "")},
         el("button", {type: "button", class: "klappkopf", "aria-expanded": offen ? "true" : "false",
           onclick: () => { zustand.klapp[s] = !offen; LS.set("klapp", zustand.klapp); render(); }},
-        el("span", {class: "pfeil", text: "▶"}), stPunkt(s), s + " · " + n),
+        el("span", {class: "pfeil", "aria-hidden": "true", text: "▶"}), stPunkt(s), el("span", {class: "ktitel", text: titel || s}), el("span", {class: "kanzahl", text: String(n)})),
         el("div", {class: "klappinhalt"}, sec));
     };
     if (zustand.ansicht === "wartet") {
@@ -1066,8 +1095,8 @@
     } else {
       // Leere Gruppen weglassen; Offen bleibt immer stehen
       for (const [s, titel, cls] of [["fuer", "Für Dich", "s-fuer"], ["laeuft", "Läuft", "s-laeuft"], ["Offen", "Offen", "s-offen"], ["Wartet auf", "Wartet", "s-wartet"]]) {
-        const [sec, n] = spalte(s, titel, cls, gr.get(s) || []);
-        if (n || s === "Offen") teile.push(sec);
+        const k = klapp(s, cls, titel, true, s !== "Offen");
+        if (k) teile.push(k);
       }
       teile.push(klapp("Zurückgestellt", "s-zurueck"), klapp("Erledigt", "s-erledigt"), klapp("Verworfen", "s-verworfen"));
     }
@@ -1185,7 +1214,7 @@
     reihe.append(zu ? el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"})
       : el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓", onclick: (ev) => { ev.stopPropagation(); haken(e.id); }}));
     const neu = istNeu(e);
-    const inhalt = el("div", {class: "kinhalt"}, el("div", {class: "ktext", translate: "no"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, e.text),
+    const inhalt = el("div", {class: "kinhalt"}, el("div", {class: "ktext", translate: "no"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, idText(e.text)),
       el("div", {class: "meta"}, zeilenTeile(e, info, ns)));
     // Laeuft: zeigen, woran gerade gearbeitet wird und von wann der Stand ist
     if (ns && ns.art === "laeuft" && e.status === "Offen") inhalt.append(el("div", {class: "laeuftzeile"},
@@ -1275,13 +1304,15 @@
     document.body.classList.toggle("kompaktfelder", neu);
     LS.set("kompaktfelder", neu);
   }
-  if (LS.get("kompaktfelder", false)) document.body.classList.add("kompaktfelder");
+  if (LS.get("kompaktfelder", true)) document.body.classList.add("kompaktfelder");
   function menuAuf() {
     const m = $("menu"), punkte = [];
     const knopf = (t, f) => el("button", {type: "button", role: "menuitem", text: t, onclick: () => { menuZu(); f(); }});
     const ort = !Q ? "" : Q.art === "handle" ? "Datei: " + Q.name + " (direkt gespeichert)" : Q.art === "server" ? "Datei auf Deinem PC über das eigene Netz"
       : Q.beispiel ? "Beispiel, nur in diesem Browser" : "Kopie von " + Q.name + " in diesem Browser";
     punkte.push(el("div", {class: "mtext", text: ort}));
+    punkte.push(knopf("Neue Karte anlegen …", () => formular(null)));
+    punkte.push(el("hr"));
     if (!SERVER) {
       punkte.push(knopf("Andere Datei öffnen …", oeffnen));
       punkte.push(knopf("Neues Board anlegen …", anlegen));
@@ -1296,7 +1327,7 @@
     if (ordnerGeht() && Q.art === "handle") punkte.push(knopf("Ordner verbinden (Anhänge, [[Wiki]]) …", () => ordnerHandle(true, true).then(h => { if (h) { hinweis("Ordner verbunden: " + h.name); if (zustand.detailId) detail(zustand.detailId); } })));
     punkte.push(el("hr"));
     if (ordnerGeht() && !(Q.art === "server" && DIENST_NUR_LESEN)) punkte.push(knopf("Archivieren (Erledigtes nach " + BM.ARCHIV_ERL + " Tagen)", () => archivieren(false)));
-    punkte.push(knopf("Herunterladen (Sicherung)", herunterladen));
+    punkte.push(knopf(Q && Q.art === "kopie" && Q.ungesichert ? "Sicherung aller Karten herunterladen (noch nicht gesichert)" : "Sicherung aller Karten herunterladen", herunterladen));
     if (Q && Q.art === "kopie" && navigator.canShare) punkte.push(knopf("Datei teilen …", teilen));
     punkte.push(knopf("Prompt für Deine KI kopieren", promptZeigen));
     if (claudeAn()) {
@@ -1441,7 +1472,7 @@
     const inhalt = [];
     inhalt.push(el("div", {class: "dtitel"}, zu ? el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"})
       : el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓", onclick: () => haken(id)}),
-      el("div", {class: "dtext", translate: "no", text: e.text})));
+      el("div", {class: "dtext", translate: "no"}, idText(e.text))));
     inhalt.push(el("div", {class: "dfelder"}, felderTeile(e, info)));
     if (e.beschreibung) {
       const b = el("details", {class: "dbeschrbox"}, el("summary", {class: "dlabel", text: "Beschreibung (" + e.beschreibung.split("\n").length + (e.beschreibung.includes("\n") ? " Zeilen)" : " Zeile)")}),
@@ -1940,6 +1971,13 @@
       $("ebene")._art = "wiki";
     } catch (err) { fehler(err); }
   }
+  // Capture-Phase: der Link in einem Kartentitel soll die genannte Karte öffnen, nicht die Karte, in der er steht
+  document.addEventListener("click", (ev) => {
+    const k = ev.target.closest && ev.target.closest("a.kartenlink");
+    if (!k) return;
+    ev.preventDefault(); ev.stopPropagation();
+    kartenOeffnen(k.dataset.kid);
+  }, true);
   document.addEventListener("click", (ev) => {
     const a = ev.target.closest && ev.target.closest("a.wiki");
     if (!a) return;
@@ -2835,7 +2873,6 @@
     const w = await frage("Wo wird gespeichert?", text, [["Gut", ""], ["Herunterladen (Sicherung)", "laden"]]);
     if (w === "laden") herunterladen();
   });
-  $("neuBtn").addEventListener("click", () => formular(null));
   // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf (E1)
   // Titel antippen laedt die Datei neu (wie das Original seit 02.12.2026, ^6ff5af)
   $("titel").addEventListener("click", () => { if (Q && zustand.m) neuLesen(); });
