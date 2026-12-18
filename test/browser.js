@@ -401,10 +401,33 @@ async function main() {
     && /Anna: 📥 Inbox durchsehen: 1 Datei neu in „inbox“ \(notiz \(2\)\.txt\) \^k/.test(datei()), (datei().match(/.*Inbox durchsehen.*/g) || []).join(" / "));
   await foto("pc_kurz_hell");
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  // Chat unten: Text, Anhang, Schalter „Karte daraus machen“, Verlauf-Knopf (Jonas 18.12.)
+  pruefe("Chat: Leiste fest am unteren Rand, Verlauf-Knopf darin, Knopf im Kopf weg", await ev("(() => { const b = document.getElementById('chatbar'), r = b.getBoundingClientRect(); return !b.hidden && Math.abs(r.bottom - innerHeight) < 2 && b.contains(document.getElementById('claudeBtn')) && !document.querySelector('#kopf #claudeBtn'); })()"));
+  await foto("pc_chat_ruhe");
+  await ev("document.getElementById('chatText').focus()"); await warte(200);
+  pruefe("Chat: beim Fokus erscheinen Schalter und Anhangszeile", await ev("!document.getElementById('chatextra').hidden"));
+  await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Chat-Test mit Karte'; t.dispatchEvent(new Event('input')); document.getElementById('chatKarte').click(); })()`);
+  const chatDatei = path.join(TMP, "chat.txt"); fs.writeFileSync(chatDatei, "Chat-Anhang\n");
+  const rootC = (await c("DOM.getDocument", {depth: -1})).root.nodeId;
+  const {nodeId: nC} = await c("DOM.querySelector", {nodeId: rootC, selector: "#chatWahl"});
+  await c("DOM.setFileInputFiles", {nodeId: nC, files: [chatDatei]}); await warte(400);
+  pruefe("Chat: Anhang als Chip, Schalter an", await ev("document.querySelectorAll('.chatdatei').length === 1 && document.getElementById('chatKarte').getAttribute('aria-pressed') === 'true'"));
+  await foto("pc_chat_offen");
+  await klick("#chatSend"); await warte(1500);
+  const chatZeile = datei().split("\n").find(z => z.includes("Chat-Test mit Karte")) || "";
+  pruefe("Chat: Nachricht mit Karten-Marke und Anhang steht im Kopf", /Anna: 🗂 Karte anlegen: Chat-Test mit Karte \[Anhang in „inbox“: chat\.txt\] \^k[0-9a-f]{6}$/.test(chatZeile), chatZeile);
+  pruefe("Chat: Datei liegt in der Inbox", fs.existsSync(path.join(TMP, "inbox", "chat.txt")));
+  pruefe("Chat: Feld, Schalter und Anhang nach dem Senden zurückgesetzt", await ev("document.getElementById('chatText').value === '' && document.querySelectorAll('.chatdatei').length === 0 && document.getElementById('chatKarte').getAttribute('aria-pressed') === 'false'"));
+  await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Ohne Karte'; t.dispatchEvent(new Event('input')); })()`);
+  await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))"); await warte(1200);
+  pruefe("Chat: Enter sendet, ohne Schalter keine Karten-Marke", /Anna: Ohne Karte \^k[0-9a-f]{6}$/m.test(datei()));
+  await klick("#claudeBtn");
+  pruefe("Chat: Verlauf-Knopf öffnet den Verlauf mit beiden Nachrichten", await bis("document.querySelector('.kurzliste') !== null && document.querySelector('.kurzliste').textContent.includes('Chat-Test mit Karte') && document.querySelector('.kurzliste').textContent.includes('Ohne Karte')"));
+  await ev("document.querySelector('.zu-btn').click()"); await warte(200);
   // Claude antwortet: Herzschlag + Antwort in die Datei (so wie die Claude-Code-Sitzung)
   fs.writeFileSync(BOARD, datei().replace(/^(Inbox: inbox)$/m, "$1\nClaude online: " + jetzt())
     .replace(kz, kz + "\n  Claude " + jetzt() + ": Geprüft, drei Pflanzen fehlen. Steht jetzt in der Karte.\n  Zweite Zeile mit Details, die so lang ist, dass die Anzeige sie früher nach 280 Zeichen abgeschnitten hat: Wir tragen Basilikum, Thymian, Petersilie, Schnittlauch, Rosmarin, Salbei, Oregano und Minze ein, prüfen die Mengen noch einmal gegen die Einkaufsliste und melden uns, sobald alles drin ist. Letzter Satz ENDEMARKE."));
-  pruefe("Claude: Online-Anzeige und „1 neu“", await bis("document.getElementById('claudeBtn').textContent === 'Kurz an Assistent · 1'", 9000),
+  pruefe("Claude: Online-Anzeige und „1 neu“", await bis("/^(Verlauf|History) · 1$/.test(document.getElementById('claudeBtn').textContent)", 9000),
     await ev("document.getElementById('claudeBtn').textContent"));
   pruefe("Claude: Antwort erscheint als Hinweis oben", await ev("[...document.querySelectorAll('.banner.claude')].some(b => b.textContent.includes('drei Pflanzen fehlen'))"));
   pruefe("Claude: lange Antwort steht vollständig im Hinweis (nicht abgeschnitten) und ist aufklappbar",
@@ -658,6 +681,13 @@ async function main() {
   await klick(".chip.mehrknopf"); await warte(150);
   pruefe("Handy: keine waagerechte Scrollleiste", await ev("document.documentElement.scrollWidth <= innerWidth + 1"), await ev("document.documentElement.scrollWidth"));
   pruefe("Handy: Claude-Knopf sichtbar", await ev("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').getBoundingClientRect().right <= innerWidth"));
+  pruefe("Handy: Chat-Leiste unten, ohne waagerechten Rand, Liste bleibt erreichbar", await ev("(() => { const b = document.getElementById('chatbar').getBoundingClientRect(); const l = document.querySelector('.karte:last-of-type'); const hauptPad = parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom); return b.height <= 70 && b.right <= innerWidth && b.left >= 0 && hauptPad >= b.height && document.documentElement.scrollWidth <= innerWidth + 1; })()"));
+  await foto("handy_chat_ruhe");
+  await ev("document.getElementById('chatText').focus()"); await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Bitte aus dieser Nachricht eine Karte machen, mit einem etwas längeren Text, der in zwei Zeilen läuft.'; t.dispatchEvent(new Event('input')); document.getElementById('chatKarte').click(); })()`); await warte(300);
+  pruefe("Handy: Chat offen, Leiste höchstens 190 px hoch und ohne waagerechten Rand", await ev("(() => { const b = document.getElementById('chatbar').getBoundingClientRect(); return b.height <= 190 && b.width <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; })()"));
+  await foto("handy_chat_offen");
+  await farbe(true); await warte(200); await foto("handy_chat_dunkel"); await farbe(false);
+  await ev(`(() => { const t = document.getElementById('chatText'); t.value = ''; t.dispatchEvent(new Event('input')); document.getElementById('chatKarte').click(); document.activeElement.blur(); })()`); await warte(400);
   await klick("#claudeBtn"); await bis("document.querySelector('.panel textarea') !== null");
   pruefe("Handy: Kurz-Fenster ohne waagerechte Scrollleiste", await ev("document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('.panel').scrollWidth <= document.querySelector('.panel').clientWidth + 1"));
   await foto("handy_kurz_hell");

@@ -1300,7 +1300,7 @@
     if (Q && Q.art === "kopie" && navigator.canShare) punkte.push(knopf("Datei teilen …", teilen));
     punkte.push(knopf("Prompt für Deine KI kopieren", promptZeigen));
     if (claudeAn()) {
-      punkte.push(knopf("Kurz an " + KI_ANZEIGE + " …", () => kurzFenster("")));
+      punkte.push(knopf("Verlauf der Kurznachrichten …", () => kurzFenster("")));
       if (DIENST_WEITER) punkte.push(knopf("Assistent neustarten", assistentNeustart));
       punkte.push(knopf(KI_ANZEIGE + " einrichten (Prompt) …", claudePromptZeigen));
     }
@@ -2378,16 +2378,88 @@
 
   function renderClaude() {
     const b = $("claudeBtn");
-    if (!claudeAn()) { b.hidden = true; return; }
+    if (!claudeAn()) { b.hidden = true; chatLeiste(); return; }
     const on = istOnline(), neu = ungelesen().length;
     b.hidden = false;
     b.className = "cbtn" + (on ? " on" : "") + (neu ? " ant" : "");
-    b.textContent = "Kurz an " + KI_ANZEIGE + (neu ? " · " + neu : "");
-    b.title = (on ? KI_ANZEIGE + " ist online. " : KI_ANZEIGE + " ist offline. ") + "Antippen: Kurznachricht an " + KI_ANZEIGE + " schreiben. " + (on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
+    b.textContent = "Verlauf" + (neu ? " · " + neu : "");
+    b.title = (on ? KI_ANZEIGE + " ist online. " : KI_ANZEIGE + " ist offline. ") + "Antippen: Verlauf der Kurznachrichten an " + KI_ANZEIGE + " zeigen. " + (on ? "Herzschlag " + zeitKurz(cfg().online) + ". " + GRENZE_TEXT
       : (cfg().online ? "Zuletzt online " + zeitKurz(cfg().online) + ". " : "Noch nie verbunden. ") + GRENZE_TEXT);
     if (kurzFuellen && document.contains(kurzFuellen.ziel)) kurzFuellen();
+    chatLeiste();
   }
   setInterval(() => { if (claudeAn()) renderClaude(); }, 30000);
+
+  // Chat unten (18.12.2026, Jonas k a71834 und k4d2032): festes Eingabefeld statt „Kurz an …“-Knopf; Anhang legt die Datei in die Inbox,
+  // der Schalter „Karte daraus machen“ setzt "🗂 Karte anlegen:" vor die Nachricht (die Karte legt weiter der Assistent an).
+  const KARTE_ZEICHEN = "🗂 Karte anlegen:";
+  const chat = {dateien: [], karte: false, schickt: false};
+  function chatLeiste() {
+    const bar = $("chatbar"), an = claudeAn() && !$("kopf").hidden;
+    bar.hidden = !an;
+    document.body.classList.toggle("mit-chat", an);
+    if (!an) return;
+    const ta = $("chatText");
+    ta.placeholder = (window.matchMedia("(max-width: 600px)").matches ? "An " : "Nachricht an ") + KI_ANZEIGE + " …";
+    const offen = document.activeElement === ta || !!ta.value || chat.dateien.length > 0 || chat.karte;
+    $("chatextra").hidden = !offen;
+    $("chatKarte").setAttribute("aria-pressed", chat.karte ? "true" : "false");
+    $("chatKarte").classList.toggle("an", chat.karte);
+    chatMass();
+    $("chatDateien").replaceChildren(...chat.dateien.map((d, i) => el("span", {class: "chatdatei"}, d.name, " ",
+      el("button", {type: "button", "aria-label": "Anhang entfernen", title: "Anhang entfernen", text: "✕", onclick: () => { chat.dateien.splice(i, 1); chatLeiste(); }}))));
+  }
+  // Höhe der Leiste als CSS-Variable: Liste und Einblendungen halten Abstand (CSSOM, die CSP erlaubt kein style-Attribut)
+  function chatMass() {
+    requestAnimationFrame(() => {
+      const b = $("chatbar");
+      document.documentElement.style.setProperty("--chathoehe", b.hidden ? "0px" : Math.ceil(b.getBoundingClientRect().height) + "px");
+    });
+  }
+  function chatHoehe() {
+    const ta = $("chatText");
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+    chatMass();
+  }
+  async function chatSenden() {
+    const ta = $("chatText");
+    if (chat.schickt) return;
+    const text = BM.einzeilig(ta.value);
+    if (!text && !chat.dateien.length) return;
+    chat.schickt = true; $("chatSend").disabled = true;
+    try {
+      let namen = [];
+      if (chat.dateien.length) {
+        namen = await inboxSpeichern(chat.dateien);
+        if (!namen.length) return;
+      }
+      const ordner = INBOX_SERVER ? INBOX_DIENST : (cfg().inbox || "inbox");
+      const anhang = namen.length ? " [Anhang in „" + ordner + "“: " + namen.join(", ") + "]" : "";
+      const gesamt = (chat.karte ? KARTE_ZEICHEN + " " : "") + (text || "(nur Datei)") + anhang;
+      if (await kurzSenden(gesamt, "")) {
+        ta.value = ""; LS.set("kurzEntwurf", ""); chat.dateien = []; chat.karte = false; chatHoehe(); chatLeiste();
+      }
+    } finally { chat.schickt = false; $("chatSend").disabled = false; }
+  }
+  $("chatbar").addEventListener("submit", (ev) => { ev.preventDefault(); chatSenden(); });
+  $("chatText").addEventListener("input", () => { LS.set("kurzEntwurf", $("chatText").value); chatHoehe(); chatLeiste(); });
+  $("chatText").addEventListener("focus", chatLeiste);
+  $("chatText").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); chatSenden(); } });
+  $("chatText").addEventListener("blur", () => setTimeout(chatLeiste, 150));
+  $("chatKarte").addEventListener("click", () => { chat.karte = !chat.karte; chatLeiste(); });
+  $("chatAnh").addEventListener("click", () => { if (!INBOX_SERVER && !(KANN_ORDNER && Q && Q.art === "handle")) { hinweis("Anhänge gehen nur mit dem Board-Dienst oder verbundenem Ordner."); return; } $("chatWahl").click(); });
+  $("chatWahl").addEventListener("change", () => {
+    const neu = [...$("chatWahl").files], gross = neu.find(d => d.size > INBOX_MAX);
+    $("chatWahl").value = "";
+    if (gross) { hinweis("„" + gross.name + "“ ist größer als 25 MB."); return; }
+    chat.dateien.push(...neu); chatLeiste();
+  });
+  $("chatbar").addEventListener("paste", (ev) => {
+    const f = [...(ev.clipboardData && ev.clipboardData.files || [])];
+    if (f.length && (INBOX_SERVER || (KANN_ORDNER && Q && Q.art === "handle"))) { ev.preventDefault(); chat.dateien.push(...f); chatLeiste(); }
+  });
+  { const t = LS.get("kurzEntwurf", ""); if (t) $("chatText").value = t; }
 
   function kurzSenden(text, karte) {
     text = BM.einzeilig(text);
@@ -2456,9 +2528,16 @@
   }
   async function inboxAblegen(dateien) {
     dateien = [...dateien];
-    if (!dateien.length) return;
+    const namen = await inboxSpeichern(dateien);
+    if (!namen.length) return;
+    const liste = namen.slice(0, 5).join(", ") + (namen.length > 5 ? " und " + (namen.length - 5) + " weitere" : "");
+    const ordner = INBOX_SERVER ? INBOX_DIENST : (cfg().inbox || "inbox");
+    await inboxAnstossen(namen.length + (namen.length === 1 ? " Datei" : " Dateien") + " neu in „" + ordner + "“ (" + liste + ")");
+  }
+  async function inboxSpeichern(dateien) {
+    if (!dateien.length) return [];
     const zuGross = dateien.find(d => d.size > INBOX_MAX);
-    if (zuGross) { hinweis("„" + zuGross.name + "“ ist größer als 25 MB."); return; }
+    if (zuGross) { hinweis("„" + zuGross.name + "“ ist größer als 25 MB."); return []; }
     const namen = [];
     try {
       if (INBOX_SERVER) {
@@ -2470,7 +2549,7 @@
         }
       } else {
         const dir = await inboxOrdner(true);
-        if (!dir) return;
+        if (!dir) return [];
         for (const d of dateien) {
           const n = await freierName(dir, sichererName(d.name));
           const w = await (await dir.getFileHandle(n, {create: true})).createWritable();
@@ -2479,10 +2558,8 @@
           namen.push(n);
         }
       }
-    } catch (e) { fehler(e); if (!namen.length) return; }
-    const liste = namen.slice(0, 5).join(", ") + (namen.length > 5 ? " und " + (namen.length - 5) + " weitere" : "");
-    const ordner = INBOX_SERVER ? INBOX_DIENST : (cfg().inbox || "inbox");
-    await inboxAnstossen(namen.length + (namen.length === 1 ? " Datei" : " Dateien") + " neu in „" + ordner + "“ (" + liste + ")");
+    } catch (e) { fehler(e); }
+    return namen;
   }
 
   function kurzFenster(karte) {
@@ -2729,6 +2806,7 @@
     await DB.del("inbox");
     await DB.del("ordner");
     $("kopf").hidden = true;
+    chatLeiste();
     $("suchzeile").hidden = true;
     $("spalten").hidden = true;
     $("start").hidden = false;

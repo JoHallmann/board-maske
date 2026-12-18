@@ -29,6 +29,30 @@ header { position: sticky; top: 0; background: var(--bg); padding: 10px 12px 8px
 .sbtn.warn::before { content: "● "; }
 .sbtn.fehler { border-color: var(--rot); color: var(--rot); font-weight: 600; }
 /* "Kurz an <Assistent>": ein richtiger Knopf in Form und Höhe wie "+ Neu", nur zurückhaltender gefärbt */
+/* Chat unten: fest am unteren Rand, die Liste bekommt unten Platz (body.mit-chat), Hinweise rutschen darüber */
+.chatleiste { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--karte); border-top: 1px solid var(--rand);
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -4px 16px rgba(0,0,0,.08); }
+.chatleiste[hidden] { display: none; }
+.chatzeile { display: flex; align-items: flex-end; gap: 6px; max-width: 1100px; margin: 0 auto; }
+.chatzeile textarea { flex: 1 1 auto; min-width: 0; resize: none; height: 44px; max-height: 120px; padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.3;
+  border: 1px solid var(--rand); border-radius: 12px; background: var(--bg); color: var(--text); box-sizing: border-box; }
+.chatzeile textarea:focus { outline: 2px solid var(--akzent); outline-offset: 0; }
+.chatb { flex: none; width: 44px; height: 44px; border: 1px solid var(--rand); border-radius: 12px; background: var(--bg); color: var(--text); font-size: 18px; cursor: pointer; padding: 0; }
+.chatb.senden { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.chatb:disabled { opacity: .5; }
+.chatzeile .cbtn { flex: none; height: 44px; padding: 0 10px; margin: 0; white-space: nowrap; font-size: 14px; order: 0; }
+.chatextra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 1100px; margin: 0 auto 6px; }
+.chatextra[hidden] { display: none; }
+.chatkarte { font: inherit; font-size: 14px; border: 1px solid var(--rand); background: var(--bg); color: var(--text); border-radius: 999px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
+.chatkarte.an { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 16%, var(--karte)); font-weight: 600; }
+.chatkarte.an::before { content: "✓ "; }
+.chatdatei { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; border: 1px solid var(--rand); border-radius: 999px; padding: 3px 4px 3px 10px; max-width: 100%; overflow-wrap: anywhere; }
+.chatdatei button { border: 0; background: none; color: var(--leise); cursor: pointer; min-width: 28px; min-height: 28px; }
+body.mit-chat main { padding-bottom: calc(var(--chathoehe, 76px) + 12px); }
+body.mit-chat .hinweis { bottom: calc(var(--chathoehe, 76px) + 10px); }
+body.mit-chat .hinweis.mitaktion { bottom: calc(var(--chathoehe, 76px) + 16px); }
+.chatzeile textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1100px) { body.mit-feld .chatleiste { right: 440px; } }
 .cbtn { font: inherit; font-size: 15px; font-weight: 600; border: 1px solid var(--akzent); background: var(--karte); color: var(--text); border-radius: 10px;
   padding: 8px 14px; min-height: 40px; cursor: pointer; white-space: nowrap; min-width: max-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .cbtn::before { content: "○ "; }

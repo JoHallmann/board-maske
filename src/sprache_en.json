@@ -527,6 +527,13 @@
   "Nächste Möglichkeit": "Next option",
   "Lässt diese Möglichkeit offen und zeigt die nächste": "Leaves this option open and shows the next one",
   "Nutzung": "Usage",
+    "Datei anhängen": "Attach file",
+    "Anhang entfernen": "Remove attachment",
+    "Nachricht": "Message",
+    "Senden (Enter)": "Send (Enter)",
+    "🗂 Karte daraus machen": "🗂 Turn into a card",
+    "Verlauf": "History",
+    "Verlauf der Kurznachrichten …": "History of short messages …",
     "Kartenfelder als Liste zeigen": "Show card fields as list",
     "Kartenfelder kompakt zeigen (Chips)": "Show card fields compactly (chips)",
     "mehr": "more",
@@ -574,7 +581,10 @@
   ],
   [
    "Kurz an (.+?) · (\\d+)",
-   "Quick note to $1 · $2"
+   "Quick note to $1 · $2"],
+  ["Verlauf · (\\d+)", "History · $1"],
+  ["Nachricht an (.+?) …", "Message to $1 …"],
+  ["An (.+?) …", "To $1 …"
   ],
   [
    "(.+?) einrichten \\(Prompt\\) …",
