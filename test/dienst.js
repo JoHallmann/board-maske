@@ -37,13 +37,15 @@ function cdp(method, params = {}, sessionId) {
 }
 
 async function main() {
-  fs.writeFileSync(EIN, ['datei = "board.md"', 'inbox = "inbox"', 'port = ' + PORT, 'personen = ["Anna", "Ben"]', 'projekte = ["garten", "haushalt"]',
+  fs.writeFileSync(EIN, ['datei = "board.md"', 'inbox = "inbox"', 'sprache = "de"', 'port = ' + PORT, 'personen = ["Anna", "Ben"]', 'projekte = ["garten", "haushalt"]',
     '[[ki]]', 'name = "Claude"', '[[ki]]', 'name = "Laptop KI"', '[assistent]', 'name = "Assistent"', '[bausteine]', 'archivieren = true', 'wecker = true', 'waechter = true', ''].join("\n"));
   const dienst = spawn("python", [PY, "--einstellungen", EIN], {stdio: ["ignore", "pipe", "pipe"]});
   dienst.stderr.on("data", d => { protokoll += d; }); dienst.stdout.on("data", d => { protokoll += d; });
   let da = false;
   for (let i = 0; i < 50 && !da; i++) { await warte(200); try { da = (await anfrage("GET", "/board.md")).status === 200; } catch (e) { /* noch nicht */ } }
   if (!da) throw new Error("Dienst startet nicht");
+  const seiteS = await anfrage("GET", "/");
+  pruefe("Seite trägt die Sprachvorgabe aus board.toml (^93b580)", seiteS.status === 200 && seiteS.body.includes('<meta name="board-sprache" content="de">'), String(seiteS.status));
   pruefe("neue Board-Datei mit Namen und Projekten aus den Einstellungen", /> Namen: Anna, Ben, Claude, Laptop KI, Assistent/.test(datei()) && /> Projekte: garten, haushalt/.test(datei()), datei());
 
   // ---------------- Schnittstelle

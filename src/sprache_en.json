@@ -325,6 +325,8 @@
   "Projekte dazu, z. B. umzug, wohnung": "Projects for it, e.g. moving, flat",
   "Projekte zu Quest ": "Projects for quest ",
   "Inbox-Ordner (neben der Board-Datei)": "Inbox folder (next to the board file)",
+  "Inbox-Ordner": "Inbox folder",
+  "Vom Board-Dienst festgelegt (board.toml), hier nicht änderbar.": "Set by the board service (board.toml), cannot be changed here.",
   "Vorschlag einsetzen": "Use suggestion",
   "“ geht nicht als Projekt: nur Buchstaben, Ziffern, - und _ (mit Buchstabe vorn), keine Leerzeichen.": "” is not valid as a project: only letters, digits, - and _ (starting with a letter), no spaces.",
   "Der Inbox-Ordner muss ein Ordner neben der Board-Datei sein, z. B. „inbox“ (kein ganzer Pfad, kein „..“).": "The inbox folder must be a folder next to the board file, e.g. “inbox” (not a full path, no “..”).",

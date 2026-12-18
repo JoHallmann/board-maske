@@ -395,6 +395,32 @@ async function main() {
   await ev("document.querySelector('.panel form').requestSubmit()"); await warte(1200);
   const kopfC = datei().split("## Offen")[0];
   pruefe("Claude: Einrichtung schreibt „Claude: an“ und „Inbox: inbox“", /^Claude: an$/m.test(kopfC) && /^Inbox: inbox$/m.test(kopfC), kopfC.slice(-300));
+  // ^93b580: Im Dienstbetrieb legt der Dienst die Inbox fest, auch als ganzer Pfad (board.toml). Speichern darf daran nicht scheitern;
+  // eingetippte Vollpfade und „..“ bleiben ohne Dienst-Inbox verboten.
+  fs.writeFileSync(BOARD, datei().replace(/^Inbox: inbox$/m, "Inbox: C:/Users/x/OneDrive/ClaudeInbox"));
+  await ev("location.reload()"); await warte(600); await bis("document.readyState === 'complete' && document.querySelectorAll('.karte').length > 3");
+  await ev("document.getElementById('menuBtn').click()"); await warte(150);
+  await klickText("#menu button", "Einrichtung");
+  await bis("document.querySelector('.panel form') !== null");
+  pruefe("Inbox (^93b580): im Dienstbetrieb nur Anzeige, ganzer Pfad steht drin", await ev("(() => { const i = [...document.querySelectorAll('.panel form .claudefelder input')][0]; return !!i && i.readOnly && i.value === 'C:/Users/x/OneDrive/ClaudeInbox'; })()"));
+  await ev("document.querySelector('.panel form').requestSubmit()"); await warte(1200);
+  pruefe("Inbox (^93b580): Speichern mit ganzem Inbox-Pfad klappt, Pfad bleibt", !(await ev("!!document.querySelector('.panel form') && !document.querySelector('.panel .fehltext').hidden"))
+    && /^Inbox: C:\/Users\/x\/OneDrive\/ClaudeInbox$/m.test(datei().split("## Offen")[0]), datei().split("## Offen")[0].slice(-200));
+  await ev("document.querySelector('meta[name=\"board-inbox\"]').remove()");
+  const getippt = async (wert) => {
+    await ev("document.getElementById('menuBtn').click()"); await warte(150);
+    await klickText("#menu button", "Einrichtung");
+    await bis("document.querySelector('.panel form .claudefelder input') !== null");
+    await ev(`(() => { const f = document.querySelector('.panel form'); f.querySelector('.claudefelder input').value = ${JSON.stringify(wert)}; f.requestSubmit(); })()`); await warte(400);
+    const abgelehnt = await ev("!!document.querySelector('.panel form') && !document.querySelector('.panel .fehltext').hidden");
+    await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(200);
+    return abgelehnt;
+  };
+  pruefe("Inbox (^93b580): ohne Dienst-Inbox wird eingetipptes „../x“ abgelehnt", await getippt("../x"));
+  pruefe("Inbox (^93b580): ohne Dienst-Inbox wird eingetippter ganzer Pfad abgelehnt", await getippt("D:/anderswo"));
+  pruefe("Inbox (^93b580): Datei unverändert nach abgelehnter Eingabe", /^Inbox: C:\/Users\/x\/OneDrive\/ClaudeInbox$/m.test(datei().split("## Offen")[0]));
+  fs.writeFileSync(BOARD, datei().replace(/^Inbox: C:\/Users\/x\/OneDrive\/ClaudeInbox$/m, "Inbox: inbox"));
+  await ev("location.reload()"); await warte(600); await bis("document.readyState === 'complete' && document.querySelectorAll('.karte').length > 3");
   pruefe("Claude: Knopf zeigt „Assistent offline“", await bis("!document.getElementById('claudeBtn').hidden && document.getElementById('claudeBtn').title.startsWith('Assistent ist offline')"));
   await klick("#claudeBtn");
   pruefe("Claude: Kurz-Fenster mit Grenze und Ablage", await bis("document.querySelector('.panel textarea') !== null && document.querySelector('.hilfe.grenze') !== null && document.querySelector('.ablage') !== null"));

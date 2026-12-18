@@ -7,6 +7,7 @@ datei = "board.md"              # die Board-Datei (wird angelegt, wenn es sie ni
 # anhaenge = "anhaenge"         # Standard: Ordner neben der Board-Datei; "" schaltet Anhaenge aus
 # inbox = "inbox"               # Ordner fuer Dateien vom Handy; weglassen = aus
 # zustand = "zustand"           # Protokoll fuer Wecker und Waechter
+# sprache = "de"                # Sprache der Oberflaeche (de, en); weglassen = Browsersprache, eigene Wahl im Menue gewinnt
 
 host = "127.0.0.1"              # "0.0.0.0", wenn Handy oder Laptop ueber das eigene VPN zugreifen
 port = 8790

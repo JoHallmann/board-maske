@@ -45,6 +45,9 @@
   const WB = typeof SPRACHE_WB === "object" ? SPRACHE_WB : {};
   let SPRACHE = (() => {
     try { const v = JSON.parse(localStorage.getItem("bm.sprache")); if (SPRACHEN[v]) return v; } catch (e) { /* privat */ }
+    // ^93b580: Vorgabe des Dienstes (board.toml sprache = "de") vor der Browsersprache; die eigene Wahl im Menue gewinnt.
+    const vorgabe = (document.querySelector('meta[name="board-sprache"]') || {}).content;
+    if (SPRACHEN[vorgabe] && (vorgabe === "de" || WB[vorgabe])) return vorgabe;
     return /^de\b/i.test(navigator.language || "de") || !WB.en ? "de" : "en";
   })();
   const uebCache = new Map();
@@ -2230,12 +2233,19 @@
       claude: el("input", {type: "checkbox", checked: !!c.claude}),
       inbox: el("input", {type: "text", value: c.inbox || "inbox", placeholder: "inbox"}),
     };
+    // ^93b580: Im Dienstbetrieb legt der Dienst die Inbox fest (board.toml, auch als ganzer Pfad). Dann nur anzeigen.
+    // Ein unveraenderter Wert wird nie geprueft; die Pruefung gilt nur fuer neu Eingetipptes.
+    const inboxNorm = (v) => BM.einzeilig(v).replace(/\\/g, "/").replace(/\/+$/, "") || "inbox";
+    const inboxVorher = inboxNorm(f.inbox.value);
+    const inboxVomDienst = !!document.querySelector('meta[name="board-server"]') && !!document.querySelector('meta[name="board-inbox"]');
+    if (inboxVomDienst) { f.inbox.readOnly = true; f.inbox.setAttribute("aria-readonly", "true"); }
     const qs = c.quests || [];
     const qf = [...Array(BM.QUEST_MAX).keys()].map(i => ({
       name: el("input", {type: "text", value: qs[i] ? qs[i].name : "", placeholder: "Quest " + (i + 1) + ", z. B. Umzug", "aria-label": "Quest " + (i + 1)}),
       projekte: el("input", {type: "text", value: qs[i] ? qs[i].projekte.join(", ") : "", placeholder: "Projekte dazu, z. B. umzug, wohnung", "aria-label": "Projekte zu Quest " + (i + 1)})}));
     const claudeFelder = el("div", {class: "claudefelder", hidden: !c.claude},
-      el("label", {text: "Inbox-Ordner (neben der Board-Datei)"}), f.inbox,
+      el("label", {text: inboxVomDienst ? "Inbox-Ordner" : "Inbox-Ordner (neben der Board-Datei)"}), f.inbox,
+      inboxVomDienst ? el("p", {class: "hilfe", text: "Vom Board-Dienst festgelegt (board.toml), hier nicht änderbar."}) : null,
       el("p", {class: "hilfe", text: "Dateien, die " + KI_ANZEIGE + " durchsehen soll. Den Prompt für Deine Claude-Sitzung findest Du danach im Menü unter „" + KI_ANZEIGE + " einrichten (Prompt)“."}));
     f.claude.addEventListener("change", () => { claudeFelder.hidden = !f.claude.checked; });
     const dl = el("datalist", {id: "dlIch"});
@@ -2248,8 +2258,8 @@
       const projekteWerte = BM.liste(f.projekte.value).map(p => p.toLowerCase());
       const falsch = projekteWerte.find(p => !BM.PROJ_RE.test("#" + p));
       if (falsch) { fehlt.textContent = "„" + falsch + "“ geht nicht als Projekt: nur Buchstaben, Ziffern, - und _ (mit Buchstabe vorn), keine Leerzeichen."; fehlt.hidden = false; return; }
-      const inboxWert = BM.einzeilig(f.inbox.value).replace(/\\/g, "/").replace(/\/+$/, "") || "inbox";
-      if (f.claude.checked && (/^\/|^[a-z]:|(^|\/)\.\.(\/|$)|[*?"<>|]/i.test(inboxWert))) {
+      const inboxWert = inboxVomDienst ? inboxVorher : inboxNorm(f.inbox.value);
+      if (f.claude.checked && inboxWert !== inboxVorher && (/^\/|^[a-z]:|(^|\/)\.\.(\/|$)|[*?"<>|]/i.test(inboxWert))) {
         fehlt.textContent = "Der Inbox-Ordner muss ein Ordner neben der Board-Datei sein, z. B. „inbox“ (kein ganzer Pfad, kein „..“)."; fehlt.hidden = false; return;
       }
       const questWerte = qf.map(q => ({name: BM.einzeilig(q.name.value).replace(/[()]/g, ""), projekte: BM.liste(q.projekte.value).map(p => p.toLowerCase())})).filter(q => q.name);
