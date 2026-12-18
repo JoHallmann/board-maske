@@ -2491,7 +2491,8 @@
   $("chatbar").addEventListener("submit", (ev) => { ev.preventDefault(); chatSenden(); });
   $("chatText").addEventListener("input", () => { LS.set("kurzEntwurf", $("chatText").value); chatHoehe(); chatLeiste(); });
   $("chatText").addEventListener("focus", chatLeiste);
-  $("chatText").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); chatSenden(); } });
+  // Enter bricht nur die Zeile um (Jonas, 18.12., ^a680e6: am Handy kam eine Nachricht in drei Teilen an); gesendet wird mit ➤ oder Strg+Enter
+  $("chatText").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) { ev.preventDefault(); chatSenden(); } });
   $("chatText").addEventListener("blur", () => setTimeout(chatLeiste, 150));
   $("chatKarte").addEventListener("click", () => { chat.karte = !chat.karte; chatLeiste(); });
   $("chatAnh").addEventListener("click", () => { if (!INBOX_SERVER && !(KANN_ORDNER && Q && Q.art === "handle")) { hinweis("Anhänge gehen nur mit dem Board-Dienst oder verbundenem Ordner."); return; } $("chatWahl").click(); });
