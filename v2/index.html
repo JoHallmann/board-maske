@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-iNABiSDO6SoYy5IgOKIQY+KOZOTVl+GFMsVz65ZO1EI='; style-src 'sha256-me1KxCzlcWhOgvzi8zXsSNmZmAC/mC7kTFiqK+JgYFg='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-C+S7HNihXj2RP6RP9A4yAIJymJWvEz4jiJU8nPso8Sg='; style-src 'sha256-b1p2MNjEIOz5ixbPetpEE3UxpPWnlh4DB14D40BdTvs='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -570,7 +570,9 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .fdbar .fdpfeil { width: 40px; min-width: 40px; min-height: 40px; padding: 0; font-size: 22px; line-height: 1; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); }
 .fdbar .fdpfeil:disabled, .fdbar .fdskip:disabled { opacity: .4; }
 .fdbar .fdskip { min-height: 40px; padding: 6px 12px; font-size: 14px; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); white-space: nowrap; }
-.fdsteptext { font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fdsteptext { font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.fdstep .entempf { font-size: 13px; }
+.fdstep > input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 6px 9px; min-height: 40px; border: 1px solid var(--rand); border-radius: 9px; background: var(--feld, var(--karte)); color: var(--text); }
 .fdopts { display: flex; flex-wrap: wrap; gap: 6px; }
 .fdopts button { min-height: 40px; min-width: 56px; padding: 4px 12px; font-size: 15px; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); text-align: left; }
 .fdopts.lang { flex-direction: column; flex-wrap: nowrap; }
@@ -615,7 +617,7 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .sparwahl select { font: inherit; font-size: 13px; }
 .sparknopf { font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; margin-top: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--akzent); background: var(--karte); color: var(--text); cursor: pointer; }
 .fdopts.lang { gap: 4px; }
-.fdopts.lang button { width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; }
+.fdopts.lang button { width: 100%; font-size: 14px; line-height: 1.3; }
 .fdopts button.empfk { border-color: var(--akzent); color: var(--akzent); }
 .fdopts button.an { background: var(--akzent); border-color: var(--akzent); color: var(--aufakzent); font-weight: 700; }
 .fdopts button.an.nein { background: var(--rot); border-color: var(--rot); color: #fff; }
@@ -2830,7 +2832,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     p.classList.add("feld");
     p.setAttribute("aria-modal", "false");
     p.setAttribute("aria-label", e.text);
-    p.querySelector("h3").replaceWith(el("button", {type: "button", class: "zurueckb", text: "‹ Liste", onclick: ebeneZu}));
+    p.querySelector("h3").replaceWith(el("button", {type: "button", class: "zurueckb", text: "‹ Liste", onclick: () => { ebeneZu(); if (Q && Q.art === "server" && !Q.beispiel) setTimeout(() => location.reload(), 60); }}));
     if (!zu && e.status !== "Zurückgestellt") p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym stern" + (e.fokus ? " an" : ""),
       "aria-label": e.fokus ? "Stern entfernen" : "Stern setzen", title: "Fokus", text: e.fokus ? "★" : "☆", onclick: () => sternUm(id).then(r => r && detail(id))}));
     p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym pmehr", "aria-label": "Weitere Aktionen", title: "Weitere Aktionen", text: "⋯",
@@ -3351,6 +3353,8 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
         return d;
       });
       liste.append(...ents);
+      // 18.12.2026 (^14f301): Die Liste im Fluss entfällt (doppelt zum festen Antwortfeld); sie bleibt nur als unsichtbares Modell der Wahlen.
+      liste.hidden = true;
       box.append(liste);
     }
     const ta = notizFeld(e, info.liste.length ? "Zusatz für alle (optional)" : "Antwort oder Ergänzung (bei Passt freiwillig, bei Senden nötig)");
@@ -3416,7 +3420,8 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
             el("span", {class: "fdstepnr"}, el("b", {translate: "no", text: p.schluessel}), " · " + (i + 1) + " von " + n + " · " + gewaehlt + " gewählt"),
             el("button", {type: "button", class: "fdpfeil", "aria-label": "Nächste Möglichkeit", text: "›", disabled: i === n - 1, onclick: () => gehe(i + 1)}),
             el("button", {type: "button", class: "fdskip", text: "Überspringen", disabled: i === n - 1, title: "Lässt diese Möglichkeit offen und zeigt die nächste", onclick: () => gehe(i + 1)})),
-          el("div", {class: "fdsteptext", translate: "no", text: p.text || ""}), wahlKn);
+          el("div", {class: "fdsteptext", translate: "no", text: p.text || ""}),
+          p.empf ? el("div", {class: "entempf"}, "Empfehlung: ", el("span", {translate: "no", text: p.empf})) : null, wahlKn, p._anm);
       };
       stepZeichne();
       bar.append(stepper);
@@ -4256,7 +4261,9 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
   });
   // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf (E1)
   // Titel antippen laedt die Datei neu (wie das Original seit 02.12.2026, ^6ff5af)
-  $("titel").addEventListener("click", () => { if (Q && zustand.m) neuLesen(); });
+  // 18.12.2026 (^14f301, Jonas): Titel und Zurück wirken wie F5 (Seite ganz neu laden), wo Neuladen nichts verliert (Board-Dienst).
+  const wieF5 = () => Q && Q.art === "server" && !Q.beispiel;
+  $("titel").addEventListener("click", () => { if (wieF5()) location.reload(); else if (Q && zustand.m) neuLesen(); });
   // Jonas 18.12.2026 (^3a58b7): das X zum Leeren steht, sobald Text im Feld ist, immer da (auch ohne Fokus, auch am Handy)
   const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; };
   $("suchx").addEventListener("click", () => {

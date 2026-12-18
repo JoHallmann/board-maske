@@ -275,7 +275,7 @@ async function main() {
   await bis("document.querySelectorAll('.entliste .ent').length === 3");
   await ev("[...document.querySelectorAll('.entkn button')].find(b => b.dataset.w === 'a').click()");
   await klickText(".fdbox button", "Rest wie empfohlen");
-  await ev("document.querySelector('.entkn input').value = 'aber günstig'");
+  await ev("[...document.querySelectorAll('.fdopts button')].length"); await ev("(() => { const i = document.querySelector('.fdstep > input'); i.value = 'aber günstig'; i.dispatchEvent(new Event('input')); })()");
   await foto("pc_detail_ausgefuellt");
   pruefe("Kein Feld „Danach zuständig“ (der Assistent weist zu)", await ev("!document.querySelector('.fdbox select') && !/Danach zuständig/.test(document.querySelector('.fdbox').innerText)"));
   await klickText(".fdbox button", "Alle senden"); await warte(1200);

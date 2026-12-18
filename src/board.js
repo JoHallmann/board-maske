@@ -1530,7 +1530,7 @@
     p.classList.add("feld");
     p.setAttribute("aria-modal", "false");
     p.setAttribute("aria-label", e.text);
-    p.querySelector("h3").replaceWith(el("button", {type: "button", class: "zurueckb", text: "‹ Liste", onclick: ebeneZu}));
+    p.querySelector("h3").replaceWith(el("button", {type: "button", class: "zurueckb", text: "‹ Liste", onclick: () => { ebeneZu(); if (Q && Q.art === "server" && !Q.beispiel) setTimeout(() => location.reload(), 60); }}));
     if (!zu && e.status !== "Zurückgestellt") p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym stern" + (e.fokus ? " an" : ""),
       "aria-label": e.fokus ? "Stern entfernen" : "Stern setzen", title: "Fokus", text: e.fokus ? "★" : "☆", onclick: () => sternUm(id).then(r => r && detail(id))}));
     p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym pmehr", "aria-label": "Weitere Aktionen", title: "Weitere Aktionen", text: "⋯",
@@ -2051,6 +2051,8 @@
         return d;
       });
       liste.append(...ents);
+      // 18.12.2026 (^14f301): Die Liste im Fluss entfällt (doppelt zum festen Antwortfeld); sie bleibt nur als unsichtbares Modell der Wahlen.
+      liste.hidden = true;
       box.append(liste);
     }
     const ta = notizFeld(e, info.liste.length ? "Zusatz für alle (optional)" : "Antwort oder Ergänzung (bei Passt freiwillig, bei Senden nötig)");
@@ -2116,7 +2118,8 @@
             el("span", {class: "fdstepnr"}, el("b", {translate: "no", text: p.schluessel}), " · " + (i + 1) + " von " + n + " · " + gewaehlt + " gewählt"),
             el("button", {type: "button", class: "fdpfeil", "aria-label": "Nächste Möglichkeit", text: "›", disabled: i === n - 1, onclick: () => gehe(i + 1)}),
             el("button", {type: "button", class: "fdskip", text: "Überspringen", disabled: i === n - 1, title: "Lässt diese Möglichkeit offen und zeigt die nächste", onclick: () => gehe(i + 1)})),
-          el("div", {class: "fdsteptext", translate: "no", text: p.text || ""}), wahlKn);
+          el("div", {class: "fdsteptext", translate: "no", text: p.text || ""}),
+          p.empf ? el("div", {class: "entempf"}, "Empfehlung: ", el("span", {translate: "no", text: p.empf})) : null, wahlKn, p._anm);
       };
       stepZeichne();
       bar.append(stepper);
@@ -2956,7 +2959,9 @@
   });
   // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf (E1)
   // Titel antippen laedt die Datei neu (wie das Original seit 02.12.2026, ^6ff5af)
-  $("titel").addEventListener("click", () => { if (Q && zustand.m) neuLesen(); });
+  // 18.12.2026 (^14f301, Jonas): Titel und Zurück wirken wie F5 (Seite ganz neu laden), wo Neuladen nichts verliert (Board-Dienst).
+  const wieF5 = () => Q && Q.art === "server" && !Q.beispiel;
+  $("titel").addEventListener("click", () => { if (wieF5()) location.reload(); else if (Q && zustand.m) neuLesen(); });
   // Jonas 18.12.2026 (^3a58b7): das X zum Leeren steht, sobald Text im Feld ist, immer da (auch ohne Fokus, auch am Handy)
   const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; };
   $("suchx").addEventListener("click", () => {
