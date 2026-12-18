@@ -221,7 +221,9 @@ class Quelle:
         except ValueError:
             t = "01.01. 00:00"
         von = re.sub(r"[\s()]+", "_", str(a.get("von") or "")) or "unbekannt"
-        return "Anhang: anhaenge/%s/%s (%s %s)" % (kid, datei_name(int(a.get("n") or 0), str(a.get("name") or "datei")), von, t)
+        # alt:true (eingeklappt) und alt:false (immer oben) des echten Boards reisen als letztes Wort in der Klammer mit
+        marke = {True: " alt", False: " oben"}.get(a.get("alt"), "")
+        return "Anhang: anhaenge/%s/%s (%s %s%s)" % (kid, datei_name(int(a.get("n") or 0), str(a.get("name") or "datei")), von, t, marke)
 
     def kurz_zeilen(self, d):
         rueck = {v: k for k, v in self.kurz_karte().items()}
@@ -260,7 +262,10 @@ class Quelle:
                 return self._letzter[1], self._letzter[2], self._letzter[3]
             text = self.synthese(d)
             daten = text.encode("utf-8")
-            neu = ",".join(sorted(str(e["id"]) for e in d["eintraege"] if e.get("neu") and e.get("id")))
+            # Punkt nur, wenn es etwas Neues gibt (Jonas 18.12.2026, ^3a58b7): das echte Board setzt "neu" bei jeder Aenderung
+            # von Claude, "antwort_neu" nur bei neuer Notiz. Eine Karte, an der bloss ein Feld oder der Stand wechselte
+            # (Wecken, Haken, Notiz nur uebernommen), bekommt hier keinen Punkt.
+            neu = ",".join(sorted(str(e["id"]) for e in d["eintraege"] if e.get("neu") and e.get("antwort_neu") and e.get("id")))
             tag = basis.etag(daten + b"\nneu:" + neu.encode("utf-8")) if neu else basis.etag(daten)
             self._texte[tag] = text
             while len(self._texte) > 8:

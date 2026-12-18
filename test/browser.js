@@ -458,7 +458,7 @@ async function main() {
   pruefe("Vorschau: Bild öffnet sich groß in der Karte, mit Herunterladen", await ev("!!document.querySelector('.anhvorschau:not([hidden]) img') && (document.querySelector('.anhvorschau a[download]') || {}).getAttribute('download') === 'foto_1.png'"));
   await echtKlick(".anhvorschau button"); await warte(300);
   pruefe("Vorschau: schließt wieder", await ev("document.querySelector('.anhvorschau').hidden && !document.querySelector('.anh.offen')"));
-  await echtKlick('.anhliste .anhk:nth-of-type(2) a.anh'); await warte(1200);
+  await ev("[...document.querySelectorAll('.anhliste a.anh')].find(x => x.querySelector('.anhname').textContent === 'brief.pdf').click()"); await warte(1200);  // neueste zuerst: Reihenfolge nicht annehmen
   pruefe("Vorschau: PDF öffnet sich eingebettet (Typ application/pdf)", await ev("(() => { const f = document.querySelector('.anhvorschau:not([hidden]) iframe'); return !!f && f.getAttribute('title') === 'brief.pdf' && (f.contentDocument || {}).contentType === 'application/pdf'; })()"),
     await ev("(() => { const f = document.querySelector('.anhvorschau iframe'); return f ? f.getAttribute('title') + ' ' + (f.contentDocument || {}).contentType : 'kein iframe'; })()"));
   await foto("pc_anhang_vorschau_pdf");
@@ -484,6 +484,33 @@ async function main() {
   await ev(`${kachel("notiz.txt")}.click()`); await warte(500);
   await klickText(".anhvorschau button", "Vorschau schließen"); await warte(300);
   pruefe("Vorschau: danach öffnet und schließt sie normal, nichts ausgeführt", await ev("document.querySelector('.anhvorschau').hidden && !document.querySelector('.anh.offen') && !window.__boese"));
+  // ---------------- v2 (^3a58b7, Jonas 18.12.): Anhaenge neueste zuerst, aeltere Schuebe eingeklappt, "alt" und "oben" wie im echten Board
+  {
+    const st = (tage, min) => { const d = new Date(Date.now() - tage * 86400000 - min * 60000); const z2 = (n) => String(n).padStart(2, "0"); return z2(d.getDate()) + "." + z2(d.getMonth() + 1) + ". " + z2(d.getHours()) + ":" + z2(d.getMinutes()); };
+    const zeilen = [["a_zwei1.png", st(2, 0)], ["a_zwei2.png", st(2, 4)], ["a_fuenf.png", st(5, 0)], ["a_alt.png", st(0, 0) + " alt"], ["a_oben.png", st(10, 0) + " oben"]]
+      .map(([n, t]) => "  Anhang: anhaenge/20251201_vereinsfeier_beef01/" + n + " (Anna " + t + ")").join("\n");
+    await ev(`(async () => { const r = await navigator.storage.getDirectory(); const fh = await r.getFileHandle("board.md"); const t = await (await fh.getFile()).text();
+      const z = t.split("\\n"); const i = z.findIndex(x => x.includes("_beef01/foto_1.png")); if (i < 0) return false; z.splice(i + 1, 0, ${JSON.stringify(zeilen)}); const neu = z.join("\\n");
+      const w = await fh.createWritable(); await w.write(neu); await w.close(); return neu !== t; })()`);
+    pruefe("Anhänge gruppiert: Karte zeigt „Ältere Anhänge (4)“ mit drei eingeklappten Schüben", await bis("(document.querySelector('.anhaltkopf') || {}).textContent === 'Ältere Anhänge (4)' && document.querySelectorAll('details.anhalt').length === 3", 12000),
+      await ev("(document.querySelector('.anhaltkopf') || {}).textContent + ' ' + document.querySelectorAll('details.anhalt').length"));
+    const namenOffen = await ev("[...document.querySelectorAll('.anhaenge > .anhliste > *')].map(x => x.textContent).join(',')");
+    pruefe("Anhänge gruppiert: offen stehen der neueste Schub und „oben“, neueste zuerst; „alt“ nicht", /a_oben\.png/.test(namenOffen) && !/a_alt|a_zwei|a_fuenf/.test(namenOffen) && namenOffen.split(",").length === 6, namenOffen);
+    const sum = await ev("[...document.querySelectorAll('details.anhalt > summary')].map(x => x.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')");
+    pruefe("Anhänge gruppiert: Schübe mit Anzahl, neuester zuerst, alle zu", /^\d\d\.\d\d\. \d\d:\d\d · 1 Anhang\s?a_alt\.png \| .* · 2 Anhänge\s?a_zwei1\.png, a_zwei2\.png \| .* · 1 Anhang\s?a_fuenf\.png$/.test(sum) && await ev("![...document.querySelectorAll('details.anhalt')].some(d => d.open)"), sum);
+    pruefe("Anhänge gruppiert: eingeklappte Schübe laden erst beim Aufklappen", await ev("document.querySelectorAll('details.anhalt .anhk, details.anhalt .anh').length === 0"));
+    await ev("document.querySelectorAll('details.anhalt')[1].open = true"); await warte(600);
+    pruefe("Anhänge gruppiert: Aufklappen zeigt die Anhänge des Schubs", await bis("document.querySelectorAll('details.anhalt')[1].querySelectorAll('.anh').length === 2"));
+    await ev("document.querySelectorAll('details.anhalt')[1].open = false; document.querySelector('.anhaltkopf').scrollIntoView({block: 'center'})"); await warte(300);
+    await foto("pc_anhang_gruppiert");
+    await ev("document.querySelectorAll('details.anhalt')[1].open = true; document.querySelector('.anhaltkopf').scrollIntoView({block: 'start'})"); await warte(500);
+    await foto("pc_anhang_gruppiert_offen");
+    await groesse(412, 800, true); await warte(500);
+    await ev("document.querySelector('.anhaltkopf').scrollIntoView({block: 'start'})"); await warte(500);
+    pruefe("Anhänge gruppiert: Handy 412 ohne waagerechte Scrollleiste", await ev("document.documentElement.scrollWidth <= innerWidth + 1"), await ev("document.documentElement.scrollWidth"));
+    await foto("handy_anhang_gruppiert");
+    await groesse(1280, 800);
+  }
   // ---------------- v2 (^3a58b7): Wecken (WARTET BIS erreicht) und Archiv in eigener Datei
   await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(300);
   await ev(`(async () => { const r = await navigator.storage.getDirectory(); const fh = await r.getFileHandle("board.md"); const t = await (await fh.getFile()).text();

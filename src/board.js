@@ -1703,8 +1703,46 @@
     for (const t of teile.slice(0, -1)) d = await d.getDirectoryHandle(t);
     return (await d.getFileHandle(teile[teile.length - 1])).getFile();
   }
+  // Zeit und Marke stehen in der Klammer der Anhang-Zeile: "(Name TT.MM. HH:MM)", optional am Ende "alt" (eingeklappt) oder
+  // "oben" (immer offen), wie im echten Board (alt:true / alt:false). Ohne Jahr: das juengste Datum, das nicht in der Zukunft liegt.
+  function anhZeit(text) {
+    const m = /(\d{2})\.(\d{2})\.\s+(\d{2}):(\d{2})/.exec(text || "");
+    if (!m) return 0;
+    const jetzt = new Date();
+    let t = new Date(jetzt.getFullYear(), +m[2] - 1, +m[1], +m[3], +m[4]);
+    if (t.getTime() > jetzt.getTime() + 86400000) t = new Date(jetzt.getFullYear() - 1, +m[2] - 1, +m[1], +m[3], +m[4]);
+    return t.getTime();
+  }
   function anhaenge(e) {
-    return (e.notiz || "").split("\n").map(z => ANHANG_RE.exec(z)).filter(Boolean).map(m => ({pfad: m[1], titel: m[2] || "", name: m[1].split("/").pop()}));
+    return (e.notiz || "").split("\n").map(z => ANHANG_RE.exec(z)).filter(Boolean).map((m, i) => {
+      const marke = /\s(alt|oben)\s*$/.exec(m[2] || "");
+      return {pfad: m[1], titel: m[2] || "", name: m[1].split("/").pop(), i, ms: anhZeit(m[2]), alt: marke ? marke[1] === "alt" : null};
+    });
+  }
+  // Wie im echten Board (11.11.2026): ein Schub = Anhaenge mit hoechstens 10 Min. Abstand. Offen bleibt der neueste Schub
+  // und was "oben" ist; aeltere Schuebe und "alt" stehen darunter, je Schub eingeklappt. Alles neueste zuerst.
+  const ANH_SCHUB_MS = 10 * 60 * 1000;
+  function anhTeilen(liste) {
+    const neuer = (x, y) => (y.ms - x.ms) || (y.i - x.i);
+    const frei = liste.filter(a => a.alt !== true).sort(neuer);
+    const offen = new Set(liste.filter(a => a.alt === false));
+    for (let i = 0; i < frei.length; i++) {
+      if (i && frei[i - 1].ms - frei[i].ms > ANH_SCHUB_MS) break;
+      offen.add(frei[i]);
+    }
+    const aktuell = liste.filter(a => offen.has(a)).sort(neuer);
+    const gruppen = [];
+    liste.filter(a => !offen.has(a)).sort(neuer).forEach(a => {
+      const g = gruppen[gruppen.length - 1];
+      if (g && g.bis - a.ms <= ANH_SCHUB_MS) { g.liste.push(a); g.bis = a.ms; }
+      else gruppen.push({liste: [a], bis: a.ms, ms: a.ms});
+    });
+    return {aktuell, gruppen, altZahl: liste.length - aktuell.length};
+  }
+  function anhGruppeText(g) {
+    const d = new Date(g.ms), n = g.liste.length;
+    const z = g.ms ? zwei(d.getDate()) + "." + zwei(d.getMonth() + 1) + ". " + zwei(d.getHours()) + ":" + zwei(d.getMinutes()) : "ohne Datum";
+    return z + " · " + n + (n === 1 ? " Anhang" : " Anhänge");
   }
   // Klick auf die Kennung kopiert "^id" in die Zwischenablage (auf http ohne navigator.clipboard ueber ein kurz markiertes Feld).
   async function idKopieren(id) {
@@ -1791,7 +1829,8 @@
         vorschau.scrollIntoView({block: "nearest"});
       };
       let wieder = null;
-      for (const a of liste) {
+      // Eine Kachel je Anhang (Datei lesen, Link, Download); fehlt die Datei, steht "fehlt" da
+      const kachel = async (a) => {
         try {
           const f = await dateiIm(dir, a.pfad), an = ansicht(a.name);
           if (lauf !== anhLauf) return;
@@ -1809,8 +1848,30 @@
             link.addEventListener("click", (ev) => { ev.preventDefault(); zeigen(link, a, f, url, an); });
             if (anhOffen === e.id + "|" + a.pfad) wieder = () => zeigen(link, a, f, url, an);
           }
-          inhalt.append(el("div", {class: "anhk"}, link, dl));
-        } catch (err) { inhalt.append(el("div", {class: "anh fehlt", text: "fehlt: " + a.name})); }
+          return el("div", {class: "anhk"}, link, dl);
+        } catch (err) { return el("div", {class: "anh fehlt", text: "fehlt: " + a.name}); }
+      };
+      const teil = anhTeilen(liste);
+      for (const a of teil.aktuell) { const k = await kachel(a); if (lauf !== anhLauf) return; inhalt.append(k); }
+      // Aeltere Schuebe: eingeklappt, die Kacheln (und damit die Dateien) erst beim ersten Aufklappen; bleibt eine Vorschau
+      // aus diesem Schub offen, steht er offen
+      if (teil.gruppen.length) {
+        const aelter = el("div", {class: "anhaelter"}, el("div", {class: "anhaltkopf", text: "Ältere Anhänge (" + teil.altZahl + ")"}));
+        for (const g of teil.gruppen) {
+          const reihe = el("div", {class: "anhliste"});
+          let gebaut = false;
+          const fuellen = async () => {
+            if (gebaut) return;
+            gebaut = true;
+            for (const a of g.liste) { const k = await kachel(a); if (lauf !== anhLauf) return; reihe.append(k); }
+          };
+          const d = el("details", {class: "anhalt"}, el("summary", {}, el("span", {text: anhGruppeText(g)}),
+            el("span", {class: "anhaltnamen", text: g.liste.map(a => a.name).join(", ")})), reihe);
+          d.addEventListener("toggle", () => { if (d.open) fuellen(); });
+          if (anhOffen && g.liste.some(a => anhOffen === e.id + "|" + a.pfad)) { d.open = true; await fuellen(); if (lauf !== anhLauf) return; }
+          aelter.append(d);
+        }
+        vorschau.after(aelter);
       }
       // Karte wurde neu gebaut (z. B. neue Notiz): die offene Vorschau bleibt offen
       if (wieder) wieder(); else anhOffen = "";

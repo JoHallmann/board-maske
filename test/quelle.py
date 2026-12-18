@@ -36,7 +36,8 @@ def karte(i, text, status="Offen", **w):
     return e
 
 
-STAND = {"eintraege": [karte("aaa111", "Fenster putzen", neu=True), karte("bbb222", "Steuer", neu=True), karte("ccc333", "Alt", "Erledigt", erledigt_am="2026-12-10")],
+STAND = {"eintraege": [karte("aaa111", "Fenster putzen", neu=True, antwort_neu="2026-12-17 21:41"), karte("bbb222", "Steuer", neu=True, antwort_neu="2026-12-17 21:42"),
+                       karte("ddd444", "Nur Feld geaendert", neu=True, antwort_neu=""), karte("ccc333", "Alt", "Erledigt", erledigt_am="2026-12-10")],
          "projekte": ["haushalt"], "quests": [], "kurz": [], "assistent": {"laeuft": False}}
 AUFRUFE = []
 
@@ -56,7 +57,9 @@ class Attrappe(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/archiv"):
             AUFRUFE.append((self.path, None, None))
             alle = [karte("eee555", "Alte Gardinen", "Erledigt", erledigt_am="2026-10-01", notiz="Stand 01.10.: Gardinen gewaschen",
-                          anhaenge=[{"n": 1, "name": "foto.png", "von": "Anna", "zeit": "2026-10-01 10:00"}]),
+                          anhaenge=[{"n": 1, "name": "foto.png", "von": "Anna", "zeit": "2026-10-01 10:00", "alt": True},
+                                    {"n": 2, "name": "plan.pdf", "von": "Anna", "zeit": "2026-10-01 10:05", "alt": False},
+                                    {"n": 3, "name": "rest.txt", "von": "Anna", "zeit": "2026-10-01 10:06"}]),
                     karte("fff666", "Alter Vertrag", "Verworfen", verworfen_am="2026-09-01", beschreibung="Gardinen Vertrag")]
             if "id=fff666" in self.path:
                 alle = alle[1:]
@@ -131,6 +134,8 @@ def main():
         pruefe("Archivsuche: Treffer des echten Boards als Markdown, nur lesend", st == 200 and sorted(e["id"] for e in es2) == ["eee555", "fff666"]
                and [a[0] for a in AUFRUFE] == ["/api/archiv?q=Gardinen"], (st, md[:200], AUFRUFE))
         pruefe("Archivsuche: Status und Anhangszeile kommen mit", "Anhang: anhaenge/eee555/1_foto.png" in md and "## Verworfen" in md, md[:300])
+        pruefe("Archivsuche: alt und oben des echten Boards reisen als Marke in der Anhangszeile mit",
+               "1_foto.png (Anna 01.10. 10:00 alt)" in md and "2_plan.pdf (Anna 01.10. 10:05 oben)" in md and "3_rest.txt (Anna 01.10. 10:06)" in md, md[:500])
         st, md, _ = anfrage(PORT, "GET", "/archiv?id=%5Efff666")
         pruefe("Archivsuche: ?id= liefert genau diese Karte", st == 200 and [e["id"] for e in bf.lesen_text(md)[1]] == ["fff666"], (st, md[:200]))
         st, md, _ = anfrage(PORT, "GET", "/archiv?q=nichtda")
@@ -138,7 +143,7 @@ def main():
         pruefe("Archivsuche: ohne q und id 404 mit Hinweis", anfrage(PORT, "GET", "/archiv")[0] == 404)
         # Neu: das echte Board fuehrt es (board_gesehen.json dort), die Maske rechnet nichts selbst
         st, md, kp = anfrage(PORT, "GET", "/board.md")
-        pruefe("Neu: Kopfzeile X-Board-Neu nennt genau die neuen Karten des echten Boards", kp.get("X-Board-Neu") == "aaa111,bbb222", kp)
+        pruefe("Neu: Kopfzeile X-Board-Neu nennt nur Karten mit neuer Notiz (ddd444: nur Feld geaendert, kein Punkt)", kp.get("X-Board-Neu") == "aaa111,bbb222", kp)
         etag1 = kp["ETag"]
         st304 = anfrage(PORT, "GET", "/board.md", {"If-None-Match": etag1})
         pruefe("Neu: unveraendert gibt 304 und die Kopfzeile bleibt", st304[0] == 304 and st304[2].get("X-Board-Neu") == "aaa111,bbb222", st304[0])
