@@ -189,6 +189,20 @@ def main():
         AUFRUFE.clear()
         st = schreiben(lambda es: None, '"unbekannt"')[0]
         pruefe("Konflikt: veralteter Stand ergibt 412, nichts wird geschrieben", st == 412 and not AUFRUFE, (st, AUFRUFE))
+        # Antworten (Jonas 18.12.2026 07:31): Passt, Liste "E1 ja, E2 ja" und Notiz muessen als /api/antwort ankommen
+        def antwort_zeile(txt, art="Board"):
+            return "Anna 18.12. 07:31 (%s): %s" % (art, txt)
+        for name, zeile, soll in (
+                ("Passt", antwort_zeile("Passt."), {"art": "passt", "text": ""}),
+                ("Passt mit Zusatz", antwort_zeile("Passt. Danke"), {"art": "passt", "text": "Danke"}),
+                ("Liste E1 ja, E2 nein", antwort_zeile("E1 ja, E2 nein (zu teuer). Zusatz"), {"art": "senden", "text": "E1 ja, E2 nein (zu teuer). Zusatz"}),
+                ("Nur Notiz", antwort_zeile("Frage dazu", "Board, Notiz"), {"art": "senden", "text": "Frage dazu"})):
+            AUFRUFE.clear()
+            st = schreiben(lambda es: [e.update(notiz=(e["notiz"] + "\n" if e["notiz"] else "") + zeile) for e in es if e["id"] == "aaa111"],
+                           anfrage(PORT, "GET", "/board.md")[2]["ETag"])[0]
+            ant = [a[1] for a in AUFRUFE if a[0] == "/api/antwort"]
+            pruefe("Antwort (%s): geht als /api/antwort an die richtige Karte" % name,
+                   st == 204 and len(ant) == 1 and ant[0].get("id") == "aaa111" and all(ant[0].get(k) == v for k, v in soll.items()), (st, AUFRUFE))
         # Einrichtung (Jonas 18.12.2026): gespeicherte Einstellungen muessen Neuladen UND Neustart des Dienstes ueberleben
         st, txt0, kp0 = anfrage(PORT, "GET", "/board.md")
         k0, es0, f0 = bf.lesen_text(txt0)
