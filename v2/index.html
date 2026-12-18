@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jRYQiorK9Zgmz0HBD2hzh6CCONK4F/zxUsjjyyQ69jU='; style-src 'sha256-d9PIGQBehWpHRBF/DvwPcx089iFdpR9rXncnXdAlRrM='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dLt7qKC/NipH89VFKJZHM4OwGq4ExWv1pvoEW2WAUIU='; style-src 'sha256-d9PIGQBehWpHRBF/DvwPcx089iFdpR9rXncnXdAlRrM='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -3343,8 +3343,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
       return teile;
     };
     const antworten = (text) => {
-      const ziel = "", reihe = fdReihe(), pos = reihe.indexOf(e.id);
-      const weiter = reihe.filter(x => x !== e.id)[pos >= 0 ? Math.min(pos, reihe.length - 2) : 0];
+      const ziel = "";
       mitEintrag(e.id, x => {
         x.notiz = (x.notiz ? x.notiz + "\n" : "") + ich() + " " + stempel() + " (Board): " + BM.einzeilig(text);
         if (ziel) { x.wer = ziel; if (KI_NAMEN.test(ziel)) x.allein = true; }
@@ -3354,8 +3353,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
         if (!r) return;
         delete entwurf[e.id];
         delete wahlen[e.id];
-        const n = weiter && zustand.m.eintraege.find(x => x.id === weiter);
-        if (n && frageInfo(n)) detail(weiter); else ebeneZu();
+        ebeneZu();   // Jonas k56cd22 (18.12.): nach dem Senden keine naechste Karte von selbst oeffnen
       });
     };
     if (info.liste.length) {

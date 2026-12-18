@@ -2066,8 +2066,7 @@
       return teile;
     };
     const antworten = (text) => {
-      const ziel = "", reihe = fdReihe(), pos = reihe.indexOf(e.id);
-      const weiter = reihe.filter(x => x !== e.id)[pos >= 0 ? Math.min(pos, reihe.length - 2) : 0];
+      const ziel = "";
       mitEintrag(e.id, x => {
         x.notiz = (x.notiz ? x.notiz + "\n" : "") + ich() + " " + stempel() + " (Board): " + BM.einzeilig(text);
         if (ziel) { x.wer = ziel; if (KI_NAMEN.test(ziel)) x.allein = true; }
@@ -2077,8 +2076,7 @@
         if (!r) return;
         delete entwurf[e.id];
         delete wahlen[e.id];
-        const n = weiter && zustand.m.eintraege.find(x => x.id === weiter);
-        if (n && frageInfo(n)) detail(weiter); else ebeneZu();
+        ebeneZu();   // Jonas k56cd22 (18.12.): nach dem Senden keine naechste Karte von selbst oeffnen
       });
     };
     if (info.liste.length) {

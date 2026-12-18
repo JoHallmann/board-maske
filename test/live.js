@@ -82,6 +82,7 @@ async function main() {
   await klickText("button.passt", "Passt"); await warte(1500);
   await foto("live_passt_nach");
   const a1 = antworten();
+  pruefe("Live: nach Passt öffnet sich keine nächste Karte (Jonas k56cd22)", !(await ev("!!document.querySelector('.fdbox')")), await ev("(document.querySelector('.fdbox') || {}).textContent"));
   pruefe("Live: Passt kommt als /api/antwort (art passt) an der richtigen Karte an", a1.length === 1 && a1[0].body.id === "aaa111" && a1[0].body.art === "passt", JSON.stringify(AUFRUFE) + " | " + await meldung());
 
   // 2. Liste: Rest wie empfohlen, Alle senden
@@ -95,6 +96,7 @@ async function main() {
   await klickText(".fdbox button", "Alle senden"); await warte(1500);
   await foto("live_liste_nach");
   const a2 = antworten();
+  pruefe("Live: nach Alle senden öffnet sich keine nächste Karte (Jonas k56cd22)", !(await ev("!!document.querySelector('.fdbox')")), await ev("(document.querySelector('.fdbox') || {}).textContent"));
   pruefe("Live: Liste kommt als /api/antwort (art senden) mit E1 bis E3 an", a2.length === 1 && a2[0].body.id === "bbb222" && a2[0].body.art === "senden" && /E1 ja, E2 a, E3 ja/.test(a2[0].body.text), JSON.stringify(AUFRUFE) + " | " + await meldung());
 
   // 3. Nur Notiz
