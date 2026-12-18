@@ -2101,7 +2101,7 @@
       notizSenden(e.id, ta.value, fehlt, ta);
     }}));
     if (info.liste.length) {
-      // Festes Antwortfeld: eine Möglichkeit nach der anderen, Tipp wählt und springt weiter, "Überspringen" lässt sie offen.
+      // Festes Antwortfeld: eine Möglichkeit nach der anderen; Tipp wählt, weiter nur über die Pfeile (kein Auto-Sprung), "Überspringen" lässt sie offen.
       const n = info.liste.length, stepper = el("div", {class: "fdstep"});
       stepZeichne = () => {
         const i = schritte[e.id] = Math.max(0, Math.min(n - 1, schritte[e.id] || 0));
@@ -2110,7 +2110,7 @@
         const werte = p.optionen.length ? p.optionen : [["ja", ""], ["nein", ""]];
         const wahlKn = el("div", {class: "fdopts" + (p.optionen.length ? " lang" : "")}, werte.map(([w, t]) => el("button", {type: "button", "data-w": w,
           class: (w === wahl[p.schluessel] ? "an" : "") + (w === "nein" ? " nein" : "") + (w === p.empfWahl ? " empfk" : ""),
-          onclick: () => { const ein = wahl[p.schluessel] !== w; wahl[p.schluessel] = ein ? w : ""; p._zeichne(); if (ein && i < n - 1) gehe(i + 1); }},
+          onclick: () => { const ein = wahl[p.schluessel] !== w; wahl[p.schluessel] = ein ? w : ""; p._zeichne(); }},   // 19.12.2026 (^b77544, Jonas): nach der Wahl NICHT zur naechsten Entscheidung springen, nur ueber die Pfeile
           el("b", {text: w}), t ? el("span", {text: " " + t}) : null)));
         stepper.replaceChildren(
           el("div", {class: "fdstepkopf"},

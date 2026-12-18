@@ -256,7 +256,14 @@ async function main() {
     await foto(name + "_frage_antwortfeld");
     await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'b').click()");
     m = await ev(barMass);
-    pruefe(name + ": Tipp wählt E1=b und springt zu E2", /^E2 · 2 von 3 · 1 gewählt/.test(m.st) && await ev("document.querySelector('.entliste .ent .entkn button.an').dataset.w === 'b'"), JSON.stringify(m));
+    pruefe(name + ": Tipp wählt E1=b und bleibt bei E1 (kein Auto-Sprung, ^b77544)", /^E1 · 1 von 3 · 1 gewählt/.test(m.st) && await ev("document.querySelector('.entliste .ent .entkn button.an').dataset.w === 'b'"), JSON.stringify(m));
+    await ev("document.querySelector('.fdpfeil[aria-label=\"Nächste Möglichkeit\"]').click()");
+    m = await ev(barMass);
+    pruefe(name + ": Nächste-Pfeil führt zu E2", /^E2 · 2 von 3 · 1 gewählt/.test(m.st), JSON.stringify(m));
+    await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'ja').click()");
+    m = await ev(barMass);
+    pruefe(name + ": Wahl bei E2 springt ebenfalls nicht weiter", /^E2 · 2 von 3 · 2 gewählt/.test(m.st), JSON.stringify(m));
+    await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'ja').click()");  // E2 wieder offen
     await ev("document.querySelector('.fdskip').click()");
     m = await ev(barMass);
     pruefe(name + ": Überspringen lässt E2 offen und zeigt E3, dort gesperrt", /^E3 · 3 von 3 · 1 gewählt/.test(m.st) && await ev("document.querySelector('.fdskip').disabled === true && document.querySelectorAll('.entliste .ent.ok').length === 1"), JSON.stringify(m));
