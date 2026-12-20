@@ -104,6 +104,8 @@ body.mit-chat .hinweis.mitaktion { bottom: calc(var(--chathoehe, 76px) + 16px); 
 /* Inhalt: eine Liste, gruppiert (Entwurf B, ^3a58b7) */
 main { padding: 12px 12px 90px; }
 .suchzeile { max-width: 980px; margin-bottom: 12px; }
+.anclaude { display: block; margin-top: 6px; padding: 10px 14px; min-height: 44px; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.anclaude[hidden] { display: none; }
 .spalten { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 980px; }
 .spalte h2 { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; margin: 0 0 6px 2px; color: var(--leise); font-weight: 700; }
 .spalten .liste { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; overflow: hidden; }

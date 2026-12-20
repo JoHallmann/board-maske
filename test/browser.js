@@ -460,6 +460,25 @@ async function main() {
     && /Anna: 📥 Inbox durchsehen: 1 Datei neu in „inbox“ \(notiz \(2\)\.txt\) \^k/.test(datei()), (datei().match(/.*Inbox durchsehen.*/g) || []).join(" / "));
   await foto("pc_kurz_hell");
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
+  // ^69bff9 (Jonas 20.12.): ganzer Satz im Suchfeld => Knopf "Das an Claude schicken"
+  const tippeSatz = (t) => ev("(() => { const s = document.getElementById('suche'); s.value = " + JSON.stringify(t) + "; s.dispatchEvent(new Event('input')); })()");
+  const anKnopfAus = () => ev("document.getElementById('anClaude').hidden");
+  const hatKI = await ev("!document.getElementById('claudeBtn').hidden");
+  if (hatKI) {
+    pruefe("An-Claude-Knopf: leer = aus", await anKnopfAus());
+    await tippeSatz("Waschmaschine"); await warte(150);
+    pruefe("An-Claude-Knopf: 1 Wort = aus", await anKnopfAus());
+    await tippeSatz("bitte mal schauen"); await warte(150);
+    pruefe("An-Claude-Knopf: 3 Woerter ohne Treffer = an", !(await anKnopfAus()));
+    await foto("handy_suche_an_claude");
+    await tippeSatz("das ist ein ganzer Satz mit mehr als drei Woertern"); await warte(150);
+    pruefe("An-Claude-Knopf: mehr als 3 Woerter = an", !(await anKnopfAus()));
+    pruefe("An-Claude-Knopf: am Handy 412 ohne waagerechte Scrollleiste, Hoehe >= 40", await ev("document.documentElement.scrollWidth <= innerWidth + 1 && document.getElementById('anClaude').getBoundingClientRect().height >= 40"));
+    await ev("document.getElementById('anClaude').click()"); await warte(300);
+    pruefe("An-Claude-Knopf: Klick leert die Suche und oeffnet das Fenster mit dem Text", await ev("document.getElementById('suche').value === '' && document.getElementById('anClaude').hidden && [...document.querySelectorAll('textarea')].some(t => t.value.includes('ganzer Satz mit mehr als drei'))"));
+    await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(200);
+    await ev("localStorage.removeItem('kurzEntwurf')");
+  } else console.log("hinweis: Claude-Anbindung im Test aus, An-Claude-Knopf nicht geprueft");
   // Chat unten: Text, Anhang, Schalter „Karte daraus machen“, Verlauf-Knopf (Jonas 18.12.)
   pruefe("Chat: Leiste fest am unteren Rand, Verlauf-Knopf darin, Knopf im Kopf weg", await ev("(() => { const b = document.getElementById('chatbar'), r = b.getBoundingClientRect(); return !b.hidden && Math.abs(r.bottom - innerHeight) < 2 && b.contains(document.getElementById('claudeBtn')) && !document.querySelector('#kopf #claudeBtn'); })()"));
   await foto("pc_chat_ruhe");

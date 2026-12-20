@@ -2973,7 +2973,26 @@
   const wieF5 = () => Q && Q.art === "server" && !Q.beispiel;
   $("titel").addEventListener("click", () => { if (wieF5()) location.reload(); else if (Q && zustand.m) neuLesen(); });
   // Jonas 18.12.2026 (^3a58b7): das X zum Leeren steht, sobald Text im Feld ist, immer da (auch ohne Fokus, auch am Handy)
-  const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; };
+  // Jonas 20.12.2026 (^69bff9): ein ganzer Satz im Suchfeld (2 bis 3 Woerter ohne Treffer oder mehr als 3 Woerter) bekommt den
+  // Knopf "Das an Claude schicken": Text ins Fenster Kurz an Claude, Suche leeren.
+  function anClaudeZeigen() {
+    const b = $("anClaude"); if (!b) return;
+    const q = $("suche").value.trim(), w = q.split(/\s+/).filter(Boolean);
+    let treffer = 0;
+    if (w.length >= 2 && w.length <= 3 && zustand.m) {
+      const ws = q.toLowerCase().split(/\s+/);
+      treffer = zustand.m.eintraege.filter(e => { const heu = [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase(); return ws.every(x => heu.includes(x)); }).length;
+    }
+    b.hidden = !(claudeAn() && w.length >= 2 && (w.length > 3 || !treffer));
+  }
+  const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; anClaudeZeigen(); };
+  $("anClaude").addEventListener("click", () => {
+    const t = $("suche").value.trim(); if (!t) return;
+    const alt = LS.get("kurzEntwurf", "");
+    LS.set("kurzEntwurf", (alt ? alt + "\n" : "") + t);
+    $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render();
+    kurzFenster("");
+  });
   $("suchx").addEventListener("click", () => {
     $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render(); $("suche").focus();
   });
