@@ -2319,6 +2319,7 @@
     "- Darunter eingerückt (zwei Leerzeichen): zuerst Zeilen „Beschreibung: …“, dann die Notiz, Zeile für Zeile.",
     "- Fragen an einen Menschen als Notizzeile: BRAUCHT NAME: Frage. Empfehlung: Tipp. Die Antwort kommt als Zeile „Name TT.MM. HH:MM (Board): …“.",
     "- Notizen aus der Maske: Zeile „Name TT.MM. HH:MM (Board, Notiz): Text“ (Info, Rückfrage oder Auftrag zu dieser Aufgabe, eine offene Frage bleibt offen). Wer zuständig ist, antwortet darunter als neue eingerückte Zeile mit Datum; nie ändern oder löschen.",
+    "- Eine Frage erscheint nur mit Antwortknöpfen unter „Fragen an mich“, wenn die Karte nicht erledigt, verworfen oder zurückgestellt ist und ab: leer oder nicht in der Zukunft steht. Frage an einen Menschen immer ohne ab: in der Zukunft stellen (ab: vorher löschen).",
     "- Mehrere Entscheidungen darunter je Zeile: E1 Frage (Empfehlung). Mit Auswahl: E2 Thema: a Option; b Option (b).",
     "- Alles über der ersten ##-Überschrift ist der Kopf (Name, Namen:, Projekte:, ### Prompt). Nichts löschen, was Du nicht verstehst.",
     "- Mit Claude-Anbindung stehen im Kopf auch „Claude: an“, „Inbox: ordner“, „Claude online: JJJJ-MM-TT HH:MM“ und der Abschnitt „### An Claude“.",

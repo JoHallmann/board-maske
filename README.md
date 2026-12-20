@@ -159,3 +159,7 @@ Gebaut von Jonas Hallmann. Weitere Projekte:
 
 * [BiteLite](https://bitelite.app/): Ernährungstagebuch ohne Kalorienzählen
 * [PocketPodium](https://pocketpodium.app/): Reden üben, Füllwörter und Tempo messen
+
+## Skill für Claude Code: `skills/board-karten`
+
+`skills/board-karten/SKILL.md` erklärt einer KI, wie eine Karte aufgebaut ist und wie sie eine Frage stellt, damit die Maske Antwortknöpfe zeigt. Wichtigste Regel: Eine Frage („BRAUCHT NAME: …“) erscheint nur unter „Fragen an mich“, wenn `ab:` leer oder nicht in der Zukunft ist und die Karte nicht zurückgestellt, erledigt oder verworfen ist. Den Ordner nach `.claude/skills/` kopieren (oder in den Prompt der Einrichtung einfügen).
