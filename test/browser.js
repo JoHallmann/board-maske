@@ -460,25 +460,29 @@ async function main() {
     && /Anna: 📥 Inbox durchsehen: 1 Datei neu in „inbox“ \(notiz \(2\)\.txt\) \^k/.test(datei()), (datei().match(/.*Inbox durchsehen.*/g) || []).join(" / "));
   await foto("pc_kurz_hell");
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
-  // ^69bff9 (Jonas 20.12.): ganzer Satz im Suchfeld => Knopf "Das an Claude schicken"
-  const tippeSatz = (t) => ev("(() => { const s = document.getElementById('suche'); s.value = " + JSON.stringify(t) + "; s.dispatchEvent(new Event('input')); })()");
-  const anKnopfAus = () => ev("document.getElementById('anClaude').hidden");
+  // ^a5bbd9 (Jonas 20.12.): Suche und Chatzeile sind EIN Feld unten; beim Tippen erscheinen passende Karten zum Antippen
+  const tippeChat = (t) => ev("(() => { const c = document.getElementById('chatText'); c.focus(); c.value = " + JSON.stringify(t) + "; c.dispatchEvent(new Event('input')); })()");
+  const treffer = () => ev("(() => { const b = document.getElementById('chatTreffer'); return b.hidden ? -1 : b.querySelectorAll('.treffer').length; })()");
   const hatKI = await ev("!document.getElementById('claudeBtn').hidden");
   if (hatKI) {
-    pruefe("An-Claude-Knopf: leer = aus", await anKnopfAus());
-    await tippeSatz("Waschmaschine"); await warte(150);
-    pruefe("An-Claude-Knopf: 1 Wort = aus", await anKnopfAus());
-    await tippeSatz("bitte mal schauen"); await warte(150);
-    pruefe("An-Claude-Knopf: 3 Woerter ohne Treffer = an", !(await anKnopfAus()));
-    await foto("handy_suche_an_claude");
-    await tippeSatz("das ist ein ganzer Satz mit mehr als drei Woertern"); await warte(150);
-    pruefe("An-Claude-Knopf: mehr als 3 Woerter = an", !(await anKnopfAus()));
-    pruefe("An-Claude-Knopf: am Handy 412 ohne waagerechte Scrollleiste, Hoehe >= 40", await ev("document.documentElement.scrollWidth <= innerWidth + 1 && document.getElementById('anClaude').getBoundingClientRect().height >= 40"));
-    await ev("document.getElementById('anClaude').click()"); await warte(300);
-    pruefe("An-Claude-Knopf: Klick leert die Suche und oeffnet das Fenster mit dem Text", await ev("document.getElementById('suche').value === '' && document.getElementById('anClaude').hidden && [...document.querySelectorAll('textarea')].some(t => t.value.includes('ganzer Satz mit mehr als drei'))"));
-    await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(200);
+    pruefe("Chatsuche: eigenes Suchfeld und der Knopf 'Das an Claude schicken' sind weg", await ev("document.getElementById('suchzeile').hidden && !document.getElementById('anClaude')"));
+    await tippeChat(""); await warte(150);
+    pruefe("Chatsuche: leeres Feld = keine Trefferliste", (await treffer()) === -1);
+    await tippeChat("Waschmaschine"); await warte(200);
+    pruefe("Chatsuche: Wort mit Treffern zeigt Karten zum Antippen", (await treffer()) >= 1);
+    await foto("pc_chatsuche_treffer");
+    pruefe("Chatsuche: Liste sitzt direkt ueber der Chatleiste, nicht ausserhalb des Bildschirms", await ev("(() => { const t = document.getElementById('chatTreffer').getBoundingClientRect(), b = document.getElementById('chatbar').getBoundingClientRect(); return Math.abs(t.bottom - b.top) < 2 && t.top >= 0 && t.right <= innerWidth + 1; })()"));
+    pruefe("Chatsuche: Liste filtert die Hauptliste nicht", await ev("document.querySelectorAll('.karte').length > 3"));
+    await tippeChat("das ist ein ganzer Satz mit mehr als vier Woertern"); await warte(200);
+    pruefe("Chatsuche: ganzer Satz = keine Liste, der Text bleibt zum Senden", (await treffer()) === -1 && await ev("document.getElementById('chatText').value.startsWith('das ist ein ganzer Satz')"));
+    await tippeChat("Waschmaschine"); await warte(200);
+    await ev("document.querySelector('#chatTreffer .treffer').click()"); await warte(400);
+    pruefe("Chatsuche: Antippen oeffnet die Karte, der getippte Text bleibt im Feld", await ev("!document.getElementById('ebene').hidden && document.getElementById('chatText').value === 'Waschmaschine'"));
+    await ev("document.querySelector('.zu-btn') && document.querySelector('.zu-btn').click()"); await warte(300);
+    pruefe("Chatsuche: nach dem Schliessen ist die Liste weg, bis das Feld wieder Fokus hat", (await treffer()) === -1);
+    await ev("(() => { const c = document.getElementById('chatText'); c.value = ''; c.dispatchEvent(new Event('input')); c.blur(); })()");
     await ev("localStorage.removeItem('kurzEntwurf')");
-  } else console.log("hinweis: Claude-Anbindung im Test aus, An-Claude-Knopf nicht geprueft");
+  } else console.log("hinweis: Claude-Anbindung im Test aus, Chatsuche nicht geprueft");
   // Chat unten: Text, Anhang, Schalter „Karte daraus machen“, Verlauf-Knopf (Jonas 18.12.)
   pruefe("Chat: Leiste fest am unteren Rand, Verlauf-Knopf darin, Knopf im Kopf weg", await ev("(() => { const b = document.getElementById('chatbar'), r = b.getBoundingClientRect(); return !b.hidden && Math.abs(r.bottom - innerHeight) < 2 && b.contains(document.getElementById('claudeBtn')) && !document.querySelector('#kopf #claudeBtn'); })()"));
   await foto("pc_chat_ruhe");

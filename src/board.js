@@ -2513,9 +2513,12 @@
     const bar = $("chatbar"), an = claudeAn() && !$("kopf").hidden;
     bar.hidden = !an;
     document.body.classList.toggle("mit-chat", an);
+    // ^a5bbd9 (Jonas 20.12.): mit Claude gibt es EIN Feld unten fuer Suche und Nachricht, das eigene Suchfeld oben entfaellt
+    if (!$("kopf").hidden) $("suchzeile").hidden = claudeAn();
+    chatTreffer();
     if (!an) return;
     const ta = $("chatText");
-    ta.placeholder = (window.matchMedia("(max-width: 600px)").matches ? "An " : "Nachricht an ") + KI_ANZEIGE + " …";
+    ta.placeholder = (window.matchMedia("(max-width: 600px)").matches ? "Suchen oder an " : "Suchen oder Nachricht an ") + KI_ANZEIGE + " …";
     const offen = document.activeElement === ta || !!ta.value || chat.dateien.length > 0 || chat.karte;
     $("chatextra").hidden = !offen;
     $("chatKarte").setAttribute("aria-pressed", chat.karte ? "true" : "false");
@@ -2531,6 +2534,27 @@
       document.documentElement.style.setProperty("--chathoehe", b.hidden ? "0px" : Math.ceil(b.getBoundingClientRect().height) + "px");
     });
   }
+  // Suche in der Chatzeile (^a5bbd9): beim Tippen erscheinen passende Karten zum Antippen; Enter und ➤ schicken den Text weiter an Claude.
+  function chatTreffer() {
+    const box = $("chatTreffer"), ta = $("chatText");
+    const q = ta.value.trim().toLowerCase(), ws = q.split(/\s+/).filter(Boolean);
+    if (!(claudeAn() && zustand.m && document.activeElement === ta && !chat.karte && q.length >= 2 && ws.length <= 4)) { box.hidden = true; return; }
+    const heu = (e) => [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase();
+    const alle = zustand.m.eintraege.filter(e => ws.every(w => heu(e).includes(w)));
+    alle.sort((a, b) => (BM.ZU(a.status) ? 1 : 0) - (BM.ZU(b.status) ? 1 : 0) || (b._t || "").localeCompare(a._t || ""));
+    const zeigen = alle.slice(0, 6), kannArchiv = ordnerGeht();
+    if (!alle.length && !kannArchiv) { box.hidden = true; return; }
+    const reihen = zeigen.map(e => el("button", {type: "button", class: "treffer" + (BM.ZU(e.status) ? " zu" : ""), role: "option",
+      onclick: () => { ta.blur(); detail(e.id); }},
+      el("span", {class: "tid", text: "^" + e.id}), el("span", {class: "ttext", translate: "no", text: e.text}), el("span", {class: "tstatus", text: e.status})));
+    if (kannArchiv) reihen.push(el("button", {type: "button", class: "treffer", role: "option",
+      onclick: () => { ta.blur(); const alt = zustand.suche; zustand.suche = ta.value; archivSuchen(); zustand.suche = alt; }},
+      el("span", {class: "ttext", text: "🗄 Auch im Archiv suchen"})));
+    box.replaceChildren(el("div", {class: "tkopf", text: (alle.length ? alle.length + (alle.length === 1 ? " passende Karte" : " passende Karten") + (alle.length > zeigen.length ? ", die neuesten " + zeigen.length : "") : "Keine Karte passt")
+      + " · Enter schickt den Text an " + KI_ANZEIGE}), ...reihen);
+    box.hidden = false;
+  }
+  $("chatTreffer").addEventListener("mousedown", (ev) => ev.preventDefault());   // Antippen darf das Feld nicht verlassen, sonst verschwindet die Liste vor dem Klick
   function chatHoehe() {
     const ta = $("chatText");
     ta.style.height = "auto";
@@ -2973,26 +2997,7 @@
   const wieF5 = () => Q && Q.art === "server" && !Q.beispiel;
   $("titel").addEventListener("click", () => { if (wieF5()) location.reload(); else if (Q && zustand.m) neuLesen(); });
   // Jonas 18.12.2026 (^3a58b7): das X zum Leeren steht, sobald Text im Feld ist, immer da (auch ohne Fokus, auch am Handy)
-  // Jonas 20.12.2026 (^69bff9): ein ganzer Satz im Suchfeld (2 bis 3 Woerter ohne Treffer oder mehr als 3 Woerter) bekommt den
-  // Knopf "Das an Claude schicken": Text ins Fenster Kurz an Claude, Suche leeren.
-  function anClaudeZeigen() {
-    const b = $("anClaude"); if (!b) return;
-    const q = $("suche").value.trim(), w = q.split(/\s+/).filter(Boolean);
-    let treffer = 0;
-    if (w.length >= 2 && w.length <= 3 && zustand.m) {
-      const ws = q.toLowerCase().split(/\s+/);
-      treffer = zustand.m.eintraege.filter(e => { const heu = [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase(); return ws.every(x => heu.includes(x)); }).length;
-    }
-    b.hidden = !(claudeAn() && w.length >= 2 && (w.length > 3 || !treffer));
-  }
-  const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; anClaudeZeigen(); };
-  $("anClaude").addEventListener("click", () => {
-    const t = $("suche").value.trim(); if (!t) return;
-    const alt = LS.get("kurzEntwurf", "");
-    LS.set("kurzEntwurf", (alt ? alt + "\n" : "") + t);
-    $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render();
-    kurzFenster("");
-  });
+  const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; };
   $("suchx").addEventListener("click", () => {
     $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render(); $("suche").focus();
   });
@@ -3015,7 +3020,7 @@
       return;
     }
     if (inFeld || ev.ctrlKey || ev.metaKey || ev.altKey || !zustand.m || !$("ebene").hidden) return;
-    if (ev.key === "/") { ev.preventDefault(); $("suche").focus(); }
+    if (ev.key === "/") { ev.preventDefault(); (claudeAn() ? $("chatText") : $("suche")).focus(); }
     else if (ev.key === "n") { ev.preventDefault(); formular(null); }
   });
 

@@ -54,6 +54,21 @@ header { position: sticky; top: 0; background: var(--bg); padding: 10px 12px 8px
 body.mit-chat main { padding-bottom: calc(var(--chathoehe, 76px) + 12px); }
 body.mit-chat .hinweis { bottom: calc(var(--chathoehe, 76px) + 10px); }
 body.mit-chat .hinweis.mitaktion { bottom: calc(var(--chathoehe, 76px) + 16px); }
+/* Suche in der Chatzeile (^a5bbd9, Jonas 20.12.): passende Karten über dem Feld zum Antippen; Enter und ➤ schicken den Text an Claude */
+.chattreffer { position: fixed; left: 0; right: 0; bottom: var(--chathoehe, 76px); z-index: 29; max-width: 1100px; margin: 0 auto; box-sizing: border-box;
+  max-height: min(46vh, 340px); overflow-y: auto; background: var(--karte); border: 1px solid var(--rand); border-bottom: 0; border-radius: 12px 12px 0 0;
+  box-shadow: 0 -4px 16px rgba(0,0,0,.10); overscroll-behavior: contain; }
+.chattreffer[hidden] { display: none; }
+.chattreffer .tkopf { font-size: 12px; color: var(--leise); padding: 8px 12px 2px; }
+.chattreffer .treffer { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-top: 1px solid var(--rand); background: none;
+  color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.chattreffer .tkopf + .treffer { border-top: 0; }
+.chattreffer .treffer:hover, .chattreffer .treffer:focus-visible { background: color-mix(in srgb, var(--akzent) 12%, var(--karte)); outline: none; }
+.chattreffer .tid { flex: none; font-size: 12px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.chattreffer .ttext { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chattreffer .tstatus { flex: none; font-size: 12px; color: var(--leise); }
+.chattreffer .treffer.zu .ttext { text-decoration: line-through; color: var(--leise); }
+@media (min-width: 700px) { body.mit-feld .chattreffer { right: 440px; margin-right: 0; } }
 .chatzeile textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 700px) { body.mit-feld .chatleiste { right: 440px; } }
 .cbtn { font: inherit; font-size: 15px; font-weight: 600; border: 1px solid var(--akzent); background: var(--karte); color: var(--text); border-radius: 10px;
@@ -104,8 +119,6 @@ body.mit-chat .hinweis.mitaktion { bottom: calc(var(--chathoehe, 76px) + 16px); 
 /* Inhalt: eine Liste, gruppiert (Entwurf B, ^3a58b7) */
 main { padding: 12px 12px 90px; }
 .suchzeile { max-width: 980px; margin-bottom: 12px; }
-.anclaude { display: block; margin-top: 6px; padding: 10px 14px; min-height: 44px; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-.anclaude[hidden] { display: none; }
 .spalten { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 980px; }
 .spalte h2 { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; margin: 0 0 6px 2px; color: var(--leise); font-weight: 700; }
 .spalten .liste { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; overflow: hidden; }

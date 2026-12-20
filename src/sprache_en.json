@@ -560,9 +560,34 @@
   "keine Messung": "no measurement",
   "5 Std": "5 h",
   "im Soll": "on target",
-  "Antippen: Nutzung und Sparmodus": "Tap: usage and saver mode"
+  "Antippen: Nutzung und Sparmodus": "Tap: usage and saver mode",
+  "🗄 Auch im Archiv suchen": "🗄 Search the archive too"
  },
  "muster": [
+  [
+   "Suchen oder an (.+?) …",
+   "Search or message $1 …"
+  ],
+  [
+   "Suchen oder Nachricht an (.+?) …",
+   "Search or message $1 …"
+  ],
+  [
+   "(\\d+) passende Karte · Enter schickt den Text an (.+)",
+   "$1 matching card · Enter sends the text to $2"
+  ],
+  [
+   "(\\d+) passende Karten, die neuesten (\\d+) · Enter schickt den Text an (.+)",
+   "$1 matching cards, newest $2 · Enter sends the text to $3"
+  ],
+  [
+   "(\\d+) passende Karten · Enter schickt den Text an (.+)",
+   "$1 matching cards · Enter sends the text to $2"
+  ],
+  [
+   "Keine Karte passt · Enter schickt den Text an (.+)",
+   "No card matches · Enter sends the text to $1"
+  ],
   [
    "Sparmodus bis ((?:[A-Z][a-z] )?(?:\\d\\d\\.\\d\\d\\. )?\\d\\d:\\d\\d)",
    "Saver mode until $1"
