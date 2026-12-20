@@ -1629,6 +1629,13 @@
     [/\.(txt|md|csv|log|json)$/i, "text", {}],
   ];
   const TEXT_MAX = 200 * 1024;
+  // Dateityp auf einen Blick (Jonas 20.12., ^fd27fa): Symbol und Kuerzel nach Endung, auch bei nicht ansehbaren Dateien (HTML, ZIP ...)
+  const TYP_SYMBOL = {pdf: "📕", html: "🌐", htm: "🌐", md: "📝", txt: "📝", log: "📝", json: "🧾", csv: "📊", xlsx: "📊", xls: "📊", docx: "📘", doc: "📘",
+    pptx: "📙", zip: "🗜️", eml: "✉️", ics: "📅", svg: "🎨", mp4: "🎬", webm: "🎬", m4v: "🎬", mov: "🎬", mp3: "🎵", m4a: "🎵", wav: "🎵", ogg: "🎵",
+    opus: "🎵", aac: "🎵", png: "🖼️", jpg: "🖼️", jpeg: "🖼️", gif: "🖼️", webp: "🖼️", avif: "🖼️", bmp: "🖼️"};
+  const endungVon = (name) => ((String(name).match(/\.([^.]+)$/) || ["", ""])[1] || "").toLowerCase();
+  const typSymbol = (name) => TYP_SYMBOL[endungVon(name)] || "📄";
+  const typKurz = (name) => { const e = endungVon(name); return e ? (e === "htm" ? "HTML" : e === "jpeg" ? "JPG" : e.toUpperCase().slice(0, 5)) : "DATEI"; };
   function ansicht(name) {
     const end = (name.match(/\.([^.]+)$/) || ["", ""])[1].toLowerCase();
     for (const [re, art, typen] of ANSICHT) if (re.test(name)) return {art, typ: typen[end] || "text/plain"};
@@ -1864,7 +1871,8 @@
           const url = URL.createObjectURL(new Blob([f], {type: an ? an.typ : "application/octet-stream"}));
           blobUrls.push(url);
           const link = el("a", {class: "anh", href: url, download: a.name, title: (a.titel || a.name) + (an ? " (antippen für die Vorschau)" : "")},
-            an && an.art === "bild" ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: an ? {pdf: "📕", video: "🎬", audio: "🎵", text: "📝"}[an.art] : "📄"}),
+            an && an.art === "bild" ? el("img", {src: url, alt: a.name, loading: "lazy"}) : el("span", {class: "anhdatei", text: typSymbol(a.name)}),
+            el("span", {class: "anhtyp", text: typKurz(a.name)}),
             el("span", {class: "anhname", text: a.name}));
           const dl = el("a", {class: "anhdl", href: url, download: a.name, title: "Herunterladen: " + a.name, "aria-label": "Herunterladen: " + a.name}, dlSymbol());
           if (Q.art === "server") {
