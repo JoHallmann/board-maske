@@ -1214,8 +1214,8 @@
     const k = el("div", {class: cls, tabindex: "0", role: "button", "data-id": e.id, "aria-label": e.text,
       onclick: () => detail(e.id), onkeydown: (ev) => { if (ev.key === "Enter" && ev.target === k) detail(e.id); }});
     const reihe = el("div", {class: "kreihe"});
-    reihe.append(zu ? el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"})
-      : el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓", onclick: (ev) => { ev.stopPropagation(); haken(e.id); }}));
+    // Erledigt-Knopf nur noch in der geoeffneten Karte (Jonas 20.12., ^668491: beim Oeffnen oft versehentlich getroffen)
+    if (zu) reihe.append(el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"}));
     const neu = istNeu(e);
     const inhalt = el("div", {class: "kinhalt"}, el("div", {class: "ktext", translate: "no"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, idText(e.text)),
       el("div", {class: "meta"}, zeilenTeile(e, info, ns)));
@@ -1473,8 +1473,8 @@
     zustand.detailId = id;
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const inhalt = [];
-    inhalt.push(el("div", {class: "dtitel"}, zu ? el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"})
-      : el("button", {type: "button", class: "haken", "aria-label": "Erledigt", title: "Erledigt", text: "✓", onclick: () => haken(id)}),
+    // Kein Haken-Knopf mehr neben dem Titel (dort sass er unter dem Finger, der die Karte oeffnete); abhaken nur ueber "✓ Erledigt" unten
+    inhalt.push(el("div", {class: "dtitel"}, zu ? el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"}) : null,
       el("div", {class: "dtext", translate: "no"}, idText(e.text))));
     inhalt.push(el("div", {class: "dfelder"}, felderTeile(e, info)));
     if (e.beschreibung) {
@@ -1497,8 +1497,7 @@
     const haupt = el("div", {class: "dhaupt"},
       el("button", {type: "button", text: "Bearbeiten", onclick: () => formular(e)}),
       !zu && e.status !== "Zurückgestellt" ? el("button", {type: "button", text: e.fokus ? "★ Stern weg" : "☆ Stern", onclick: () => sternUm(id).then(r => r && detail(id))}) : null,
-      zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { statusSetzen(x, "Offen"); }, "Wieder offen").then(r => r && detail(id))})
-        : el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)}));
+      zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { statusSetzen(x, "Offen"); }, "Wieder offen").then(r => r && detail(id))}) : null);
     const klein = el("div", {class: "dklein"});
     if (!zu) {
       klein.append(el("div", {class: "mlabel", text: "Verschieben (ab wann wieder sichtbar)"}),
@@ -1524,6 +1523,8 @@
     klein.append(el("div", {class: "mlabel", text: "Lieber „Verworfen“ als löschen: dann bleibt nachvollziehbar, was nicht gemacht wurde."}), el("div", {class: "mreihe"}, weg));
     const mehr = el("details", {class: "dmehr"}, el("summary", {class: "dlabel", text: "Bearbeiten, verschieben, Status"}), haupt, klein);
     if (mehrOffen) mehr.open = true;
+    // Abhaken nur hier in der geoeffneten Karte, als eigene Zeile weit unten (nicht mehr als Kreis neben der Titelzeile, ^668491)
+    if (!zu) inhalt.push(el("div", {class: "dhaupt dfertig"}, el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)})));
     inhalt.push(mehr);
     inhalt.push(info ? frageLeiste : notizBox(e));
     const p = panel("", inhalt);

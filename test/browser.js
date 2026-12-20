@@ -179,9 +179,15 @@ async function main() {
   pruefe("E5: Besuch legt Stand-Abschnitt und „Gesehen Anna“ in der Datei an", await bis("true", 10) && (await warte(1200), /\n### Board-Maske: Stand und Gesehen \(nicht bearbeiten\)\n(\^[0-9a-z]+ \d{4}-\d\d-\d\d \d\d:\d\d [0-9a-f]{8} \S+\n)+Gesehen Anna: ab \d{4}-\d\d-\d\d \d\d:\d\d blick /.test(datei())));
 
   // Abhaken einer einfachen und einer wiederkehrenden Aufgabe
-  await ev(`document.querySelector('.karte[data-id="abcdef"] .haken').click()`);
+  pruefe("Offene Karte hat in der Liste keinen Erledigt-Knopf (^668491)", await ev(`document.querySelector('.karte[data-id="abcdef"]') !== null && document.querySelector('.karte[data-id="abcdef"] button.haken') === null`));
+  await ev(`document.querySelector('.karte[data-id="abcdef"]').click()`);
+  await bis(`document.querySelector('.dfertig .erl') !== null`);
+  pruefe("Geöffnete Karte bietet „✓ Erledigt“ an, ohne Haken-Kreis neben dem Titel", await ev(`document.querySelector('.dfertig .erl').textContent.includes('Erledigt') && document.querySelector('.dtitel button.haken') === null`));
+  await ev(`document.querySelector('.dfertig .erl').click()`);
   pruefe("Abhaken schreibt [x] und erledigt:", await bis(`/- \\[x\\] .*erledigt:\\d{4}-\\d{2}-\\d{2}.*\\^abcdef/.test(${JSON.stringify("")} + '')`, 10) || (await warte(1200), /- \[x\] .*erledigt:\d{4}-\d{2}-\d{2}.*\^abcdef/.test(datei())));
-  await ev(`document.querySelector('.karte[data-id="f1f2f3"] .haken').click()`); await warte(1200);
+  await warte(600);
+  await ev(`document.querySelector('.karte[data-id="f1f2f3"]').click()`); await bis(`document.querySelector('.dfertig .erl') !== null`);
+  await ev(`document.querySelector('.dfertig .erl').click()`); await warte(1200);
   const f3 = datei().split("\n").find(z => z.includes("^f1f2f3")) || "";
   pruefe("Wiederkehrende Aufgabe springt weiter (ab:, zuletzt:, bleibt offen)", /^- \[ \] .*ab:\d{4}.*zuletzt:\d{4}/.test(f3) && !/fokus:/.test(f3), f3);
 

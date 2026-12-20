@@ -181,6 +181,8 @@ button.kid:hover, button.kid:focus-visible { color: var(--text); text-decoration
 .dhaupt button, .knoepfe button { font-size: 15px; white-space: nowrap; border-radius: 10px; padding: 9px 16px; min-height: 44px;
   border: 1px solid var(--rand); background: var(--chip); color: var(--text); cursor: pointer; }
 .dhaupt .erl { margin-left: auto; background: var(--karte); border-color: var(--gruen); color: var(--gruen); font-weight: 600; }
+.dfertig { margin-top: 18px; }
+.dfertig .erl { margin-left: 0; flex: 1 1 100%; }
 .dhaupt .senden { background: var(--akzent); border-color: var(--akzent); color: var(--aufakzent); font-weight: 600; }
 .dhaupt .passt, .dhaupt .allesend { background: var(--gruen); border-color: var(--gruen); color: #fff; font-weight: 600; }
 .dklein { margin-top: 18px; border-top: 1px solid var(--rand); padding-top: 2px; }
