@@ -3030,20 +3030,24 @@
     const box = $("weiterBox");
     box.hidden = true;
     box.replaceChildren();
+    // Die Startseite steht im HTML auf hidden: beim Neuladen mit gemerkter Datei kommt direkt das Board (^88b714),
+    // die Startseite nur, wenn keine Datei mehr da ist, der Zugriff erst erlaubt werden muss oder das Laden scheitert.
+    const startAn = () => { $("start").hidden = false; };
     const q = await DB.get("quelle");
-    if (!q) return;
+    if (!q) { startAn(); return; }
     if (q.art === "kopie") {
       const k = await DB.get("kopie");
-      if (!k) return;
+      if (!k) { startAn(); return; }
       Q = {art: "kopie", name: k.name, ungesichert: !!k.ungesichert, beispiel: !!k.beispiel};
-      try { await laden(); } catch (e) { fehler(e); }
+      try { await laden(); } catch (e) { startAn(); fehler(e); }
       return;
     }
     if (q.art === "handle" && q.handle) {
       const h = q.handle;
       let r = "prompt";
       try { r = await h.queryPermission({mode: "readwrite"}); } catch (e) { /* alter Browser */ }
-      if (r === "granted") { Q = {art: "handle", handle: h, name: h.name}; zustand.recht = true; try { await laden(); } catch (e) { fehler(e); } return; }
+      if (r === "granted") { Q = {art: "handle", handle: h, name: h.name}; zustand.recht = true; try { await laden(); } catch (e) { startAn(); fehler(e); } return; }
+      startAn();
       box.append(el("button", {type: "button", class: "gross", text: "Weiter mit „" + h.name + "“", onclick: async () => {
         try {
           if ((await h.requestPermission({mode: "readwrite"})) !== "granted") { hinweis("Ohne Erlaubnis kann ich die Datei nicht lesen."); return; }
@@ -3053,7 +3057,9 @@
         } catch (e) { fehler(e); }
       }}));
       box.hidden = false;
+      return;
     }
+    startAn();   // gemerkte Quelle ohne nutzbaren Griff
   }
 
   spracheAnwenden();
@@ -3061,7 +3067,7 @@
   (async () => {
     if (SERVER) {
       Q = {art: "server", name: "board.md"};
-      try { await laden(); } catch (e) { fehler(e); }
+      try { await laden(); } catch (e) { $("start").hidden = false; fehler(e); }
       return;
     }
     if (location.hash === "#beispiel") { await beispiel(); return; }
