@@ -744,6 +744,8 @@ class Dienst(basis.Dienst):
         kopf = {"Content-Disposition": "inline; filename*=UTF-8''" + name}
         if typ.startswith(("text/html", "image/svg")):
             kopf["Content-Security-Policy"] = "sandbox allow-scripts"
+        elif typ.startswith("image/"):     # ^a20467: Vorschaubilder der Karte nicht bei jedem Oeffnen neu holen
+            kopf["Cache-Control"] = "private, max-age=600"
         return self.senden(200, inhalt, typ, kopf)
 
     def ordner_lesen(self, rel, liste):
