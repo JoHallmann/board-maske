@@ -50,7 +50,10 @@ def etag(daten):
 def seite_fuer_dienst(html, inbox=""):
     """Die Seite ist fuer 'kein Netz' gebaut. Fuer den Dienst darf sie genau mit diesem Dienst sprechen."""
     html = html.replace("connect-src 'none'", "connect-src 'self'", 1)
-    meta = '<meta name="board-server" content="1">' + ('\n<meta name="board-inbox" content="%s">' % escape(inbox, quote=True) if inbox else "")
+    # ^a20467: Vorschaubilder der Anhaenge direkt vom Dienst (ansicht/), statt jede Datei vorab ganz zu laden. Das leere
+    # Symbol haelt den Browser davon ab, mit dem erlaubten 'self' nun /favicon.ico zu holen (404 in der Konsole).
+    html = html.replace("img-src data: blob:", "img-src data: blob: 'self'", 1)
+    meta = '<meta name="board-server" content="1">\n<link rel="icon" href="data:,">' + ('\n<meta name="board-inbox" content="%s">' % escape(inbox, quote=True) if inbox else "")
     return html.replace("<head>", "<head>\n" + meta, 1)
 
 
@@ -127,7 +130,8 @@ class Dienst(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", typ)
         self.send_header("Content-Length", str(len(daten)))
-        self.send_header("Cache-Control", "no-store")
+        kopf = dict(kopf or {})
+        self.send_header("Cache-Control", kopf.pop("Cache-Control", "no-store"))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
