@@ -81,6 +81,12 @@
   "Neu ": "New ",
   "Fragen an mich ": "Questions for me ",
   "Meine ": "Mine ",
+  "Mir zugeteilt ": "Assigned to me ",
+  "Mir zugeteilt": "Assigned to me",
+  "Fragen an Dich ": "Questions for you ",
+  "Fragen an Dich": "Questions for you",
+  "Breite der Karte": "Card width",
+  "Ziehen: Breite der Karte ändern, Doppelklick: Standard": "Drag to change the card width, double-click for default",
   "Wer bist Du?": "Who are you?",
   "★ Fokus ": "★ Focus ",
   "Frist ≤ 7 Tage ": "Due ≤ 7 days ",
@@ -708,6 +714,10 @@
   [
    "(.*)\\. Die Maske nennt (.+?) den Ordner bei jedem Ablegen mit\\.",
    "$1. The board tells $2 the folder with every drop."
+  ],
+  [
+   "(Fragen an Dich) · (\\d+)",
+   "Questions for you · $2"
   ],
   [
    "(Für Dich) · (\\d+)",

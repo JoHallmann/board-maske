@@ -145,6 +145,16 @@
     try { localStorage.setItem("bm.sprache", JSON.stringify(code)); } catch (e) { /* privat */ }
     spracheAnwenden();
   }
+  // Vorgabe aus der Board-Datei ("Sprache: de" im Kopf): gilt, solange auf diesem Geraet keine eigene Wahl gespeichert ist.
+  function spracheAusDatei(code) {
+    code = (code || "").toLowerCase();
+    let eigene = null;
+    try { eigene = JSON.parse(localStorage.getItem("bm.sprache")); } catch (e) { /* privat */ }
+    if (SPRACHEN[eigene] || !SPRACHEN[code] || (code !== "de" && !WB[code]) || code === SPRACHE) return;
+    SPRACHE = code;
+    uebCache.clear(); uebPraefixe = null;
+    spracheAnwenden();
+  }
   function spracheWahl() {
     return el("div", {class: "sprachwahl", role: "group", "aria-label": "Sprache"}, Object.entries(SPRACHEN).filter(([c]) => c === "de" || WB[c]).map(([c, n]) =>
       el("button", {type: "button", class: c === SPRACHE ? "an" : "", "aria-pressed": c === SPRACHE ? "true" : "false", lang: c, translate: "no", text: n,
@@ -373,6 +383,7 @@
     $("spalten").hidden = false;
     zustand.fehler = false;
     setzeModell(m, text);
+    spracheAusDatei(m.cfg && m.cfg.sprache);
     besuch();
     wecken();
     archivAuto();
@@ -1001,7 +1012,7 @@
     const name = ich(), fragen = aktiv.filter(e => frageInfo(e)).length;
     const a = zustand.ansicht, c = zustand.chip;
     const daheim = () => { zustand.projekt = ""; zustand.aufwand = ""; zustand.quest = -1; zeige("", ""); };
-    const nav = [navKnopf("❓", "Für Dich", fragen, !a && !c, daheim, "fuerknopf")];
+    const nav = [navKnopf("❓", "Fragen an Dich", fragen, !a && !c, daheim, "fuerknopf")];
     // Neu bleibt immer in der Leiste (^3a58b7, Jonas 15.12.2026), auch bei 0 und ohne Namen; ohne Namen fragt der Tipp erst "Wer bist Du?"
     const neu = alle.filter(istNeu).length;
     const nk = navKnopf("", "Neu", name ? neu : null, c === "neu", () => {
@@ -1012,7 +1023,7 @@
     nk.querySelector(".ni").replaceChildren(el("span", {class: "npunkt"}), " ");
     nav.push(nk);
     if (name) {
-      nav.push(navKnopf("☻", "Meine", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
+      nav.push(navKnopf("☻", "Mir zugeteilt", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
     } else if (namen().length) nav.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
     const kk = navKnopf("⚙", "KI arbeitet", alle.filter(kiDran).length, c === "ki", () => zeige("", c === "ki" ? "" : "ki"), "kichip");
     kk.title = "Aufgaben, an denen gerade eine KI arbeitet";
@@ -1022,8 +1033,7 @@
       onclick: (ev) => { const auf = $("kopf").classList.toggle("auf"); ev.currentTarget.setAttribute("aria-expanded", auf ? "true" : "false"); }},
       zustand.projekt ? el("span", {translate: "no", text: "#" + zustand.projekt + " ▾"}) : "Projekte ▾"));
     nav.push(navKnopf("★", "Fokus", aktiv.filter(e => e.fokus || autoFokus(e)).length, c === "fokus", () => zeige("", c === "fokus" ? "" : "fokus"), "spaet"));
-    nav.push(navKnopf("⏳", "Wartet", alle.filter(e => e.status === "Wartet auf").length, a === "wartet", () => zeige(a === "wartet" ? "" : "wartet", ""), "spaet"));
-    nav.push(navKnopf("✓", "Erledigt", alle.filter(e => e.status === "Erledigt").length, a === "erledigt", () => zeige(a === "erledigt" ? "" : "erledigt", ""), "spaet"));
+    // Wartet und Erledigt nicht mehr als eigene Reiter: beide stehen als aufklappbare Abschnitte in der Liste (Jonas 21.12.2026)
     $("chips").replaceChildren(...nav);
 
     const quest = quests().map((q, i) => {
@@ -1159,7 +1169,7 @@
       teile.push(spalte("Erledigt", "Erledigt", "s-erledigt", gr.get("Erledigt") || [])[0], klapp("Verworfen", "s-verworfen"));
     } else {
       // Leere Gruppen weglassen; Offen bleibt immer stehen
-      for (const [s, titel, cls] of [["fuer", "Für Dich", "s-fuer"], ["laeuft", "Läuft", "s-laeuft"], ["Offen", "Offen", "s-offen"], ["Wartet auf", "Wartet", "s-wartet"]]) {
+      for (const [s, titel, cls] of [["fuer", "Fragen an Dich", "s-fuer"], ["laeuft", "Läuft", "s-laeuft"], ["Offen", "Offen", "s-offen"], ["Wartet auf", "Wartet", "s-wartet"]]) {
         const k = klapp(s, cls, titel, true, s !== "Offen");
         if (k) teile.push(k);
       }
@@ -1313,6 +1323,47 @@
   }
 
   // ------------------------------------------------------------------ Ebenen (Popup) und Menue
+  // Seitenfeld: Breite am linken Rand mit Maus oder Pfeiltasten verstellen, Doppelklick setzt zurueck; merkt sich nur dieser Browser
+  const FELD_STANDARD = 440, FELD_MIN = 320;
+  function feldMax() { const w = document.documentElement.clientWidth || window.innerWidth; return Math.max(FELD_MIN, w - (w >= 900 ? 256 : 0) - 280); }
+  function feldBreite(px, merken) {
+    const b = Math.round(Math.min(feldMax(), Math.max(FELD_MIN, Number(px) || FELD_STANDARD)));
+    document.documentElement.style.setProperty("--feldbreite", b + "px");
+    if (merken) LS.set("feldbreite", b);
+    const g = document.querySelector(".feldgriff");
+    if (g) g.setAttribute("aria-valuenow", String(b));
+    return b;
+  }
+  feldBreite(LS.get("feldbreite", FELD_STANDARD), false);
+  window.addEventListener("resize", () => feldBreite(LS.get("feldbreite", FELD_STANDARD), false));
+  function feldGriff() {
+    const g = el("div", {class: "feldgriff", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "Breite der Karte",
+      "aria-valuemin": String(FELD_MIN), title: "Ziehen: Breite der Karte ändern, Doppelklick: Standard"});
+    g.setAttribute("aria-valuenow", String(parseInt(getComputedStyle(document.documentElement).getPropertyValue("--feldbreite"), 10) || FELD_STANDARD));
+    g.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      g.setPointerCapture(ev.pointerId);
+      g.classList.add("zieht"); document.body.classList.add("feld-zieht");
+      // relativ zum Startpunkt, sonst springt die Karte beim Anfassen (Scrollleiste, Griffbreite)
+      const start = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--feldbreite"), 10) || FELD_STANDARD, x0 = ev.clientX;
+      const zieh = (e2) => feldBreite(start + x0 - e2.clientX, false);
+      const los = (e2) => {
+        g.removeEventListener("pointermove", zieh); g.removeEventListener("pointerup", los); g.removeEventListener("pointercancel", los);
+        g.classList.remove("zieht"); document.body.classList.remove("feld-zieht");
+        feldBreite(start + x0 - e2.clientX, true);
+      };
+      g.addEventListener("pointermove", zieh); g.addEventListener("pointerup", los); g.addEventListener("pointercancel", los);
+    });
+    g.addEventListener("dblclick", () => feldBreite(FELD_STANDARD, true));
+    g.addEventListener("keydown", (ev) => {
+      const jetzt = LS.get("feldbreite", FELD_STANDARD);
+      if (ev.key === "ArrowLeft") { ev.preventDefault(); feldBreite(jetzt + 20, true); }
+      else if (ev.key === "ArrowRight") { ev.preventDefault(); feldBreite(jetzt - 20, true); }
+      else if (ev.key === "Home") { ev.preventDefault(); feldBreite(FELD_STANDARD, true); }
+    });
+    return g;
+  }
   function ebeneZeigen(panel) {
     const eb = $("ebene");
     eb.replaceChildren(panel);
@@ -1609,6 +1660,7 @@
     ebeneZeigen(p);
     eb._art = "detail";
     eb.classList.add("seite");
+    eb.append(feldGriff());
     document.body.classList.add("mit-feld");
     markiere();
     eb._sig = detailSig(e);
@@ -2277,7 +2329,7 @@
           kuerzen(x);
           m.eintraege.unshift(x);
           return x;
-        }, "Angelegt").then(x => { if (x) { zustand.ansicht = x.status === "Erledigt" ? "erledigt" : ""; ebeneWeg(); render(); } }).finally(fertig);
+        }, "Angelegt").then(x => { if (x) { zustand.ansicht = ""; if (x.status === "Erledigt") zustand.klapp["Erledigt"] = true; ebeneWeg(); render(); } }).finally(fertig);
       } else {
         mitEintrag(e.id, x => {
           for (const k of Object.keys(w)) if (w[k] !== alt[k] && k !== "status") x[k] = w[k];

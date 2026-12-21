@@ -44,5 +44,13 @@ pruefe("Archiv: eingestellte Fristen gelten für Fälligkeit und Kopfzeile", BM.
   && /Erledigt nach 3 Tagen, Verworfen nach 60 Tagen/.test(BM.archivText("", [], "Aufgaben.md").text));
 BM.archivEinstellen(14, 30);
 
+// Sprache im Kopf (^dd770f, 21.12.2026): reist mit der Datei, Einrichtung laesst die Zeile stehen
+{
+  const k = BM.kopfLesen(["# T", "", "> Namen: Jonas, Claude", "> Sprache: EN", "> Projekte: a, b"]);
+  pruefe("Kopf: Sprache gelesen, Namen und Projekte bleiben", k.sprache === "en" && k.namen.join() === "Jonas,Claude" && k.projekte.join() === "a,b", k);
+  const z = BM.kopfSchreiben(["# T", "> Sprache: de", "> Projekte: a"], {titel: "X", namen: ["Jonas"], projekte: ["a"]});
+  pruefe("Kopf: Einrichtung behaelt Sprache-Zeile", z.includes("> Sprache: de") && z.includes("> Projekte: a"), z);
+}
+
 console.log(fehler ? fehler + " FEHLER" : "ALLES OK");
 process.exit(fehler ? 1 : 0);

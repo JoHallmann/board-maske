@@ -37,7 +37,8 @@ const BM = (() => {
   }
 
   // Einrichtung im Kopf: "Namen: ...", "Projekte: ..." (auch als "> Projekte: ..." oder fett) und "### Prompt".
-  const CFG_RE = /^(>\s*)?(?:[-*]\s+)?\**(Namen|Projekte)\**\s*:\**\s*(.*)$/i;
+  // "Sprache: de" (Jonas 21.12.2026, ^dd770f): Sprache der Oberflaeche reist mit der Datei; die eigene Wahl im Menue gewinnt.
+  const CFG_RE = /^(>\s*)?(?:[-*]\s+)?\**(Namen|Projekte|Sprache)\**\s*:\**\s*(.*)$/i;
   const PROMPT_RE = /^###\s+Prompt\b/i;
   // Claude-Anbindung (optional, Standard aus): "Claude: an", "Inbox: ordner", Herzschlag "Claude online: JJJJ-MM-TT HH:MM"
   // (schreibt die eigene Claude-Sitzung) und der Abschnitt "### An Claude" mit den Kurznachrichten.
@@ -56,7 +57,7 @@ const BM = (() => {
   const QUEST_RE = /^(>\s*)?\**Quest\**\s*:\**\s*(.*?)\s*\(([^()]*)\)\s*$/i;
   const QUEST_MAX = 3;
   function kopfLesen(kopf) {
-    const k = {titel: "", namen: [], projekte: [], quests: [], prompt: "", claude: false, inbox: "", online: "", kurz: []};
+    const k = {titel: "", namen: [], projekte: [], sprache: "", quests: [], prompt: "", claude: false, inbox: "", online: "", kurz: []};
     let imPrompt = false, imKurz = false;
     const pl = [], kl = [];
     for (const z of kopf) {
@@ -79,7 +80,9 @@ const BM = (() => {
       const m = CFG_RE.exec(z);
       if (m) {
         const v = liste(m[3].replace(/\*\*/g, ""));
-        if (m[2].toLowerCase() === "namen") k.namen = v;
+        const art = m[2].toLowerCase();
+        if (art === "namen") k.namen = v;
+        else if (art === "sprache") k.sprache = (v[0] || "").toLowerCase();
         else k.projekte = v.map(p => p.toLowerCase());
         continue;
       }
