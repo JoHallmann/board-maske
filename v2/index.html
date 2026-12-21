@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lwWmm8iKMye6UbeLYi4oeqX6R9sc0TN2wxisOYCZ8ec='; style-src 'sha256-eusG1Uxu4XbcH4rN+a0SiE6Ox9GE5jSdzJNDAFtkSww='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0CHCao86T/AcD0Ia8NeXbq/THGMCG1pKgGOBqehuVZA='; style-src 'sha256-eusG1Uxu4XbcH4rN+a0SiE6Ox9GE5jSdzJNDAFtkSww='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -2792,6 +2792,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
     const beschrOffen = !!(altP && altP.querySelector(".dbeschrbox[open]"));
     const mehrOffen = !!(altP && altP.querySelector(".dmehr[open]"));
     if (zustand.detailId !== id || !altP) {
+      delete schritte[id];   // ^a12729 (Jonas 21.12.): frisch geoeffnet startet das Antwortfeld immer bei der ersten Moeglichkeit
       zuletztMerken(id);
       if (istNeu(e)) gesehenSetzen(id);
     }
@@ -3444,6 +3445,7 @@ const BEISPIEL = "# Beispiel-Board\n\n> Board-Datei für die Board-Maske. Eine A
         if (!r) return;
         delete entwurf[e.id];
         delete wahlen[e.id];
+        delete schritte[e.id];
         ebeneZu();   // Jonas k56cd22 (18.12.): nach dem Senden keine naechste Karte von selbst oeffnen
       });
     };
