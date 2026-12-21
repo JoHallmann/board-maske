@@ -279,6 +279,13 @@ async function main() {
     m = await ev(barMass);
     pruefe(name + ": Pfeil zurück erreicht E1 wieder", /^E1 · 1 von 3/.test(m.st), JSON.stringify(m));
     await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'b').click()");  // abwaehlen
+    // ^a12729: bei E3 schliessen, wieder oeffnen: das Antwortfeld steht wieder bei E1
+    await ev("document.querySelector('.fdpfeil[aria-label=\"Nächste Möglichkeit\"]').click()"); await ev("document.querySelector('.fdpfeil[aria-label=\"Nächste Möglichkeit\"]').click()");
+    await ev("document.querySelector('.zu-btn').click()"); await warte(300);
+    await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3"); await warte(200);
+    m = await ev(barMass);
+    await foto(name + "_frage_wieder_geoeffnet");
+    pruefe(name + ": Wieder geöffnet startet das Antwortfeld bei E1 (^a12729)", /^E1 · 1 von 3/.test(m.st), JSON.stringify(m));
     await ev("document.querySelector('.panel').scrollTop = 99999");
     m = await ev(barMass);
     pruefe(name + ": Antwortfeld bleibt beim Scrollen unten stehen", !!m && m.unten <= 2, JSON.stringify(m));

@@ -1471,6 +1471,7 @@
     const beschrOffen = !!(altP && altP.querySelector(".dbeschrbox[open]"));
     const mehrOffen = !!(altP && altP.querySelector(".dmehr[open]"));
     if (zustand.detailId !== id || !altP) {
+      delete schritte[id];   // ^a12729 (Jonas 21.12.): frisch geoeffnet startet das Antwortfeld immer bei der ersten Moeglichkeit
       zuletztMerken(id);
       if (istNeu(e)) gesehenSetzen(id);
     }
@@ -2123,6 +2124,7 @@
         if (!r) return;
         delete entwurf[e.id];
         delete wahlen[e.id];
+        delete schritte[e.id];
         ebeneZu();   // Jonas k56cd22 (18.12.): nach dem Senden keine naechste Karte von selbst oeffnen
       });
     };
