@@ -1863,8 +1863,38 @@
         vorschau.scrollIntoView({block: "nearest"});
       };
       let wieder = null;
+      // ^a20467 (Jonas 18.12.): im Dienst-Modus laedt die Karte keine Datei mehr vorab. Vorher holte sie jeden Anhang
+      // nacheinander ganz (HEAD plus GET, Videos bis 60 MB), erst dann erschien die naechste Kachel. Jetzt stehen alle Kacheln
+      // sofort da, Bilder laden als Vorschau ueber ansicht/ (lazy, kurz zwischengespeichert), "fehlt" kommt aus einer Liste je Ordner.
+      const dienstKachel = (a) => {
+        const an = ansicht(a.name), url = ansichtUrl(a), t = a.pfad.split("/").filter(Boolean);
+        if (t[0] === "anhaenge") t.shift();
+        const link = el("a", {class: "anh", href: url, target: "_blank", rel: "noopener noreferrer", title: (a.titel || a.name) + " (öffnet in neuem Tab)"},
+          an && an.art === "bild" ? el("img", {src: url, alt: a.name, loading: "lazy", decoding: "async"}) : el("span", {class: "anhdatei", text: typSymbol(a.name)}),
+          el("span", {class: "anhtyp", text: typKurz(a.name)}),
+          el("span", {class: "anhname", text: a.name}));
+        const dl = el("a", {class: "anhdl", href: "ordner/" + t.map(encodeURIComponent).join("/"), download: a.name, title: "Herunterladen: " + a.name, "aria-label": "Herunterladen: " + a.name}, dlSymbol());
+        const k = el("div", {class: "anhk", "data-pfad": t.join("/")}, link, dl);
+        const fehlt = () => k.replaceChildren(el("div", {class: "anh fehlt", text: "fehlt: " + a.name}));
+        const img = link.querySelector("img");
+        if (img) img.addEventListener("error", fehlt, {once: true});
+        k.fehlt = fehlt;
+        return k;
+      };
+      // Welche Dateien gibt es? Eine Anfrage je Ordner statt einer je Anhang; geht sie schief, bleiben die Kacheln einfach stehen.
+      const gepruefteOrdner = new Map();
+      const fehlendeMarkieren = (kacheln) => {
+        for (const k of kacheln) {
+          const [ordner, name] = (k.dataset.pfad || "").split("/");
+          if (!ordner || !name) continue;
+          if (!gepruefteOrdner.has(ordner)) gepruefteOrdner.set(ordner, fetch("ordner/" + encodeURIComponent(ordner) + "?liste=1", {cache: "no-store"})
+            .then(r => r.ok ? r.json() : null).then(l => l && new Set(l.map(x => x.name))).catch(() => null));
+          gepruefteOrdner.get(ordner).then(namen => { if (namen && !namen.has(name) && lauf === anhLauf) k.fehlt(); });
+        }
+      };
       // Eine Kachel je Anhang (Datei lesen, Link, Download); fehlt die Datei, steht "fehlt" da
       const kachel = async (a) => {
+        if (Q.art === "server") return dienstKachel(a);
         try {
           const f = await dateiIm(dir, a.pfad), an = ansicht(a.name);
           if (lauf !== anhLauf) return;
@@ -1876,10 +1906,7 @@
             el("span", {class: "anhtyp", text: typKurz(a.name)}),
             el("span", {class: "anhname", text: a.name}));
           const dl = el("a", {class: "anhdl", href: url, download: a.name, title: "Herunterladen: " + a.name, "aria-label": "Herunterladen: " + a.name}, dlSymbol());
-          if (Q.art === "server") {
-            link.href = ansichtUrl(a); link.target = "_blank"; link.rel = "noopener noreferrer"; link.removeAttribute("download");
-            link.title = (a.titel || a.name) + " (öffnet in neuem Tab)";
-          } else if (an) {
+          if (an) {
             link.addEventListener("click", (ev) => { ev.preventDefault(); zeigen(link, a, f, url, an); });
             if (anhOffen === e.id + "|" + a.pfad) wieder = () => zeigen(link, a, f, url, an);
           }
@@ -1888,6 +1915,7 @@
       };
       const teil = anhTeilen(liste);
       for (const a of teil.aktuell) { const k = await kachel(a); if (lauf !== anhLauf) return; inhalt.append(k); }
+      if (Q.art === "server") fehlendeMarkieren(inhalt.querySelectorAll(".anhk[data-pfad]"));
       // Aeltere Schuebe: eingeklappt, die Kacheln (und damit die Dateien) erst beim ersten Aufklappen; bleibt eine Vorschau
       // aus diesem Schub offen, steht er offen
       if (teil.gruppen.length) {
@@ -1899,6 +1927,7 @@
             if (gebaut) return;
             gebaut = true;
             for (const a of g.liste) { const k = await kachel(a); if (lauf !== anhLauf) return; reihe.append(k); }
+            if (Q.art === "server") fehlendeMarkieren(reihe.querySelectorAll(".anhk[data-pfad]"));
           };
           const d = el("details", {class: "anhalt"}, el("summary", {}, el("span", {text: anhGruppeText(g)}),
             el("span", {class: "anhaltnamen", text: g.liste.map(a => a.name).join(", ")})), reihe);
