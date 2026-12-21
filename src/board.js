@@ -196,7 +196,7 @@
     if (aktion) h.append(" ", el("button", {class: "mehr", type: "button", text: aktion.text, onclick: () => { h.hidden = true; aktion.tun(); }}));
     h.hidden = false;
     clearTimeout(hinweisZeit);
-    hinweisZeit = setTimeout(() => { h.hidden = true; }, aktion ? 7000 : 3500);
+    hinweisZeit = setTimeout(() => { h.hidden = true; }, aktion ? (aktion.dauer || 7000) : 3500);
   }
   function fehler(err) {
     console.error(err);
@@ -318,7 +318,11 @@
         try { if (neu !== text) await quelleSchreiben(neu); }
         catch (err) { if (err.konflikt && versuch < 2) continue; throw err; }
         setzeModell(m, neu);
-        if (okText) typeof okText === "function" ? okText(erg) : hinweis(DIENST_QUELLE && neu !== text ? okText.replace(/[.!\s]+$/, "") + ", im echten Board angekommen" : okText);
+        if (okText && typeof okText === "function") okText(erg);
+        else if (okText) {   // Text oder {text, aktion}: die Meldung bekommt dann einen Knopf (^52a9bf)
+          const t = typeof okText === "string" ? okText : okText.text;
+          hinweis(DIENST_QUELLE && neu !== text ? t.replace(/[.!\s]+$/, "") + ", im echten Board angekommen" : t, okText.aktion);
+        }
         return erg;
       }
       return false;
@@ -2604,8 +2608,11 @@
       }
       const ordner = INBOX_SERVER ? INBOX_DIENST : (cfg().inbox || "inbox");
       const anhang = namen.length ? " [Anhang in „" + ordner + "“: " + namen.join(", ") + "]" : "";
-      const gesamt = (chat.karte ? KARTE_ZEICHEN + " " : "") + (text || "(nur Datei)") + anhang;
-      if (await kurzSenden(gesamt, "")) {
+      const rumpf = (text || "(nur Datei)") + anhang, gesamt = (chat.karte ? KARTE_ZEICHEN + " " : "") + rumpf;
+      // ^52a9bf (Jonas 21.12.): den Schalter „Karte daraus machen“ vergisst er meist; darum bietet die Gesendet-Meldung
+      // danach „Als Karte anlegen“ an. Der Knopf schickt dieselbe Nachricht mit der Karten-Marke noch einmal (gleicher Weg wie der Schalter).
+      const nachher = chat.karte ? null : {text: "🗂 Als Karte anlegen", dauer: 12000, tun: () => kurzSenden(KARTE_ZEICHEN + " " + rumpf, "")};
+      if (await kurzSenden(gesamt, "", nachher)) {
         ta.value = ""; LS.set("kurzEntwurf", ""); chat.dateien = []; chat.karte = false; chatHoehe(); chatLeiste();
       }
     } finally { chat.schickt = false; $("chatSend").disabled = false; }
@@ -2646,7 +2653,7 @@
   });
   { const t = LS.get("kurzEntwurf", ""); if (t) $("chatText").value = t; }
 
-  function kurzSenden(text, karte) {
+  function kurzSenden(text, karte, aktion) {
     text = BM.einzeilig(text);
     if (!text) return Promise.resolve(false);
     if (text.length > KURZ_MAX) { hinweis("Bitte kürzer fassen (höchstens " + KURZ_MAX + " Zeichen)."); return Promise.resolve(false); }
@@ -2655,7 +2662,7 @@
       m.kopf = BM.kurzNeu(m.kopf, {t: zeitJetzt(), wer: ich() || "Board", text, karte: karte || "", id});
       m.cfg = BM.kopfLesen(m.kopf);
       return true;
-    }, Q && Q.art === "kopie" && !Q.beispiel ? "Gespeichert. " + KI_ANZEIGE + " sieht es erst in der heruntergeladenen Datei." : "An " + KI_ANZEIGE + " geschickt.");
+    }, Q && Q.art === "kopie" && !Q.beispiel ? "Gespeichert. " + KI_ANZEIGE + " sieht es erst in der heruntergeladenen Datei." : {text: "An " + KI_ANZEIGE + " geschickt.", aktion});
   }
   function kurzGelesen(id) {
     return aendern(m => {
