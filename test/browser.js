@@ -279,6 +279,13 @@ async function main() {
     m = await ev(barMass);
     pruefe(name + ": Pfeil zurück erreicht E1 wieder", /^E1 · 1 von 3/.test(m.st), JSON.stringify(m));
     await ev("[...document.querySelectorAll('.fdopts button')].find(b => b.dataset.w === 'b').click()");  // abwaehlen
+    // ^a12729: bei E3 schliessen, wieder oeffnen: das Antwortfeld steht wieder bei E1
+    await ev("document.querySelector('.fdpfeil[aria-label=\"Nächste Möglichkeit\"]').click()"); await ev("document.querySelector('.fdpfeil[aria-label=\"Nächste Möglichkeit\"]').click()");
+    await ev("document.querySelector('.zu-btn').click()"); await warte(300);
+    await klick('.karte[data-id="d4e5f6"]'); await bis("document.querySelectorAll('.entliste .ent').length === 3"); await warte(200);
+    m = await ev(barMass);
+    await foto(name + "_frage_wieder_geoeffnet");
+    pruefe(name + ": Wieder geöffnet startet das Antwortfeld bei E1 (^a12729)", /^E1 · 1 von 3/.test(m.st), JSON.stringify(m));
     await ev("document.querySelector('.panel').scrollTop = 99999");
     m = await ev(barMass);
     pruefe(name + ": Antwortfeld bleibt beim Scrollen unten stehen", !!m && m.unten <= 2, JSON.stringify(m));
@@ -525,6 +532,7 @@ async function main() {
   const chatZeile = datei().split("\n").find(z => z.includes("Chat-Test mit Karte")) || "";
   pruefe("Chat: Nachricht mit Karten-Marke und Anhang steht im Kopf", /Anna: 🗂 Karte anlegen: Chat-Test mit Karte \[Anhang in „inbox“: chat\.txt\] \^k[0-9a-f]{6}$/.test(chatZeile), chatZeile);
   pruefe("Chat: Datei liegt in der Inbox", fs.existsSync(path.join(TMP, "inbox", "chat.txt")));
+  pruefe("Chat: mit Schalter zeigt die Gesendet-Meldung keinen Knopf „Als Karte anlegen“ (^52a9bf)", await ev("!document.getElementById('hinweis').hidden && !document.querySelector('#hinweis button')"));
   pruefe("Chat: Feld, Schalter und Anhang nach dem Senden zurückgesetzt", await ev("document.getElementById('chatText').value === '' && document.querySelectorAll('.chatdatei').length === 0 && document.getElementById('chatKarte').getAttribute('aria-pressed') === 'false'"));
   await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Ohne Karte'; t.dispatchEvent(new Event('input')); })()`);
   await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true}))"); await warte(400);
@@ -534,6 +542,12 @@ async function main() {
   await ev("document.getElementById('chatText').value = 'Ohne Karte'");
   await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))"); await warte(1200);
   pruefe("Chat: Enter sendet am Rechner, ohne Schalter keine Karten-Marke", /Anna: Ohne Karte \^k[0-9a-f]{6}$/m.test(datei()));
+  // ^52a9bf (Jonas 21.12.): die Gesendet-Meldung bietet „Als Karte anlegen“ an, gleicher Weg wie der Schalter
+  pruefe("Chat: Gesendet-Meldung zeigt den Knopf „Als Karte anlegen“", await ev("!document.getElementById('hinweis').hidden && /geschickt/.test(document.getElementById('hinweis').textContent) && (document.querySelector('#hinweis button') || {}).textContent === '🗂 Als Karte anlegen'"));
+  await foto("pc_chat_gesendet_karte");
+  await klick("#hinweis button"); await warte(1200);
+  pruefe("Chat: Knopf schickt dieselbe Nachricht mit Karten-Marke nach", /Anna: 🗂 Karte anlegen: Ohne Karte \^k[0-9a-f]{6}$/m.test(datei()) && /Anna: Ohne Karte \^k[0-9a-f]{6}$/m.test(datei()));
+  pruefe("Chat: nach dem Knopf kein zweiter Knopf in der Meldung", await ev("!document.querySelector('#hinweis button')"));
   await klick("#claudeBtn");
   pruefe("Chat: Verlauf-Knopf öffnet den Verlauf mit beiden Nachrichten", await bis("document.querySelector('.kurzliste') !== null && document.querySelector('.kurzliste').textContent.includes('Chat-Test mit Karte') && document.querySelector('.kurzliste').textContent.includes('Ohne Karte')"));
   await ev("document.querySelector('.zu-btn').click()"); await warte(200);
