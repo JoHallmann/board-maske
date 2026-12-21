@@ -1,0 +1,5 @@
+// Board-Maske: diese Dateien bleiben auf jedem Gerät für sich (Verlauf, eingemischte Konfliktkopien, Zwischendateien)
+.board-verlauf
+.board-konflikte
+*.board-tmp
+*.crswap

@@ -2,7 +2,7 @@
 """Baut eine Version der Board-Maske: python werkzeuge/build.py v1
 
 Ergebnis im Ordner <version>/: index.html (alles eingebettet), handy.html, beispiel.md, board_lokal.py, LICENSE,
-board-maske-<version>.zip (die fuenf Dateien, so entpackt laeuft der Dienst), pruefsummen.txt.
+board-maske-<version>.zip (die fuenf Dateien, so entpackt laeuft der Dienst, dazu die Sync-Werkzeuge), pruefsummen.txt.
 Dazu die Versionsuebersicht index.html im Wurzelordner.
 WICHTIG beim Hochladen auf den Webspace: *.py NICHT hochladen. Der Hoster fuehrt .py als Skript aus (liefert 500);
 board_lokal.py gibt es dort nur im ZIP, im Netz sonst auf GitHub (raw).
@@ -109,6 +109,7 @@ def main():
     for datei in sorted(SRC.glob("sprache_*.json")):
         woerter[datei.stem.split("_", 1)[1]] = json.loads(datei.read_text(encoding="utf-8"))
     js = ((SRC / "format.js").read_text(encoding="utf-8")
+          + "\n" + (SRC / "zusammenfuehren.js").read_text(encoding="utf-8")
           + ("\nconst SPRACHE_WB = " + json.dumps(woerter, ensure_ascii=False).replace("</", "<\\/") + ";\n" if woerter else "")
           + "\nconst BEISPIEL = "
           + json.dumps(beispiel, ensure_ascii=False).replace("</", "<\\/") + ";\n"
@@ -120,12 +121,19 @@ def main():
         "board_lokal.py": (WURZEL / "werkzeuge" / "board_lokal.py").read_text(encoding="utf-8").replace("@@VERSION@@", version),
         "LICENSE": (WURZEL / "LICENSE").read_text(encoding="utf-8"),
     }
+    # Abgleich ohne Server (Syncthing): nur im ZIP, Zeilenenden bleiben (.cmd/.ps1 CRLF, .sh LF)
+    sync = {"SYNC.md": WURZEL / "SYNC.md", "zusammenfuehren.js": SRC / "zusammenfuehren.js"}
+    for name in ("board_sync.js", "sync_einrichten.cmd", "sync_einrichten.ps1", "sync_einrichten.sh"):
+        sync[name] = WURZEL / "werkzeuge" / name
+    imzip = dict(dateien)
+    for name, pfad in sync.items():
+        imzip[name] = pfad.read_bytes()
     summen = []
     for name, inhalt in dateien.items():
         atomar(ziel / name, inhalt)
         summen.append("%s  %s" % (hashlib.sha256(inhalt.encode("utf-8")).hexdigest(), name))
     zipname = "board-maske-%s.zip" % version
-    zipdaten = paket(dateien, version)
+    zipdaten = paket(imzip, version)
     atomar(ziel / zipname, zipdaten)
     summen.append("%s  %s" % (hashlib.sha256(zipdaten).hexdigest(), zipname))
     if nachtrag:

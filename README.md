@@ -129,6 +129,8 @@ Die Maske lässt alles stehen, was sie nicht versteht: freie Zeilen, fremde Feld
 
 Wer die Seite selbst ablegt, kann die CSP zusätzlich als HTTP-Kopfzeile senden, siehe `beispiel.htaccess`.
 
+**Ab v2: Mehrere Geräte ohne Server.** Liegt die Board-Datei in einem Ordner, den Syncthing zwischen Deinen Geräten abgleicht, führt die Maske gleichzeitige Änderungen Karte für Karte zusammen (sobald der Ordner verbunden ist). Einrichtung für Windows, Mac, Linux und Android mit einem Skript aus dem ZIP: [SYNC.md](SYNC.md).
+
 ## Versionen
 
 Jede Version liegt in ihrem eigenen Ordner (`v1/`, später `v2/` …); Links mit Versionsnummer bleiben stabil. Eine freigegebene Version trägt die Datei `.freigegeben`, das Bauskript verweigert dann den Neubau.
@@ -143,11 +145,14 @@ python test/rundlauf.py               # Formatlogik: Rundlauf, Einrichtung, CRLF
 node test/v2.js                       # v2-Formatlogik: Ordnernamen, Archiv, WARTET BIS
 python test/quelle.py                 # Live-Modus gegen ein Attrappen-Board und die Archiv-Einstellungen
 node test/browser.js v2 <bildordner>  # Edge/Chrome headless: Klickwege, Dienst, CSP, Netz, Bildschirmfotos
+node test/zusammenfuehren.js [board.md] # Zusammenführen gleichzeitiger Änderungen (optional an einer echten Datei)
+node test/sync_browser.js v2          # Maske findet eine Syncthing-Konfliktkopie und führt sie zusammen
+python test/syncthing_echt.py <ordner> # zwei echte Syncthing-Instanzen nur auf 127.0.0.1 (syncthing.exe nötig)
 ```
 
 Gebraucht werden Python 3.9+, für die Tests Node 22 und Edge oder Chrome. `test/rundlauf.py --original <server.py> --datei <board.md>` vergleicht die Formatlogik zusätzlich mit einer Python-Fassung (nur auf einer Kopie der Datei).
 
-Quellen: `src/format.js` (Lesen/Schreiben des Formats), `src/board.js` (Oberfläche), `src/board.css`, `src/index.html`, `src/handy.html`, `werkzeuge/board_lokal.py`.
+Quellen: `src/format.js` (Lesen/Schreiben des Formats), `src/board.js` (Oberfläche), `src/board.css`, `src/index.html`, `src/handy.html`, `src/zusammenfuehren.js`, `werkzeuge/board_lokal.py`, `werkzeuge/board_sync.js`, `werkzeuge/sync_einrichten.*`.
 
 ## Lizenz
 

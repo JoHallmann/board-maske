@@ -292,6 +292,7 @@
   }
 
   function setzeModell(m, text) {
+    verlaufMerken(text);
     ableiten(m);
     zustand.m = m;
     zustand.text = text;
@@ -482,6 +483,63 @@
         if (text !== zustand.text || Q.neuText !== vorNeu) setzeModell(BM.lesen(text), text);
       }
     } catch (e) { /* naechster Versuch */ } finally { pruefeLaeuft = false; }
+  }, 4000);
+
+  // ------------------------------------------------------------------ Sync ohne Server (^dd770f)
+  // Liegt die Board-Datei in einem Ordner, den ein Sync-Programm (Syncthing, Nextcloud, Dropbox ...) mit anderen Geraeten
+  // abgleicht, und aendern zwei Geraete gleichzeitig, legt das Programm eine Konfliktkopie daneben. Die Maske mischt sie
+  // Karte fuer Karte zurueck (src/zusammenfuehren.js) und legt sie danach in den Unterordner .board-konflikte.
+  // Als Vergleich dient der letzte gemeinsame Stand: dafuer merkt sich die Maske die letzten Fassungen der Datei.
+  const VERLAUF_MAX = 12;
+  let verlaufLetzt = "", verlaufZeit = null;
+  function verlaufMerken(text) {
+    if (!Q || Q.art !== "handle" || !text || text === verlaufLetzt) return;
+    verlaufLetzt = text;
+    clearTimeout(verlaufZeit);
+    const name = Q.name;
+    verlaufZeit = setTimeout(async () => {
+      const v = (await DB.get("verlauf:" + name)) || [];
+      if (v[v.length - 1] === text) return;
+      v.push(text);
+      await DB.set("verlauf:" + name, v.slice(-VERLAUF_MAX));
+    }, 1500);
+  }
+  async function konflikteSuchen(fragen) {
+    if (!Q || Q.art !== "handle" || !KANN_ORDNER || !zustand.m) return 0;
+    const dir = await ordnerHandle(!!fragen, false);
+    if (!dir || ordnerNurAnh) return 0;
+    const kopien = [];
+    for await (const [name, h] of dir.entries()) if (h.kind === "file" && BMZ.istKonfliktkopie(name, Q.name)) kopien.push([name, h]);
+    if (!kopien.length) return 0;
+    let n = 0, offen = [];
+    for (const [name, h] of kopien.sort()) {
+      const erg = await (kette = kette.then(async () => {
+        if (!(await rechtSichern(false))) return null;
+        const kf = await h.getFile();
+        const kopie = await kf.text();
+        const datei = await quelleLesen();
+        const verlauf = (await DB.get("verlauf:" + Q.name)) || [];
+        // die neuere Fassung fuehrt (bei Syncthing ist das die Datei selbst)
+        const [a, b] = Q.lastMod >= kf.lastModified ? [datei, kopie] : [kopie, datei];
+        const r = BMZ.zusammenfuehren(BMZ.basisWaehlen(verlauf, a, b), a, b);
+        if (r.text !== datei) await quelleSchreiben(r.text);
+        const ablage = await dir.getDirectoryHandle(".board-konflikte", {create: true});
+        const w = await (await ablage.getFileHandle(name, {create: true})).createWritable();
+        await w.write(kopie);
+        await w.close();
+        await dir.removeEntry(name);
+        if (r.text !== zustand.text) setzeModell(BM.lesen(r.text), r.text);
+        return r;
+      }).catch(e => { console.error(e); return null; }));
+      if (erg) { n++; offen.push(...erg.bericht.beide); }
+    }
+    if (n) hinweis(n === 1 ? "Gleichzeitige Änderung von einem anderen Gerät übernommen." : n + " gleichzeitige Änderungen von anderen Geräten übernommen."
+      + (offen.length ? " Bitte ansehen: " + [...new Set(offen)].map(i => "^" + i).join(", ") + " (beide Fassungen behalten)." : ""));
+    return n;
+  }
+  let konfliktTakt = 0;
+  setInterval(() => {
+    if (!document.hidden && Q && Q.art === "handle" && konfliktTakt++ % 3 === 0) konflikteSuchen(false).catch(() => {});
   }, 4000);
 
   // ------------------------------------------------------------------ Ableitungen
