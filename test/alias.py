@@ -230,6 +230,7 @@ def heimnetz():
     pruefe("Groß geschrieben geht auch", a_daten(mdns_frage("Board.Local")) == ["192.168.1.10"])
     r = mdns_frage("board.local", 28)
     pruefe("Frage nach IPv6: ausdrücklich „gibt es nicht“ (NSEC)", r and r[3][0][1] == 47, r)
+    pruefe("und ohne IPv4-Adresse dabei, sonst findet Windows den Namen nicht", r and [e[1] for e in r[3]] == [47], r)
     pruefe("andere Namen bleiben unbeantwortet", mdns_frage("drucker.local") is None)
     mdns_frage("", roh=b"\0\0\0\0\0\1\0\0\0\0\0\0\xc0\x0c")
     mdns_frage("", roh=os.urandom(60))

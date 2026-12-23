@@ -340,13 +340,15 @@ class HeimnetzName(threading.Thread):
         alt = absender[1] != self.PORT          # einfacher DNS-Frager: direkte Antwort mit seiner ID und Frage
         ttl = 10 if alt else 120
         a, nsec = self.eintrag(hier, self.A, ttl, not alt), self.eintrag(hier, self.NSEC, ttl, not alt)
-        erst = a if any(f[1] in (self.A, self.JEDER) for f in meine) else nsec
-        koerper = erst + (nsec if erst is a else a)
+        # Auf die Frage nach IPv6 nur "gibt es nicht" (NSEC). Haengt die IPv4-Adresse mit dran, findet Windows den Namen
+        # meistens gar nicht, sobald ein Programm nach beiden Adressarten fragt (Browser, curl).
+        mit_a = any(f[1] in (self.A, self.JEDER) for f in meine)
+        koerper = a + nsec if mit_a else nsec
         if alt:
             f = meine[0]
-            kopf = struct.pack("!6H", kennung, 0x8400, 1, 1, 0, 1) + dns_name(f[0]) + struct.pack("!2H", f[1], f[2] & 0x7FFF)
+            kopf = struct.pack("!6H", kennung, 0x8400, 1, 1, 0, int(mit_a)) + dns_name(f[0]) + struct.pack("!2H", f[1], f[2] & 0x7FFF)
         else:
-            kopf = struct.pack("!6H", 0, 0x8400, 0, 1, 0, 1)
+            kopf = struct.pack("!6H", 0, 0x8400, 0, 1, 0, int(mit_a))
         try:
             self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(hier))
             direkt = alt or all(f[2] & 0x8000 for f in meine)
