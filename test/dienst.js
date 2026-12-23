@@ -45,7 +45,7 @@ async function main() {
   for (let i = 0; i < 50 && !da; i++) { await warte(200); try { da = (await anfrage("GET", "/board.md")).status === 200; } catch (e) { /* noch nicht */ } }
   if (!da) throw new Error("Dienst startet nicht");
   const seiteS = await anfrage("GET", "/");
-  pruefe("Seite trägt die Sprachvorgabe aus board.toml (^93b580)", seiteS.status === 200 && seiteS.body.includes('<meta name="board-sprache" content="de">'), String(seiteS.status));
+  pruefe("Seite trägt die Sprachvorgabe aus board.toml", seiteS.status === 200 && seiteS.body.includes('<meta name="board-sprache" content="de">'), String(seiteS.status));
   pruefe("neue Board-Datei mit Namen und Projekten aus den Einstellungen", /> Namen: Anna, Ben, Claude, Laptop KI, Assistent/.test(datei()) && /> Projekte: garten, haushalt/.test(datei()), datei());
 
   // ---------------- Schnittstelle
@@ -129,6 +129,8 @@ async function main() {
     const {sessionId: S} = await cdp("Target.attachToTarget", {targetId, flatten: true});
     const c = (m, q) => cdp(m, q, S);
     await c("Page.enable"); await c("Runtime.enable"); await c("Log.enable"); await c("DOM.enable");
+    // Beim Laden steht die Maske auf Neu; die folgenden Pruefungen gehen von der Uebersicht aus (test/start.js prueft den echten Start)
+    await c("Page.addScriptToEvaluateOnNewDocument", {source: "sessionStorage.setItem('bm.zurueck', JSON.stringify({chip: '', ansicht: ''}))"});
     const ev = async (expr) => {
       const x = await c("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true});
       if (x.exceptionDetails) throw new Error("JS: " + (x.exceptionDetails.exception && x.exceptionDetails.exception.description || x.exceptionDetails.text));

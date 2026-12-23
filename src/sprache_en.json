@@ -29,6 +29,7 @@
   "Die Datei ist nicht mehr da (umbenannt oder verschoben?). Bitte neu öffnen.": "The file is gone (renamed or moved?). Please open it again.",
   "Fehler: ": "Error: ",
   "Der Board-Dienst antwortet mit ": "The board service responded with ",
+  "Das Board antwortet gerade nicht. Ich versuche es weiter.": "The board is not responding right now. I will keep trying.",
   "Die Datei wurde gerade woanders geändert.": "The file was just changed elsewhere.",
   "Speichern fehlgeschlagen (": "Saving failed (",
   "Ohne Schreibrecht kann ich nichts speichern.": "I can't save anything without write permission.",
@@ -100,14 +101,15 @@
   "Neu für Dich: seit Deinem letzten Besuch von anderen geändert. Öffnen markiert eine Karte als gesehen.": "New for you: changed by others since your last visit. Opening a card marks it as seen.",
   "Alle als gesehen": "Mark all as seen",
   "Neu seit Deinem letzten Blick": "New since your last look",
-  "Nichts Neues.": "Nothing new.",
+  "Kein Treffer im Neuen.": "No match among the new cards.",
+  "Nichts Neues, Du bist auf dem Stand.": "Nothing new, you're all caught up.",
+  "Zu „Für Dich“": "Go to “For you”",
   "Alle als gesehen markieren": "Mark all as seen",
   "Von anderen geändert seit Deinem letzten Blick": "Changed by others since your last look",
   "Heute geschafft: ": "Done today: ",
   " (Du ": " (you ",
   " · KI ": " · AI ",
   " · andere ": " · others ",
-  "Ältere erledigte Karten liegen im Archiv.": "Older done cards are in the archive.",
   "Auch im Archiv suchen": "Search the archive too",
   "Das ist das Beispiel-Board. Änderungen bleiben nur in diesem Browser.": "This is the example board. Changes stay in this browser only.",
   "Eigene Datei öffnen": "Open your own file",
@@ -187,6 +189,7 @@
   "+1 Monat": "+1 month",
   "Verschoben auf ": "Postponed to ",
   "KI darf ohne Rückfrage": "AI may act without asking",
+  "nicht": "never",
   "allein:ja heißt: die KI darf diese Aufgabe ohne Rückfrage erledigen": "allein:ja means: the AI may do this task without asking",
   "ID kopieren": "Copy ID",
   "Kopiert ^": "Copies ^",
@@ -345,7 +348,7 @@
   "Wer bin ich auf diesem Gerät?": "Who am I on this device?",
   "Wird nur in diesem Browser gemerkt, nicht in der Datei.": "Only remembered in this browser, not in the file.",
   "Projekte (mit Komma getrennt)": "Projects (comma separated)",
-  "Kleinbuchstaben ohne Leerzeichen. In Aufgaben als #projekt.": "Lowercase without spaces. In tasks as #projekt.",
+  "Kleinbuchstaben ohne Leerzeichen. In Aufgaben als #projekt.": "Lowercase without spaces. In tasks as #project.",
   "Quests (höchstens ": "Quests (at most ",
   " große Ziele)": " big goals)",
   "Eine Karte gehört über ihr Projekt zur Quest. Quest-Karten stehen vorn, der Rest klappt unter „Ohne Quest“ ein.": "A card belongs to a quest through its project. Quest cards come first, the rest folds away under “No quest”.",
@@ -372,7 +375,7 @@
   "- Mit Claude-Anbindung stehen im Kopf auch „Claude: an“, „Inbox: ordner“, „Claude online: JJJJ-MM-TT HH:MM“ und der Abschnitt „### An Claude“.": "- With the Claude connection, the header also contains “Claude: an”, “Inbox: ordner”, “Claude online: YYYY-MM-DD HH:MM” and the section “### An Claude”.",
   "- Quests im Kopf, je Zeile: Quest: Name (projekt1, projekt2). Höchstens drei.": "- Quests in the header, one per line: Quest: name (projekt1, projekt2). At most three.",
   "- Ganz unten pflegt die Maske den Abschnitt „### Board-Maske: Stand und Gesehen (nicht bearbeiten)“: wer wann welche Karte zuletzt geändert hat und wer was gesehen hat. Lesen ja, ändern nie.": "- At the very bottom the board maintains the section “### Board-Maske: Stand und Gesehen (nicht bearbeiten)”: who last changed which card and when, and who has seen what. Reading is fine, never change it.",
-  "- Anhänge als Notizzeile: Anhang: anhaenge/<Ordner>/datei.ext (Name TT.MM. HH:MM). Ordner neben der Board-Datei: JJJJMMTT_titel_id (Datum aus seit:, Titel klein mit Bindestrichen, z. B. anhaenge/20261213_board-maske_3a58b7/). Gibt es schon einen Ordner, der auf _id endet oder id heißt, diesen nehmen.": "- Attachments as a note line: Anhang: anhaenge/<folder>/file.ext (Name DD.MM. HH:MM). Folder next to the board file: YYYYMMDD_title_id (date from seit:, title lowercase with hyphens, e.g. anhaenge/20261213_board-maske_3a58b7/). If a folder already exists that ends in _id or is named id, use that one.",
+  "- Anhänge als Notizzeile: Anhang: anhaenge/<Ordner>/datei.ext (Name TT.MM. HH:MM). Ordner neben der Board-Datei: JJJJMMTT_titel_id (Datum aus seit:, Titel klein mit Bindestrichen, z. B. anhaenge/20261213_board-maske_a1b2c3/). Gibt es schon einen Ordner, der auf _id endet oder id heißt, diesen nehmen.": "- Attachments as a note line: Anhang: anhaenge/<folder>/file.ext (Name DD.MM. HH:MM). Folder next to the board file: YYYYMMDD_title_id (date from seit:, title lowercase with hyphens, e.g. anhaenge/20261213_board-maske_a1b2c3/). If a folder already exists that ends in _id or is named id, use that one.",
   "- Warten mit Datum: Notizzeile „Stand TT.MM. HH:MM: WARTET BIS TT.MM. [HH:MM]: Grund“ und Karte unter ## Wartet auf. Ist das Datum erreicht, holt die Maske sie nach Offen; ohne Datum nach 7 Tagen Stille.": "- Waiting with a date: note line “Stand DD.MM. HH:MM: WARTET BIS DD.MM. [HH:MM]: reason” and the card under ## Wartet auf. When the date is reached, the board moves it to ## Offen; without a date, after 7 days of silence.",
   "- Erledigtes nach ": "- Done items after ",
   " Tagen und Verworfenes nach ": " days and dropped items after ",
@@ -510,21 +513,37 @@
   "ab ": "from ",
   "seit ": "since ",
   "Dann zuständig": "Then assigned to",
-  "allein: ja": "solo: yes",
-  "allein: nein": "solo: no",
+  "allein: ja": "AI may do it alone: yes",
+  "allein: nein": "AI may do it alone: no",
   "Für Dich": "For you",
   "Läuft": "Running",
-  "Projekte ▾": "Projects ▾",
   "Projekte": "Projects",
   "Quests": "Quests",
   "Filter": "Filter",
+  "Weitere Filter": "More filters",
+  "Mir zugeteilt, Projekte und weitere Filter": "Assigned to me, projects and more filters",
   "Dein Teil": "Your part",
   "Ja oder nein": "Yes or no",
   "Zuständig": "Assignee",
   "Dateien": "Files",
   "hinzufügen": "add",
   "1 Datei": "1 file",
-  "Bearbeiten, verschieben, Status": "Edit, move, status",
+  "Verschieben, Status und mehr": "Move, status and more",
+  "Alle": "All",
+  "Alle Karten ohne Filter, die Zahl zählt die offenen": "All cards without a filter, the number counts the open ones",
+  "Alle Karten zeigen": "Show all cards",
+  "Fragen, die auf Deine Antwort warten": "Questions waiting for your answer",
+  "Keine Frage wartet auf Dich.": "No question is waiting for you.",
+  "Keine Frage passt zum Filter.": "No question matches the filter.",
+  "Nur lesen, höchstens 50 Treffer.": "Read only, 50 matches at most.",
+  "Nicht gespeichert: ": "Not saved: ",
+  "Archivsuche geht gerade nicht: ": "Archive search isn't available right now: ",
+  "„Gesehen“ ließ sich nicht speichern (": "Could not save “seen” (",
+  "Neue Karte anlegen": "Add a new card",
+  "Frühere Fragen und Antworten": "Earlier questions and answers",
+  "Zu dieser Karte gibt es noch keine früheren Fragen und Antworten.": "This card has no earlier questions and answers yet.",
+  "Gerade nicht erreichbar. Bitte zu- und wieder aufklappen.": "Not reachable right now. Please close and open again.",
+  "Ersetzt am ": "Replaced on ",
   "‹ Liste": "‹ List",
   "Weitere Aktionen": "More actions",
   "Anhang hinzufügen": "Add attachment",
@@ -533,10 +552,8 @@
   "Heute": "Today",
   "Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.": "Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay.",
   "Für Claude Code auf Deinem Rechner, im Ordner der Board-Datei. Die Maske selbst baut keine Verbindung auf: ": "For Claude Code on your computer, in the folder of the board file. The board itself builds no connection: ",
-  "Überspringen": "Skip",
   "Vorige Möglichkeit": "Previous option",
   "Nächste Möglichkeit": "Next option",
-  "Lässt diese Möglichkeit offen und zeigt die nächste": "Leaves this option open and shows the next one",
   "Nutzung": "Usage",
   "Datei anhängen": "Attach file",
   "Anhang entfernen": "Remove attachment",
@@ -568,9 +585,82 @@
   "5 Std": "5 h",
   "im Soll": "on target",
   "Antippen: Nutzung und Sparmodus": "Tap: usage and saver mode",
-  "🗄 Auch im Archiv suchen": "🗄 Search the archive too"
+  "🗄 Auch im Archiv suchen": "🗄 Search the archive too",
+  "+ Neue Karte": "+ New card",
+  "Neue Karte": "New card",
+  "Neue Karte anlegen (Taste n)": "Add a new card (key n)",
+  "Dein Board ist noch leer": "Your board is still empty",
+  "Leg Deine erste Karte an. Es reicht ein Titel, alles andere kannst Du später ergänzen.": "Add your first card. A title is enough, you can fill in the rest later.",
+  "Erste Karte anlegen": "Add first card",
+  "Board einrichten": "Set up board",
+  "Beispiel schließen": "Close example",
+  "Ab (bis dahin blass)": "From (faded until then)",
+  "Das reicht für den Anfang. Alles hier findest Du später im Menü ☰ unter „Einrichtung“.": "That is enough to start. You find all of this later in the menu ☰ under “Setup”.",
+  "Weitere Einstellungen (Ziele, KI)": "More settings (goals, AI)",
+  "Suchen, schreiben": "Search, write",
+  "Karten mit Stern und Karten mit Frist in höchstens 7 Tagen": "Cards with a star and cards due within 7 days",
+  "Du arbeitest mit einer Kopie im Browser. Nach einer Änderung steht oben „Nicht gesichert: herunterladen“.": "You are working with a copy in the browser. After a change, “Not backed up: download” appears at the top.",
+  "Board angelegt. Oben mit „Nicht gesichert: herunterladen“ bekommst Du die Datei.": "Board created. Use “Not backed up: download” at the top to get the file.",
+  "Dein Browser merkt sich das Board zuerst nur selbst. Als Datei bekommst Du es oben mit „Nicht gesichert: herunterladen“.": "Your browser first keeps the board only for itself. Use “Not backed up: download” at the top to get it as a file.",
+  "Dein Browser kann Dateien nicht direkt zurückschreiben (z. B. Firefox, Safari oder Chrome auf dem Handy). Die Maske arbeitet dann mit einer Kopie im Browser. Nach jeder Änderung lädst Du sie oben mit einem Knopf als Datei herunter. Direkt speichern geht in Chrome oder Edge am PC.": "Your browser cannot write files back directly (e.g. Firefox, Safari or Chrome on a phone). The board then works with a copy in the browser. After each change you download it as a file with a button at the top. Saving directly works in Chrome or Edge on a PC.",
+  "Anhänge gehen nur am PC in Chrome oder Edge, wenn dort die Datei direkt geöffnet ist.": "Attachments only work on a PC in Chrome or Edge, with the file opened there directly.",
+  "Anhänge gehen nur am PC in Chrome oder Edge, wenn dort die Datei direkt geöffnet ist. Dazu im Menü ☰ „Andere Datei öffnen“ wählen.": "Attachments only work on a PC in Chrome or Edge, with the file opened there directly. Choose “Open another file” in the menu ☰.",
+  "Ältere erledigte Karten können im Archiv liegen.": "Older finished cards may be in the archive.",
+  "(nicht gewählt)": "(not chosen)",
+  "Standard aus. Läuft ohne Netz über die Datei: Deine eigene Claude-Code-Sitzung liest sie und antwortet hinein. Antworten gibt es nur, solange Deine Claude-Code-Sitzung mit dem Einrichtungs-Prompt läuft, mit bis zu 1 Minute Verzug.": "Off by default. Works without a network through the file: your own Claude Code session reads it and replies into it. Replies only come while your Claude Code session with the setup prompt is running, with up to 1 minute delay.",
+  "Noch nicht gespeichert.": "Not saved yet.",
+  "Verwerfen": "Discard",
+  "Inzwischen wurde diese Karte auch woanders geändert:": "This card has also been changed elsewhere in the meantime:",
+  "Noch einmal „Speichern“ nimmt Deine Fassung, „Abbrechen“ behält die andere.": "“Save” again keeps your version, “Cancel” keeps the other one.",
+  "Allein machbar": "Doable alone",
+  "Senden (Enter; Strg+Enter = neue Zeile)": "Send (Enter; Ctrl+Enter = new line)",
+  "Senden (Strg+Enter)": "Send (Ctrl+Enter)"
  },
  "muster": [
+  [
+   "Bilanz: (\\d{1,2}\\.\\d{1,2}\\.) bis heute",
+   "Recap: $1 to today"
+  ],
+  [
+   "(\\d+) erledigt · (\\d+) offen · (\\d+) liegen seit (\\d+)\\+ Tagen",
+   "$1 done · $2 open · $3 untouched for $4+ days"
+  ],
+  [
+   "Liegengeblieben \\(länger als (\\d+) Tage nicht angefasst\\)",
+   "Stalled (untouched for more than $1 days)"
+  ],
+  [
+   "… und (\\d+) weitere\\.",
+   "… and $1 more."
+  ],
+  [
+   "Quest (\\d), z\\. B\\. Umzug",
+   "Quest $1, e.g. moving house"
+  ],
+  [
+   "Quests \\(höchstens (\\d+) große Ziele\\)",
+   "Quests (at most $1 big goals)"
+  ],
+  [
+   "Wer bin ich\\? \\(nicht gewählt\\)",
+   "Who am I? (not chosen)"
+  ],
+  [
+   "Archivieren \\(Erledigtes nach (\\d+) Tagen\\)",
+   "Archive (done cards after $1 days)"
+  ],
+  [
+   "Datei: (.+) \\(direkt gespeichert\\)",
+   "File: $1 (saved directly)"
+  ],
+  [
+   "Legt die Karte gleich für (.+) an, ohne Rückfrage machbar",
+   "Creates the card for $1 right away, doable without asking"
+  ],
+  [
+   "An (.+) geschickt\\. Antwort kommt erst, wenn Deine KI-Sitzung läuft\\.",
+   "Sent to $1. An answer only comes once your AI session is running."
+  ],
   [
    "Suchen oder an (.+?) …",
    "Search or message $1 …"
@@ -640,6 +730,10 @@
    "Message to $1 …"
   ],
   [
+   "An (.+?) zu dieser Karte …",
+   "Message to $1 about this card …"
+  ],
+  [
    "An (.+?) …",
    "To $1 …"
   ],
@@ -654,10 +748,6 @@
   [
    "Notiz an (.+?) …",
    "Note to $1 …"
-  ],
-  [
-   "An (.+?) zu dieser Karte …",
-   "Message to $1 about this card …"
   ],
   [
    "An (.+?) zu dieser Karte",

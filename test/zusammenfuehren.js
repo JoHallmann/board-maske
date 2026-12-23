@@ -12,7 +12,7 @@ const BASIS = [
   "",
   "## Offen",
   "",
-  "- [ ] Einkaufen gehen #privat @jonas ^aaa111",
+  "- [ ] Einkaufen gehen #privat @anna ^aaa111",
   "  Beschreibung: Milch und Brot",
   "- [ ] Steuer machen #geld frist:2026-12-31 ^bbb222",
   "  Stand 20.12. 10:00: LAEUFT Belege gesammelt",
@@ -23,8 +23,8 @@ const BASIS = [
   "- [x] Alte Sache ^ddd444",
   "",
   "### Board-Maske: Stand und Gesehen (nicht bearbeiten)",
-  "^aaa111 2026-12-20 09:00 0123abcd Jonas",
-  "Gesehen Jonas: ab 2026-12-01 00:00 blick 2026-12-20 09:00 id=1",
+  "^aaa111 2026-12-20 09:00 0123abcd Anna",
+  "Gesehen Anna: ab 2026-12-01 00:00 blick 2026-12-20 09:00 id=1",
   "",
 ].join("\n");
 
@@ -59,19 +59,19 @@ const z = (b, a, x) => Z.zusammenfuehren(b, a, x).text;
 // 4 erledigt auf einer Seite, Notiz auf der anderen
 {
   const a = ersetze(BASIS, "- [ ] Fahrrad reparieren ^ccc333", "- [x] Fahrrad reparieren ^ccc333");
-  const b = ersetze(BASIS, "- [ ] Fahrrad reparieren ^ccc333", "- [ ] Fahrrad reparieren ^ccc333\n  Jonas 21.12. 10:00 (Board, Notiz): Schlauch gekauft");
+  const b = ersetze(BASIS, "- [ ] Fahrrad reparieren ^ccc333", "- [ ] Fahrrad reparieren ^ccc333\n  Anna 21.12. 10:00 (Board, Notiz): Schlauch gekauft");
   const r = z(BASIS, a, b);
-  pruefe("erledigt + Notiz", r.includes("- [x] Fahrrad reparieren ^ccc333\n  Jonas 21.12. 10:00 (Board, Notiz): Schlauch gekauft"), r);
+  pruefe("erledigt + Notiz", r.includes("- [x] Fahrrad reparieren ^ccc333\n  Anna 21.12. 10:00 (Board, Notiz): Schlauch gekauft"), r);
 }
 // 5 Karte in anderen Abschnitt verschoben (erledigt) auf einer Seite, auf der anderen Text geaendert
 {
-  let a = ersetze(BASIS, "- [ ] Einkaufen gehen #privat @jonas ^aaa111\n  Beschreibung: Milch und Brot\n", "");
-  a = ersetze(a, "- [x] Alte Sache ^ddd444", "- [x] Einkaufen gehen #privat @jonas ^aaa111\n  Beschreibung: Milch und Brot\n- [x] Alte Sache ^ddd444");
+  let a = ersetze(BASIS, "- [ ] Einkaufen gehen #privat @anna ^aaa111\n  Beschreibung: Milch und Brot\n", "");
+  a = ersetze(a, "- [x] Alte Sache ^ddd444", "- [x] Einkaufen gehen #privat @anna ^aaa111\n  Beschreibung: Milch und Brot\n- [x] Alte Sache ^ddd444");
   const b = ersetze(BASIS, "Milch und Brot", "Milch, Brot, Eier");
   const r = z(BASIS, a, b);
   const n = (r.match(/\^aaa111/g) || []).length;
   pruefe("verschoben + geaendert: einmal (plus Fuss)", n === 2, r);
-  pruefe("verschoben + geaendert: im Erledigt mit neuem Text", /## Erledigt[\s\S]*- \[x\] Einkaufen gehen #privat @jonas \^aaa111\n  Beschreibung: Milch, Brot, Eier/.test(r), r);
+  pruefe("verschoben + geaendert: im Erledigt mit neuem Text", /## Erledigt[\s\S]*- \[x\] Einkaufen gehen #privat @anna \^aaa111\n  Beschreibung: Milch, Brot, Eier/.test(r), r);
 }
 // 6 geloescht auf einer Seite, unveraendert auf der anderen; geloescht vs geaendert
 {
@@ -93,12 +93,12 @@ const z = (b, a, x) => Z.zusammenfuehren(b, a, x).text;
 }
 // 8 Fusszeilen: juengster Stand je Karte, juengstes Gesehen je Person
 {
-  const a = ersetze(BASIS, "^aaa111 2026-12-20 09:00 0123abcd Jonas", "^aaa111 2026-12-21 10:00 1111aaaa Jonas");
-  const b = ersetze(ersetze(BASIS, "^aaa111 2026-12-20 09:00 0123abcd Jonas", "^aaa111 2026-12-21 09:00 2222bbbb Laptop"),
+  const a = ersetze(BASIS, "^aaa111 2026-12-20 09:00 0123abcd Anna", "^aaa111 2026-12-21 10:00 1111aaaa Anna");
+  const b = ersetze(ersetze(BASIS, "^aaa111 2026-12-20 09:00 0123abcd Anna", "^aaa111 2026-12-21 09:00 2222bbbb Laptop"),
     "blick 2026-12-20 09:00 id=1", "blick 2026-12-21 12:00 id=7");
   const r = z(BASIS, a, b);
-  pruefe("Fuss Stand", r.includes("^aaa111 2026-12-21 10:00 1111aaaa Jonas") && !r.includes("2222bbbb"), r);
-  pruefe("Fuss Gesehen", r.includes("blick 2026-12-21 12:00 id=7") && (r.match(/^Gesehen Jonas/gm) || []).length === 1, r);
+  pruefe("Fuss Stand", r.includes("^aaa111 2026-12-21 10:00 1111aaaa Anna") && !r.includes("2222bbbb"), r);
+  pruefe("Fuss Gesehen", r.includes("blick 2026-12-21 12:00 id=7") && (r.match(/^Gesehen Anna/gm) || []).length === 1, r);
 }
 // 9 CRLF und fehlender Zeilenumbruch am Ende
 {
@@ -144,7 +144,7 @@ const z = (b, a, x) => Z.zusammenfuehren(b, a, x).text;
 // 13 Konfliktkopien erkennen
 {
   const ja = ["Aufgaben.sync-conflict-20261221-101500-ABCDEFG.md", "Aufgaben (conflicted copy 2026-12-21 101500).md",
-    "Aufgaben (Jonas's conflicted copy 2026-12-21).md", "Aufgaben (SFConflict jonas 2026-12-21-10-15-00).md", "aufgaben.sync-conflict-1.MD".replace("aufgaben", "Aufgaben")];
+    "Aufgaben (Anna's conflicted copy 2026-12-21).md", "Aufgaben (SFConflict anna 2026-12-21-10-15-00).md", "aufgaben.sync-conflict-1.MD".replace("aufgaben", "Aufgaben")];
   const nein = ["Aufgaben.md", "Aufgaben-Archiv.md", "Aufgaben-Archiv.sync-conflict-20261221-101500-ABCDEFG.md", "Aufgabenliste.md", "Aufgaben.sync-conflict-1.txt", "Konflikte.md"];
   for (const n of ja) pruefe("Konfliktkopie: " + n, Z.istKonfliktkopie(n, "Aufgaben.md"));
   for (const n of nein) pruefe("keine Konfliktkopie: " + n, !Z.istKonfliktkopie(n, "Aufgaben.md"));

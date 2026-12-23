@@ -84,7 +84,7 @@ def main():
     pruefe("Neue Datei hat alle fünf Abschnitte", all(("## " + s) in r["t"] for s in ["Offen", "Wartet auf", "Zurückgestellt", "Erledigt", "Verworfen"]), r["t"])
     pruefe("Neue Datei: Einrichtung lesbar", r["cfg"]["titel"] == "Test" and r["cfg"]["namen"] == ["A"] and r["cfg"]["prompt"] == "P", json.dumps(r["cfg"]))
 
-    # Quests (E2): schreiben, lesen, hoechstens drei, alte Zeilen ersetzt, ohne Quests unveraendert
+    # Quests: schreiben, lesen, hoechstens drei, alte Zeilen ersetzt, ohne Quests unveraendert
     r = js("const l = BM.lesen(E); l.kopf = BM.kopfSchreiben(l.kopf, Object.assign({}, l.cfg, {quests: [{name: 'Garten fertig', projekte: ['garten']}, {name: 'Umzug (bald)', projekte: ['a', 'b']},"
            "{name: 'Drei', projekte: []}, {name: 'Vier', projekte: ['x']}]})); const t = BM.schreiben(l); const l2 = BM.lesen(t);"
            "l2.kopf = BM.kopfSchreiben(l2.kopf, Object.assign({}, l2.cfg, {quests: [{name: 'Nur eine', projekte: ['garten']}]})); const t2 = BM.schreiben(l2); const l3 = BM.lesen(t2);"
@@ -96,7 +96,7 @@ def main():
     pruefe("Quests: Aufgaben unberührt", r["n"] == r["n2"], "%s %s" % (r["n"], r["n2"]))
     pruefe("Quests: leer gesetzt ergibt wieder das Beispiel", r["t3"] == beispiel, erste_abweichung(r["t3"], beispiel))
 
-    # Stand und Gesehen (E5): Block entsteht beim ersten Pflegen, Rundlauf stabil, Aenderung bekommt Zeit und Wer, Gesehen bleibt
+    # Stand und Gesehen: Block entsteht beim ersten Pflegen, Rundlauf stabil, Aenderung bekommt Zeit und Wer, Gesehen bleibt
     r = js("const l = BM.lesen(E); const a0 = BM.standPflegen(l, 'Anna', '2026-11-30 10:00'); const t1 = BM.schreiben(l);"
            "const l2 = BM.lesen(t1); const a1 = BM.standPflegen(l2, 'Anna', '2026-11-30 10:05');"
            "const e = l2.eintraege.find(x => x.status === 'Offen'); e.notiz = (e.notiz ? e.notiz + '\\n' : '') + 'Ben 30.11. 10:06 (Board, Notiz): Hallo';"

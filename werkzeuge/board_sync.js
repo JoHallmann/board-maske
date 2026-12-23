@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Board-Maske, Sync ohne Server (^dd770f): Konfliktkopien einer Board-Datei zurueckmischen.
+// Board-Maske, Sync ohne Server: Konfliktkopien einer Board-Datei zurueckmischen.
 // Fuer ein Geraet, das immer laeuft (Heimserver, NAS, Raspberry Pi). Die Maske im Browser tut dasselbe, solange sie offen
 // ist und der Ordner verbunden ist; dieses Skript sorgt dafuer, dass es auch ohne offene Maske passiert.
 //

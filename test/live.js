@@ -1,5 +1,5 @@
 // Live-Modus im Browser: Antworten (Passt, Liste, Nur Notiz) an Karten des "echten Boards" (hier eine Attrappe mit
-// erfundenen Karten) muessen als /api/antwort dort ankommen. Jonas 18.12.2026: "Ich kann die Entscheidungen nicht abschicken".
+// erfundenen Karten) muessen als /api/antwort dort ankommen.
 //   node test/live.js [bilderordner]
 "use strict";
 const {spawn} = require("child_process");
@@ -14,12 +14,12 @@ const warte = (ms) => new Promise(r => setTimeout(r, ms));
 const erg = [];
 const pruefe = (n, ok, i) => { erg.push(!!ok); console.log((ok ? "ok    " : "FEHLT ") + n + (!ok && i !== undefined ? "  " + i : "")); };
 
-const karte = (id, text, notiz) => ({id, text, projekt: "vault", wer: "jonas", allein: false, ab: "", frist: "", seit: "2026-12-01", erledigt_am: "", verworfen_am: "",
+const karte = (id, text, notiz) => ({id, text, projekt: "vault", wer: "anna", allein: false, ab: "", frist: "", seit: "2026-12-01", erledigt_am: "", verworfen_am: "",
   alle: "", aufwand: "", zuletzt: "", fokus: "", beschreibung: "", notiz, status: "Offen", anhaenge: [], fuer_dich: true});
 const STAND = {eintraege: [
-  karte("aaa111", "Umstieg auf die neue Maske", "Stand 18.12. 07:17: BRAUCHT JONAS: Soll die Maske das Board ersetzen? Empfehlung: ja, alles geprüft.\nGeprüft: 226 Prüfungen.\nNächster Schritt: Nach Deinem Ja: ersetzen."),
-  karte("bbb222", "Konnektor", "Stand 18.12. 07:12: BRAUCHT JONAS: Konnektor Stufe 1, drei Punkte. Antwort etwa: E1 ja, E2 a, E3 ja\nE1 Deploy jetzt? (ja, getestet)\nE2 Reihenfolge: a Server zuerst; b App zuerst (a, Server ist fertig)\nE3 Datenschutztext schreiben? (ja, Pflicht)\nGeprüft: 435 Tests."),
-  karte("ccc333", "Dritte Karte", "Stand 18.12. 07:00: BRAUCHT JONAS: Kurze Frage? Empfehlung: nein, zu früh.")],
+  karte("aaa111", "Neues Regal für den Keller", "Stand 18.12. 07:17: BRAUCHT ANNA: Soll das neue Regal das alte ersetzen? Empfehlung: ja, alles geprüft.\nGeprüft: alle Maße.\nNächster Schritt: Nach Deinem Ja: ersetzen."),
+  karte("bbb222", "Vereinsfest", "Stand 18.12. 07:12: BRAUCHT ANNA: Vereinsfest, drei Punkte. Antwort etwa: E1 ja, E2 a, E3 ja\nE1 Saal jetzt buchen? (ja, noch frei)\nE2 Reihenfolge: a Musik zuerst; b Essen zuerst (a, Musik ist schneller weg)\nE3 Einladung schreiben? (ja, Pflicht)\nGeprüft: 3 Angebote."),
+  karte("ccc333", "Dritte Karte", "Stand 18.12. 07:00: BRAUCHT ANNA: Kurze Frage? Empfehlung: nein, zu früh.")],
   projekte: ["vault"], quests: [], kurz: [], assistent: {laeuft: false}};
 const AUFRUFE = [];
 const echt = http.createServer((q, a) => {
@@ -39,7 +39,7 @@ function cdp(method, params = {}, sessionId) { const id = ++nr; ws.send(JSON.str
 
 async function main() {
   const toml = path.join(TMP, "board.toml");
-  fs.writeFileSync(toml, ['datei = "board.md"', 'port = ' + PORT, 'personen = ["Jonas"]', '[[ki]]', 'name = "Claude"', '[assistent]', 'name = "Assistent"',
+  fs.writeFileSync(toml, ['datei = "board.md"', 'port = ' + PORT, 'personen = ["Anna"]', '[[ki]]', 'name = "Claude"', '[assistent]', 'name = "Assistent"',
     '[bausteine]', 'archivieren = false', 'wecker = false', 'waechter = false', '[quelle]', 'url = "http://127.0.0.1:' + PORT_ECHT + '"', ''].join("\n"));
   const dienst = spawn("python", [path.join(WURZEL, "werkzeuge", "board_dienst.py"), "--einstellungen", toml], {stdio: ["ignore", "ignore", "pipe"]});
   let log = ""; dienst.stderr.on("data", d => { log += d; });
@@ -57,6 +57,8 @@ async function main() {
   const {sessionId: S} = await cdp("Target.attachToTarget", {targetId, flatten: true});
   const c = (m, p) => cdp(m, p, S);
   await c("Page.enable"); await c("Runtime.enable"); await c("Emulation.setLocaleOverride", {locale: "de-DE"}); await c("Network.setExtraHTTPHeaders", {headers: {"Accept-Language": "de-DE,de"}});
+  // Beim Laden steht die Maske auf Neu; die folgenden Pruefungen gehen von der Uebersicht aus (test/start.js prueft den echten Start)
+  await c("Page.addScriptToEvaluateOnNewDocument", {source: "sessionStorage.setItem('bm.zurueck', JSON.stringify({chip: '', ansicht: ''}))"});
   const ev = async (expr) => { const r = await c("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true});
     if (r.exceptionDetails) throw new Error("JS: " + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text)); return r.result.value; };
   const bis = async (expr, ms = 6000) => { for (let t = 0; t < ms; t += 100) { if (await ev(expr)) return true; await warte(100); } return false; };
@@ -68,9 +70,10 @@ async function main() {
 
   await c("Emulation.setDeviceMetricsOverride", {width: 412, height: 844, deviceScaleFactor: 1, mobile: true});
   await c("Page.navigate", {url: "http://127.0.0.1:" + PORT + "/"});
-  await bis("document.readyState === 'complete'"); await ev("localStorage.setItem('bm.ich', JSON.stringify('Jonas'))");
+  await bis("document.readyState === 'complete'"); await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna'))");
   await c("Page.navigate", {url: "http://127.0.0.1:" + PORT + "/"});
   pruefe("Live: Board lädt mit den Karten des echten Boards", await bis("document.querySelectorAll('.karte').length >= 3"));
+  pruefe("Live: Knopf „+ Neue Karte“ steht wie überall oben, kein Einstiegsbereich", await ev("!document.getElementById('neuBtn').hidden && !document.querySelector('.erste')"));
   const meldung = () => ev("(document.querySelector('#hinweis, .hinweis, [role=status], [role=alert]') || {}).textContent || ''");
 
   // 1. Passt (Ja/Nein-Frage)
@@ -82,7 +85,7 @@ async function main() {
   await klickText("button.passt", "Passt"); await warte(1500);
   await foto("live_passt_nach");
   const a1 = antworten();
-  pruefe("Live: nach Passt öffnet sich keine nächste Karte (Jonas k56cd22)", !(await ev("!!document.querySelector('.fdbox')")), await ev("(document.querySelector('.fdbox') || {}).textContent"));
+  pruefe("Live: nach Passt öffnet sich keine nächste Karte", !(await ev("!!document.querySelector('.fdbox')")), await ev("(document.querySelector('.fdbox') || {}).textContent"));
   pruefe("Live: Passt kommt als /api/antwort (art passt) an der richtigen Karte an", a1.length === 1 && a1[0].body.id === "aaa111" && a1[0].body.art === "passt", JSON.stringify(AUFRUFE) + " | " + await meldung());
 
   // 2. Liste: Rest wie empfohlen, Alle senden
@@ -96,7 +99,7 @@ async function main() {
   await klickText(".fdbox button", "Alle senden"); await warte(1500);
   await foto("live_liste_nach");
   const a2 = antworten();
-  pruefe("Live: nach Alle senden öffnet sich keine nächste Karte (Jonas k56cd22)", !(await ev("!!document.querySelector('.fdbox')")), await ev("(document.querySelector('.fdbox') || {}).textContent"));
+  pruefe("Live: nach Alle senden öffnet sich keine nächste Karte", !(await ev("!!document.querySelector('.fdbox')")), await ev("(document.querySelector('.fdbox') || {}).textContent"));
   pruefe("Live: Liste kommt als /api/antwort (art senden) mit E1 bis E3 an", a2.length === 1 && a2[0].body.id === "bbb222" && a2[0].body.art === "senden" && /E1 ja, E2 a, E3 ja/.test(a2[0].body.text), JSON.stringify(AUFRUFE) + " | " + await meldung());
 
   // 3. Nur Notiz

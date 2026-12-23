@@ -189,7 +189,7 @@ def main():
         AUFRUFE.clear()
         st = schreiben(lambda es: None, '"unbekannt"')[0]
         pruefe("Konflikt: veralteter Stand ergibt 412, nichts wird geschrieben", st == 412 and not AUFRUFE, (st, AUFRUFE))
-        # Antworten (Jonas 18.12.2026 07:31): Passt, Liste "E1 ja, E2 ja" und Notiz muessen als /api/antwort ankommen
+        # Antworten: Passt, Liste "E1 ja, E2 ja" und Notiz muessen als /api/antwort ankommen
         def antwort_zeile(txt, art="Board"):
             return "Anna 18.12. 07:31 (%s): %s" % (art, txt)
         for name, zeile, soll in (
@@ -203,7 +203,7 @@ def main():
             ant = [a[1] for a in AUFRUFE if a[0] == "/api/antwort"]
             pruefe("Antwort (%s): geht als /api/antwort an die richtige Karte" % name,
                    st == 204 and len(ant) == 1 and ant[0].get("id") == "aaa111" and all(ant[0].get(k) == v for k, v in soll.items()), (st, AUFRUFE))
-        # Einrichtung (Jonas 18.12.2026): gespeicherte Einstellungen muessen Neuladen UND Neustart des Dienstes ueberleben
+        # Einrichtung: gespeicherte Einstellungen muessen Neuladen UND Neustart des Dienstes ueberleben
         st, txt0, kp0 = anfrage(PORT, "GET", "/board.md")
         k0, es0, f0 = bf.lesen_text(txt0)
         kn = [z for z in k0 if not z.startswith("> Projekte") and not z.startswith("> Namen")]

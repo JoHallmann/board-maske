@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-EMZifQHFHJdp/WQYl6qIzgRRpMJcTntyKH7l+nW6S4A='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-QeV5elz4YSR+OQrCUjGv0mTM1G6ggoGve8FSTpC7G74='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -63,7 +63,7 @@ header { position: sticky; top: 0; background: var(--bg); padding: 10px 12px 8px
 body.mit-chat main { padding-bottom: calc(var(--chathoehe, 76px) + 12px); }
 body.mit-chat .hinweis { bottom: calc(var(--chathoehe, 76px) + 10px); }
 body.mit-chat .hinweis.mitaktion { bottom: calc(var(--chathoehe, 76px) + 16px); }
-/* Suche in der Chatzeile (^a5bbd9, Jonas 20.12.): passende Karten über dem Feld zum Antippen; Enter und ➤ schicken den Text an Claude */
+/* Suche in der Chatzeile: passende Karten über dem Feld zum Antippen; Enter und ➤ schicken den Text an Claude */
 .chattreffer { position: fixed; left: 0; right: 0; bottom: var(--chathoehe, 76px); z-index: 29; max-width: 1100px; margin: 0 auto; box-sizing: border-box;
   max-height: min(46vh, 340px); overflow-y: auto; background: var(--karte); border: 1px solid var(--rand); border-bottom: 0; border-radius: 12px 12px 0 0;
   box-shadow: 0 -4px 16px rgba(0,0,0,.10); overscroll-behavior: contain; }
@@ -125,7 +125,7 @@ body.mit-chat .hinweis.mitaktion { bottom: calc(var(--chathoehe, 76px) + 16px); 
   .pc5 { --pft:#4fb8c6; } .pc6 { --pft:#f16f76; } .pc7 { --pft:#c98d52; } .pc8 { --pft:#819ead; } .pc9 { --pft:#e67b4a; }
   .pc10 { --pft:#bd940f; } .pc11 { --pft:#989893; } }
 
-/* Inhalt: eine Liste, gruppiert (Entwurf B, ^3a58b7) */
+/* Inhalt: eine Liste, gruppiert */
 main { padding: 12px 12px 90px; }
 .suchzeile { max-width: 980px; margin-bottom: 12px; }
 .spalten { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 980px; }
@@ -206,7 +206,8 @@ button.kid:hover, button.kid:focus-visible { color: var(--text); text-decoration
   border: 1px solid var(--rand); background: var(--chip); color: var(--text); cursor: pointer; }
 .dhaupt .erl { margin-left: auto; background: var(--karte); border-color: var(--gruen); color: var(--gruen); font-weight: 600; }
 .dfertig { margin-top: 18px; }
-.dfertig .erl { margin-left: 0; flex: 1 1 100%; }
+.dfertig .erl, .dfertig .bearb { margin-left: 0; flex: 1 1 0; }
+.dfertig .bearb { font-weight: 600; }
 .dhaupt .senden { background: var(--akzent); border-color: var(--akzent); color: var(--aufakzent); font-weight: 600; }
 .dhaupt .passt, .dhaupt .allesend { background: var(--gruen); border-color: var(--gruen); color: #fff; font-weight: 600; }
 .dklein { margin-top: 18px; border-top: 1px solid var(--rand); padding-top: 2px; }
@@ -299,9 +300,21 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 
 .hinweis { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 12px 16px;
   border-radius: 12px; font-size: 16px; z-index: 40; width: max-content; max-width: calc(100% - 24px); }
-/* Ist eine Karte offen, liegt das Antwortfeld unten: Einblendungen wandern nach oben, damit sie Passt und Senden nicht verdecken (Jonas 18.12.2026) */
-@media (max-width: 1099px) { body.mit-feld .hinweis, body.mit-feld .hinweis.mitaktion { bottom: auto !important; top: 10px; } }
-/* Hinweis mit Rueckgaengig (Jonas 18.12.2026, ^3a58b7): grosse Flaeche, Knopf gut tippbar am Handy */
+/* Ist eine Karte offen, liegt das Antwortfeld unten: Einblendungen wandern nach oben, damit sie Passt und Senden nicht verdecken */
+@media (max-width: 1099px) { body.mit-feld .hinweis, body.mit-feld .hinweis.mitaktion { bottom: auto !important; top: 64px; } }
+/* Offenes Formular: die Einblendung steht schmal in der Kopfzeile, zwischen Überschrift und ✕, Felder und Knöpfe bleiben frei */
+body.still:not(.mit-feld) .hinweis { bottom: auto !important; top: 6px; max-width: calc(100% - 130px); padding: 6px 12px; font-size: 14px; }
+body.still:not(.mit-feld) .hinweis .mehr { min-height: 34px; min-width: 0; padding: 4px 12px; font-size: 14px; }
+.hinweis:not(.mitaktion) { pointer-events: none; }
+/* Ganz leeres Board: erster Schritt groß in der Mitte */
+.erste { text-align: center; padding: 8vh 12px; }
+.erste h2 { font-size: 20px; margin: 0 0 8px; }
+.erste p { margin: 0 auto 16px; max-width: 420px; color: var(--leise); }
+.erste .mreihe { justify-content: center; }
+.weiteres { margin: 14px 0; border: 1px solid var(--rand); border-radius: 10px; padding: 0 12px; }
+.weiteres > summary { cursor: pointer; padding: 11px 0; font-weight: 600; }
+.weiteres[open] { padding-bottom: 12px; }
+/* Hinweis mit Rueckgaengig: grosse Flaeche, Knopf gut tippbar am Handy */
 .hinweis.mitaktion { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; font-size: 17px; bottom: 24px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 .banner { background: var(--karte); border: 1px solid var(--gelb); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; font-size: 13.5px;
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -339,7 +352,7 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .klink { border: 0; background: none; color: var(--akzent); padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
 .meta .nzahl { color: var(--leise); }
 
-/* E1, E2, E3 b, E5 (30.11.2026) */
+/* Quests, Neu, Bilanz, Anhaenge */
 :root { --q0:#7a3fb0; --q1:#0e7a74; --q2:#b0522a; --neu:var(--akzent); }
 @media (prefers-color-scheme: dark) { :root { --q0:#c39af0; --q1:#5fcfc6; --q2:#f0a070; } }
 .q0 { --qf: var(--q0); } .q1 { --qf: var(--q1); } .q2 { --qf: var(--q2); }
@@ -350,7 +363,8 @@ pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--f
 .npunkt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--neu); vertical-align: middle; position: relative; top: -1px; }
 .chip.neuchip:not(.an) { border-color: var(--neu); color: var(--neu); font-weight: 600; }
 .chip.neuchip.an .npunkt { background: var(--aufakzent); }
-.gesehen { display: block; margin: 10px auto 4px; font: inherit; font-size: 13px; color: var(--leise); background: none; border: 1px solid var(--rand); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.s-neu .leer { text-align: center; } .s-neu .leer p { margin: 6px 0; }
+.gesehen, .zufuerdich { display: block; margin: 10px auto 4px; font: inherit; font-size: 13px; color: var(--leise); background: none; border: 1px solid var(--rand); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
 .tag.autof { color: var(--gelb); border-color: var(--gelb); }
 .tag.unv { color: var(--leise); border-style: dashed; }
 .tag.nz-braucht { color: var(--gelb); border-color: var(--gelb); }
@@ -403,7 +417,7 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .bzahl { font-weight: 600; margin: 0 0 6px; }
 .anhaenge { margin: 8px 0; }
 .anhk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-/* Herunterladen liegt als runder Knopf auf der Vorschau (oben rechts) statt in einer eigenen Zeile unter dem Namen (Jonas 18.12.2026, ^3a58b7) */
+/* Herunterladen liegt als runder Knopf auf der Vorschau (oben rechts) statt in einer eigenen Zeile unter dem Namen */
 .anhdl { position: absolute; top: 4px; right: 4px; z-index: 1; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
   border-radius: 50%; background: color-mix(in srgb, var(--karte) 88%, transparent); border: 1px solid var(--rand); color: var(--text); text-decoration: none;
   box-shadow: 0 1px 4px rgba(0,0,0,.3); }
@@ -432,7 +446,7 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .anhalt[open] > summary .anhaltnamen { display: none; }
 .anhalt > .anhliste { padding: 0 10px 8px; margin: 0; }
 
-/* v2 (wie das Original seit 29.11.2026): Erledigt gruen mit Balken, Spaeteres gestrichelt mit Uhr */
+/* v2 (wie im Original): Erledigt gruen mit Balken, Spaeteres gestrichelt mit Uhr */
 .karte.erl { border-left: 4px solid var(--gruen); padding-left: 8px; opacity: .8; }
 .karte.zeit[class*="st-"] { border-left-style: dashed; }
 .spalten .karte.zeit .meta::before { content: "⏳"; font-size: 11px; }
@@ -442,7 +456,7 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .archivkarte summary { cursor: pointer; font-size: 13.5px; }
 #titel { cursor: pointer; }
 
-/* ---------- v2 (^3a58b7, Jonas 14.12.2026): Farbsprache je Art ----------
+/* ---------- v2: Farbsprache je Art ----------
    Status = farbiger Streifen links an der Karte und Punkt an Tab, Spalte und Detail.
    Projekt = gefuelltes Rechteck (.proj), Person = runder Kreis mit Anfangsbuchstabe,
    Merkmal (Aufwand, allein, wiederkehrend, unveraendert) = grau umrandet, Signal (Frage an Dich, Frist) = warm gefuellt. */
@@ -476,7 +490,7 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .menu .msprache { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .menu .sprachwahl button { display: inline-block; width: auto; padding: 4px 10px; }
 
-/* ---------- Entwurf B (^3a58b7, Jonas 14.12.2026 22:05): Leiste links, eine Liste, Seitenfeld rechts ---------- */
+/* ---------- Leiste links, eine Liste, Seitenfeld rechts ---------- */
 #mehr .navgruppe { margin-top: 6px; }
 .navtitel { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--leise); font-weight: 700; margin: 8px 0 0; }
 summary.navtitel { cursor: pointer; min-height: 24px; }
@@ -490,18 +504,25 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .chip.nav { min-height: 36px; }
   .chip.nav .ni { display: none; }
   .chip.neuchip .ni { display: inline; }
-  .chip.nav.mehrknopf { order: 1; }
-  .chip.nav.spaet { order: 2; }
+  /* fünf gleich hohe Felder in einer Zeile, Zahl unter dem Wort, nie seitlich scrollen */
+  #chips { gap: 4px; overflow: visible; }
+  #chips .chip.nav { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px 3px; border-radius: 12px; font-size: 12.5px; line-height: 1.3; }
+  #chips .chip.nav b { display: block; margin: 0; }
+  #chips .mehrknopf b { max-width: 9ch; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; }
   .kopf .sbtn.ok { font-size: 0; padding: 5px 9px; }
   .kopf .sbtn.ok::before { font-size: 13px; content: "●"; }
   /* Handy: Zeile 1 = Titel und Menü, Zeile 2 = + Neu, Kurz an Assistent, Speicherstand (alles mit dem Daumen erreichbar) */
   .kopf h1 { order: 1; flex: 0 1 auto; max-width: 34vw; }
-  .nutzbtn { order: 1; flex: 1 1 130px; max-width: 260px; margin: 0 auto; }
+  .nutzbtn { order: 1; flex: 1 1 104px; max-width: 260px; margin: 0 auto; }
   .sbtn { order: 1; }
   .mbtn { order: 1; }
   .neu { order: 3; margin-left: 0; flex: 0 0 auto; min-height: 40px; }
+  /* Mit Nutzungsanzeige ist oben kein Platz fuer den ganzen Text: nur "+", damit keine zweite Zeile entsteht */
+  .nutzbtn:not([hidden]) ~ .neu { order: 1; padding: 5px 13px; font-size: 20px; line-height: 1; }
+  .nutzbtn:not([hidden]) ~ .neu .neutext { display: none; }
   .cbtn { order: 4; flex: 1 1 auto; }
   .sbtn { flex: none; }
+  .kopf .sbtn.warn { order: 4; max-width: 100%; min-height: 40px; }   /* ganzer Text lesbar, neben + Neue Karte */
 }
 @media (min-width: 900px) {
   header { position: fixed; top: 0; bottom: 0; left: 0; width: 256px; overflow-y: auto; padding: 14px 10px 24px; border-bottom: 0; border-right: 1px solid var(--rand); background: var(--flaeche); }
@@ -513,7 +534,7 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
   .neu { order: 2; flex: 0 0 auto; margin: 2px 0 0; padding: 8px 9px; font-size: 13px; white-space: nowrap; }   /* Kurz an Assistent direkt neben Neu */
   .cbtn { order: 3; flex: 1 1 auto; margin-top: 2px; padding: 8px 8px; font-size: 13px; }   /* passt der Text nicht neben Neu (EN), rutscht der Knopf in eine eigene Zeile */
   .sbtn { order: 4; max-width: 100%; }
-  #chips, #qchips, #pchips { flex-direction: column; flex-wrap: nowrap; overflow: visible; gap: 1px; padding-top: 6px; }
+  #chips, #ichchips, #qchips, #pchips { flex-direction: column; flex-wrap: nowrap; overflow: visible; gap: 1px; padding-top: 6px; }
   header .chip.nav, header .chip.pchip { display: flex; align-items: center; gap: 0; width: 100%; border: 0; background: none; border-radius: 8px; padding: 6px 8px; font-size: 14px; text-align: left; color: var(--text); font-weight: 400; }
   header .chip.nav:hover, header .chip.pchip:hover { background: var(--chip); }
   header .chip.nav.an, header .chip.pchip.an { background: color-mix(in srgb, var(--akzent) 18%, transparent); color: var(--text); font-weight: 700; }
@@ -536,7 +557,7 @@ summary.navtitel { cursor: pointer; min-height: 24px; }
 .panel.feld > * { flex: none; }
 .panel.feld > :nth-last-child(1) { margin-bottom: 18px; }
 @media (max-width: 699px) { .panel.feld { width: 100%; border-left: 0; padding: 0 14px; } }
-/* Breite des Seitenfelds mit der Maus am linken Rand ziehen (Jonas 21.12.), Doppelklick = Standard */
+/* Breite des Seitenfelds mit der Maus am linken Rand ziehen, Doppelklick = Standard */
 .feldgriff { position: fixed; top: 0; bottom: 0; right: var(--feldbreite, 440px); width: 12px; margin-right: -6px; z-index: 41; pointer-events: auto;
   cursor: ew-resize; touch-action: none; background: none; border: 0; padding: 0; }
 .feldgriff::after { content: ""; position: absolute; top: 0; bottom: 0; left: 5px; width: 3px; background: transparent; transition: background .12s; }
@@ -579,6 +600,14 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .dmehr { margin-top: 14px; border-top: 1px solid var(--rand); }
 .dmehr summary { cursor: pointer; padding: 10px 0 4px; margin: 0; }
 .panel.feld > .dmehr:last-child { margin-bottom: 18px; }
+/* Fruehere Fragen und Antworten (Live-Modus): alte Notizstaende, neueste zuerst */
+.dfrueher { border-top: 1px solid var(--rand); margin-bottom: 14px; }
+.dfrueher > summary { cursor: pointer; padding: 10px 0; margin: 0; list-style: revert; }
+.fstand { border-top: 1px solid var(--rand); padding: 8px 0 12px; font-size: 14px; line-height: 1.45; }
+.fzeit { color: var(--leise); font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.fstand .vz { padding: 3px 0; overflow-wrap: anywhere; }
+.fstand .vz.person { white-space: pre-wrap; border-left: 3px solid var(--rand); padding-left: 7px; }
+.fstand .vz.person.ich { border-left-color: var(--akzent); font-weight: 600; }
 .panel.feld > .nbox { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; background: var(--karte);
   margin: auto -16px 0; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rand); }
 .panel.feld > .nbox .dlabel { display: none; }
@@ -593,8 +622,7 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .fdstepkopf { display: flex; align-items: center; gap: 6px; }
 .fdstepnr { flex: 1 1 auto; font-size: 14px; min-width: 0; }
 .fdbar .fdpfeil { width: 40px; min-width: 40px; min-height: 40px; padding: 0; font-size: 22px; line-height: 1; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); }
-.fdbar .fdpfeil:disabled, .fdbar .fdskip:disabled { opacity: .4; }
-.fdbar .fdskip { min-height: 40px; padding: 6px 12px; font-size: 14px; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte); color: var(--text); white-space: nowrap; }
+.fdbar .fdpfeil:disabled { opacity: .4; }
 .fdsteptext { font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .fdstep .entempf { font-size: 13px; }
 .fdstep > input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 6px 9px; min-height: 40px; border: 1px solid var(--rand); border-radius: 9px; background: var(--feld, var(--karte)); color: var(--text); }
@@ -632,6 +660,8 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .nmb i { display: block; height: 100%; background: var(--akzent); opacity: .75; border-radius: 3px; }
 .nm.hoch .nmb i { background: var(--gelb); opacity: 1; }
 .nm.voll .nmb i { background: var(--rot); opacity: 1; }
+/* Ganz schmale Handys: Zahlen vor Balken, sonst ragt die Anzeige ueber den Knopf daneben */
+@media (max-width: 379px) { .kopf h1 { max-width: 28vw; } .nutzbtn { padding: 4px 6px; gap: 3px; } .nutzbtn .nm { grid-template-columns: auto 2.6em; } .nutzbtn .nmb { display: none; } }
 #nutzbox { max-height: 60dvh; overflow: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--rand); padding-bottom: 8px; margin-bottom: 6px; }
 .nutzprog.knapp { color: var(--rot); font-weight: 600; }
 .spar { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rand); font-size: 12.5px; color: var(--leise); }
@@ -661,7 +691,7 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 
   <h2>So funktioniert es</h2>
   <ol>
-    <li>Auf dem PC läuft ein kleiner Dienst: <code>board_lokal.py</code> (liegt im <a href="board-maske-v2.zip">ZIP-Download dieser Version</a>, dort neben der <code>index.html</code>; zum Vorablesen auch <a href="https://github.com/JoHallmann/board-maske/blob/master/v2/board_lokal.py" rel="noreferrer">auf GitHub</a>; nur Python-Standardbibliothek, gut 250 Zeilen zum Selbstlesen).
+    <li>Auf dem PC läuft ein kleiner Dienst: <code>board_lokal.py</code> (liegt im ZIP-Download <a href="https://board.hallmann.top/v2/board-maske-v2.zip">board-maske-v2.zip</a>, dort neben der <code>index.html</code>; zum Vorablesen auch <a href="https://github.com/JoHallmann/board-maske/blob/master/v2/board_lokal.py" rel="noreferrer">auf GitHub</a>; nur Python-Standardbibliothek, gut 250 Zeilen zum Selbstlesen).
       Er zeigt die Board-Maske an und liest und schreibt genau eine Datei: Deine Board-Datei.</li>
     <li>PC und Handy hängen im selben VPN, zum Beispiel <b>Tailscale</b> (einfach, kostenlos für Privatleute) oder <b>WireGuard</b> (ganz ohne fremden Dienst, etwas mehr Einrichtung).</li>
     <li>Auf dem Handy öffnest Du <code>http://&lt;VPN-Adresse des PCs&gt;:8790/</code> und legst die Seite auf den Startbildschirm.</li>
@@ -676,7 +706,7 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 Gegeben:
 - Board-Datei: [PFAD ZUR BOARD-DATEI, z. B. C:\Users\ich\Dokumente\board.md]
 - Ordner der Board-Maske (entpackter Download, darin index.html und board_lokal.py): [PFAD ZUM ORDNER]
-  (Das ZIP liegt neben dieser Seite: board-maske-v2.zip, der Code auch auf https://github.com/JoHallmann/board-maske .)
+  (Das ZIP: https://board.hallmann.top/v2/board-maske-v2.zip, der Code auch auf https://github.com/JoHallmann/board-maske .)
 
 Schritte:
 1. Lies board_lokal.py vollständig und sag mir in drei Sätzen, was es tut, bevor Du es startest. Es darf nur die Standardbibliothek von Python 3 benutzen.
@@ -704,7 +734,7 @@ Regeln:
     <code>--host 127.0.0.1</code>, dann öffnest Du <code>http://127.0.0.1:8790/</code>.</p>
 
   <h2>Assistent-Anbindung vom Handy</h2>
-  <p>Ist in der Einrichtung die Assistent-Anbindung eingeschaltet, geht „Kurz an Assistent“ auch vom Handy: die Nachricht landet in der Board-Datei,
+  <p>Ist in der Einrichtung die Assistent-Anbindung eingeschaltet, gehen Nachrichten an den Assistenten auch vom Handy: die Nachricht landet in der Board-Datei,
     Deine Claude-Code-Sitzung am PC antwortet hinein. Dateien für die Inbox nimmt der Dienst nur an, wenn Du ihn mit <code>--inbox</code> startest:</p>
   <pre class="prompt">python board_lokal.py --datei "C:\Pfad\zu\board.md" --host 100.x.y.z --port 8790 --inbox</pre>
   <p>Die Dateien landen im Ordner <code>inbox</code> neben der Board-Datei (anderer Ordner: <code>--inbox ordnername</code>), je höchstens 25 MB,
@@ -713,7 +743,7 @@ Regeln:
   <h2>Ohne VPN</h2>
   <p>Geht auch, aber umständlicher: Datei mit einem Sync-Programm, das ohne Cloud auskommt (z. B. Syncthing), aufs Handy spiegeln.
     Handy-Browser können Dateien meist nicht direkt zurückschreiben; die Maske arbeitet dann mit einer Kopie im Browser,
-    die Du über „Herunterladen“ oder „Teilen“ zurück in den Sync-Ordner legst. Für den Alltag ist der VPN-Weg besser.</p>
+    die Du über „Nicht gesichert: herunterladen“ (oben) oder im Menü ☰ über „Datei teilen“ zurück in den Sync-Ordner legst. Für den Alltag ist der VPN-Weg besser.</p>
 
   <h2>Was der Dienst darf und was nicht</h2>
   <ul>

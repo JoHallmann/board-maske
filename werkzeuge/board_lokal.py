@@ -47,13 +47,15 @@ def etag(daten):
     return '"' + hashlib.sha256(daten).hexdigest()[:32] + '"'
 
 
-def seite_fuer_dienst(html, inbox=""):
+def seite_fuer_dienst(html, inbox="", datei=""):
     """Die Seite ist fuer 'kein Netz' gebaut. Fuer den Dienst darf sie genau mit diesem Dienst sprechen."""
     html = html.replace("connect-src 'none'", "connect-src 'self'", 1)
-    # ^a20467: Vorschaubilder der Anhaenge direkt vom Dienst (ansicht/), statt jede Datei vorab ganz zu laden. Das leere
+    # Vorschaubilder der Anhaenge direkt vom Dienst (ansicht/), statt jede Datei vorab ganz zu laden. Das leere
     # Symbol haelt den Browser davon ab, mit dem erlaubten 'self' nun /favicon.ico zu holen (404 in der Konsole).
     html = html.replace("img-src data: blob:", "img-src data: blob: 'self'", 1)
     meta = '<meta name="board-server" content="1">\n<link rel="icon" href="data:,">' + ('\n<meta name="board-inbox" content="%s">' % escape(inbox, quote=True) if inbox else "")
+    if datei:
+        meta += '\n<meta name="board-datei" content="%s">' % escape(datei, quote=True)
     return html.replace("<head>", "<head>\n" + meta, 1)
 
 
@@ -154,7 +156,7 @@ class Dienst(http.server.BaseHTTPRequestHandler):
         pfad = self.path.split("?", 1)[0]
         if pfad in ("/", "/index.html"):
             html = (ORDNER / "index.html").read_text(encoding="utf-8")
-            return self.senden(200, seite_fuer_dienst(html, self.inbox_name if self.inbox is not None else "").encode("utf-8"), "text/html; charset=utf-8")
+            return self.senden(200, seite_fuer_dienst(html, self.inbox_name if self.inbox is not None else "", self.datei.name).encode("utf-8"), "text/html; charset=utf-8")
         if pfad == "/handy.html" and (ORDNER / "handy.html").is_file():
             return self.senden(200, (ORDNER / "handy.html").read_bytes(), "text/html; charset=utf-8")
         if pfad == "/board.md":
@@ -255,6 +257,10 @@ def main():
         klasse = V6
     srv = klasse((a.host, a.port), Dienst)
     print("Board-Maske: http://%s:%d/  Datei: %s" % ("[" + a.host + "]" if ":" in a.host else a.host, a.port, datei))
+    if not datei.exists():
+        print("Die Datei gibt es noch nicht. Sie entsteht, sobald Du im Browser das Board einrichtest.")
+    print("Beenden mit Strg+C.")
+    sys.stdout.flush()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

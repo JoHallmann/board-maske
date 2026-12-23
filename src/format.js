@@ -37,7 +37,7 @@ const BM = (() => {
   }
 
   // Einrichtung im Kopf: "Namen: ...", "Projekte: ..." (auch als "> Projekte: ..." oder fett) und "### Prompt".
-  // "Sprache: de" (Jonas 21.12.2026, ^dd770f): Sprache der Oberflaeche reist mit der Datei; die eigene Wahl im Menue gewinnt.
+  // "Sprache: de": Sprache der Oberflaeche reist mit der Datei; die eigene Wahl im Menue gewinnt.
   const CFG_RE = /^(>\s*)?(?:[-*]\s+)?\**(Namen|Projekte|Sprache)\**\s*:\**\s*(.*)$/i;
   const PROMPT_RE = /^###\s+Prompt\b/i;
   // Claude-Anbindung (optional, Standard aus): "Claude: an", "Inbox: ordner", Herzschlag "Claude online: JJJJ-MM-TT HH:MM"
@@ -52,7 +52,7 @@ const BM = (() => {
   const ANTW_RE = new RegExp("^\\s+Claude (" + ZEIT + "):\\s?(.*)$");
   const GEL_RE = new RegExp("^\\s+gelesen (" + ZEIT + ")\\s*$");
   const KURZ_ID_RE = /^k[0-9a-f]{6}$/;
-  // Quests (E2, 30.11.2026): hoechstens drei Ziele im Kopf, je eine Zeile "Quest: Name (projekt1, projekt2)".
+  // Quests: hoechstens drei Ziele im Kopf, je eine Zeile "Quest: Name (projekt1, projekt2)".
   // Eine Karte gehoert ueber ihr Projekt zur Quest.
   const QUEST_RE = /^(>\s*)?\**Quest\**\s*:\**\s*(.*?)\s*\(([^()]*)\)\s*$/i;
   const QUEST_MAX = 3;
@@ -276,7 +276,7 @@ const BM = (() => {
     return {kopf, eintraege, frei, cfg: cfg || kopfLesen(kopf), crlf: /\r\n/.test(text.slice(0, 4000)), stand: standLesen(frei)};
   }
 
-  // Stand und Gesehen (E5, 30.11.2026, Jonas: "geraeteuebergreifend, nicht je Geraet"). Ein eigener Abschnitt am Ende
+  // Stand und Gesehen (geraeteuebergreifend, nicht je Geraet). Ein eigener Abschnitt am Ende
   // der Board-Datei, den nur die Maske pflegt; damit gilt er auf jedem Geraet und in jeder Quelle (Datei, Kopie, PC-Dienst):
   //   ### Board-Maske: Stand und Gesehen (nicht bearbeiten)
   //   ^id JJJJ-MM-TT HH:MM pruefsumme Wer          letzte Aenderung je Karte (Wer "Datei" = von aussen geaendert)
@@ -362,7 +362,7 @@ const BM = (() => {
     st.karten = neu;
     st.da = true;
     for (const g of st.gesehen.values())      // Gesehen-Paare, die nicht mehr zur Karte passen, sind ueberholt
-      for (const [id, h] of g.karten) { const k = neu.get(id); if (!k || k.h !== h || k.t <= g.ab) g.karten.delete(id); }
+      for (const [id, h] of g.karten) { const k = neu.get(id); if (!k || k.h !== h || k.t < g.ab) g.karten.delete(id); }
     return anders;
   }
 
@@ -484,8 +484,8 @@ const BM = (() => {
     return schreiben({kopf, eintraege: [], frei, crlf: false});
   }
 
-  // ---------------------------------------------------------------- v2 (^3a58b7, 14.12.2026)
-  // Anhang-Ordner je Karte: JJJJMMTT_titel_id (Jonas 13.12.2026: "yyyyMMdd_title"). Datum = Erstellungsdatum (seit:), damit
+  // ---------------------------------------------------------------- v2
+  // Anhang-Ordner je Karte: JJJJMMTT_titel_id. Datum = Erstellungsdatum (seit:), damit
   // der Ordner nicht bei jeder Notiz wandert; das Kartenkuerzel am Ende, damit ein spaeterer Titelwechsel nichts zerreisst.
   // Gefunden wird ein Ordner immer ueber das Kuerzel (alte Ordner anhaenge/<id>/ aus v1 gelten weiter).
   function slug(t) {
@@ -502,7 +502,7 @@ const BM = (() => {
   // Passt ein Ordnername zur Karte? "id" (v1) oder "..._id" (v2).
   function ordnerFuer(name, id) { return name === id || name.endsWith("_" + id); }
 
-  // Archiv (Jonas 13.12.2026: "Archiv muss dabei sein, damit der Kontext nicht explodiert"): Erledigt nach 14 Tagen und
+  // Archiv (haelt die Board-Datei klein, auch fuer die KI, die sie liest): Erledigt nach 14 Tagen und
   // Verworfen nach 30 Tagen wandern in eine eigene Datei <Name>-Archiv.md im selben Format. Sie wird nur bei Bedarf gelesen.
   // Standard 14 und 30 Tage; mit einem Dienst stellt board.toml ([archiv]) die Fristen ein (archivEinstellen).
   let archivErl = 14, archivVerw = 30;
@@ -528,7 +528,7 @@ const BM = (() => {
     return {text: schreiben(m), neu: neu.length};
   }
 
-  // Wecken (wie aufgaben_server.py, ^93ce29 ^2995ec): Eine Karte auf "Wartet auf" geht wieder auf "Offen", wenn ihr letzter
+  // Wecken (wie aufgaben_server.py): Eine Karte auf "Wartet auf" geht wieder auf "Offen", wenn ihr letzter
   // Stand "WARTET BIS <Datum>" erreicht ist. Damit sie nicht bei jedem Laden erneut aufwacht, schreibt die Maske eine
   // Zeile "(Board): Wieder offen" unter diesen Stand; steht die schon da, bleibt die Karte, wie sie ist.
   const STAND_ZEILE_RE = /^Stand\s+(\d{1,2})\.(\d{1,2})\.(\d{4})?(?:\s*\d{1,2}:\d{2})?:?\s*(.*)$/;
@@ -571,7 +571,7 @@ const BM = (() => {
   }
   function kiAllein(e, kiRe) { return !!e.allein && kiRe.test(e.wer || ""); }
   // Grund, warum eine wartende Karte jetzt wieder offen sein soll, oder "".
-  //   tageStill: Tage seit der letzten Aenderung der Karte (Wiedervorlage nach 7 Tagen ohne Datum, ^2995ec).
+  //   tageStill: Tage seit der letzten Aenderung der Karte (Wiedervorlage nach 7 Tagen ohne Datum).
   function weckGrund(e, jetzt, tageStill, kiRe) {
     if (e.status !== "Wartet auf") return "";
     const w = wartetBis(e.notiz, jetzt), heute = jetzt.slice(0, 10);

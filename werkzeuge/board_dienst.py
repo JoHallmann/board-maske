@@ -744,7 +744,7 @@ class Dienst(basis.Dienst):
         kopf = {"Content-Disposition": "inline; filename*=UTF-8''" + name}
         if typ.startswith(("text/html", "image/svg")):
             kopf["Content-Security-Policy"] = "sandbox allow-scripts"
-        elif typ.startswith("image/"):     # ^a20467: Vorschaubilder der Karte nicht bei jedem Oeffnen neu holen
+        elif typ.startswith("image/"):     # Vorschaubilder der Karte nicht bei jedem Oeffnen neu holen
             kopf["Cache-Control"] = "private, max-age=600"
         return self.senden(200, inhalt, typ, kopf)
 
@@ -938,7 +938,7 @@ class Dienst(basis.Dienst):
         return self.antwort(200, {"ok": True, "sparmodus": neu})
 
     def gesehen_melden(self):
-        """Aus der Maske (Live-Modus): geoeffnete Karten oder "Alle als gesehen" an das echte Board, das Jonas' Stand fuehrt."""
+        """Aus der Maske (Live-Modus): geoeffnete Karten oder "Alle als gesehen" an das echte Board, das den Stand fuehrt."""
         herkunft = self.headers.get("Origin")
         if not self.cfg.quelle or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})

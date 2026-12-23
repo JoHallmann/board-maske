@@ -122,7 +122,7 @@ def main():
         "LICENSE": (WURZEL / "LICENSE").read_text(encoding="utf-8"),
     }
     # Abgleich ohne Server (Syncthing): nur im ZIP, Zeilenenden bleiben (.cmd/.ps1 CRLF, .sh LF)
-    sync = {"SYNC.md": WURZEL / "SYNC.md", "zusammenfuehren.js": SRC / "zusammenfuehren.js"}
+    sync = {"README.md": WURZEL / "README.md", "SYNC.md": WURZEL / "SYNC.md", "zusammenfuehren.js": SRC / "zusammenfuehren.js"}
     for name in ("board_sync.js", "sync_einrichten.cmd", "sync_einrichten.ps1", "sync_einrichten.sh"):
         sync[name] = WURZEL / "werkzeuge" / name
     imzip = dict(dateien)

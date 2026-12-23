@@ -1,15 +1,15 @@
-// Reine v2-Funktionen der Board-Maske (^3a58b7): Ordnername, Archiv, Wecken. Aufruf: node test/v2.js
+// Reine v2-Funktionen der Board-Maske: Ordnername, Archiv, Wecken. Aufruf: node test/v2.js
 const BM = require("../src/format.js");
 let fehler = 0;
 const pruefe = (name, ok, info) => { console.log((ok ? "ok    " : "FEHLT ") + name + (ok || info === undefined ? "" : "  " + JSON.stringify(info))); if (!ok) fehler++; };
 const KI = /^(ki|claude)$/i;
 
-pruefe("Ordner: Beispiel aus der Karte", BM.ordnerName({id: "3a58b7", text: "Board-Maske", seit: "2026-12-13"}, "2026-12-14") === "20261213_board-maske_3a58b7");
+pruefe("Ordner: Beispiel aus der Karte", BM.ordnerName({id: "a1b2c3", text: "Board-Maske", seit: "2026-12-13"}, "2026-12-14") === "20261213_board-maske_a1b2c3");
 pruefe("Ordner: Umlaute und Sonderzeichen", BM.ordnerName({id: "abc123", text: "Größe für Übergabe: Straße & Co.", seit: ""}, "2026-12-14") === "20261214_groesse-fuer-uebergabe-strasse-co_abc123", BM.ordnerName({id: "abc123", text: "Größe für Übergabe: Straße & Co.", seit: ""}, "2026-12-14"));
 const lang = BM.slug("Board-Maske (Open-Source-Board) auf den Stand unseres Boards bringen und vieles mehr");
 pruefe("Ordner: langer Titel endet an Wortgrenze, höchstens 40", lang.length <= 40 && !lang.endsWith("-") && "board-maske-open-source-board-auf-den-stand-unseres".startsWith(lang), lang);
 pruefe("Ordner: leerer Titel", BM.slug("!!!") === "karte");
-pruefe("Ordner: v1 und v2 werden über die Kennung gefunden", BM.ordnerFuer("3a58b7", "3a58b7") && BM.ordnerFuer("20261213_board-maske_3a58b7", "3a58b7") && !BM.ordnerFuer("20261213_x_13a58b7", "3a58b7"));
+pruefe("Ordner: v1 und v2 werden über die Kennung gefunden", BM.ordnerFuer("a1b2c3", "a1b2c3") && BM.ordnerFuer("20261213_board-maske_a1b2c3", "a1b2c3") && !BM.ordnerFuer("20261213_x_1a1b2c3", "a1b2c3"));
 
 const m = BM.lesen("# T\n\n## Offen\n- [ ] A ^aaaaa1\n\n## Wartet auf\n\n## Zurückgestellt\n\n## Erledigt\n- [x] Alt erledigt:2026-11-29 ^aaaaa2\n- [x] Frisch erledigt:2026-12-01 ^aaaaa3\n\n## Verworfen\n- [-] Alt verworfen:2026-11-14 ^aaaaa4\n- [-] Frisch verworfen:2026-11-15 ^aaaaa5\n");
 const f = BM.archivFaellig(m, "2026-12-14").map(e => e.id).sort().join(",");
@@ -44,11 +44,11 @@ pruefe("Archiv: eingestellte Fristen gelten für Fälligkeit und Kopfzeile", BM.
   && /Erledigt nach 3 Tagen, Verworfen nach 60 Tagen/.test(BM.archivText("", [], "Aufgaben.md").text));
 BM.archivEinstellen(14, 30);
 
-// Sprache im Kopf (^dd770f, 21.12.2026): reist mit der Datei, Einrichtung laesst die Zeile stehen
+// Sprache im Kopf: reist mit der Datei, Einrichtung laesst die Zeile stehen
 {
-  const k = BM.kopfLesen(["# T", "", "> Namen: Jonas, Claude", "> Sprache: EN", "> Projekte: a, b"]);
-  pruefe("Kopf: Sprache gelesen, Namen und Projekte bleiben", k.sprache === "en" && k.namen.join() === "Jonas,Claude" && k.projekte.join() === "a,b", k);
-  const z = BM.kopfSchreiben(["# T", "> Sprache: de", "> Projekte: a"], {titel: "X", namen: ["Jonas"], projekte: ["a"]});
+  const k = BM.kopfLesen(["# T", "", "> Namen: Anna, Claude", "> Sprache: EN", "> Projekte: a, b"]);
+  pruefe("Kopf: Sprache gelesen, Namen und Projekte bleiben", k.sprache === "en" && k.namen.join() === "Anna,Claude" && k.projekte.join() === "a,b", k);
+  const z = BM.kopfSchreiben(["# T", "> Sprache: de", "> Projekte: a"], {titel: "X", namen: ["Anna"], projekte: ["a"]});
   pruefe("Kopf: Einrichtung behaelt Sprache-Zeile", z.includes("> Sprache: de") && z.includes("> Projekte: a"), z);
 }
 

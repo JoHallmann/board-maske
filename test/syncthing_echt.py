@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Echter Sync-Test (^dd770f): zwei Syncthing-Instanzen auf einem Rechner gleichen eine KOPIE der Board-Datei ab.
+"""Echter Sync-Test: zwei Syncthing-Instanzen auf einem Rechner gleichen eine KOPIE der Board-Datei ab.
 Beide aendern gleichzeitig (eine Instanz ist dabei aus), Syncthing legt eine Konfliktkopie an, board_sync.js mischt sie
 zurueck, danach sind beide Ordner gleich.
 

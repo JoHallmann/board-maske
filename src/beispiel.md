@@ -31,7 +31,7 @@ Lösche nie etwas. Erledigtes kommt mit [x] unter ## Erledigt.
   Stand 23.11. 21:00: Januar bis August sortiert, Summen in der Tabelle steuer2026.ods. Weiter mit September.
 - [ ] Vereinsfeier: Raum anfragen #verein @Ben aufwand:u30m frist:2026-12-05 seit:2026-11-21 ^beef01
   Beschreibung: Für 40 Personen am 19.12. Bürgerhaus oder Pfarrsaal anfragen. Infos: https://example.org/raeume
-- [ ] Fahrradreifen flicken #sonstiges @Anna aufwand:u30m seit:2026-11-12 ^abcdef
+- [ ] Fahrradreifen flicken #sonstiges @Anna aufwand:u30m seit:2026-10-20 ^abcdef
 
 ## Wartet auf
 - [ ] Rückruf Hausverwaltung wegen Fenster #haushalt @Hausverwaltung seit:2026-11-14 ^123abc

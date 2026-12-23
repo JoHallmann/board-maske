@@ -1,4 +1,4 @@
-// Browsertest Sync ohne Server (^dd770f): die gebaute Maske findet eine Konfliktkopie neben der Board-Datei, mischt sie
+// Browsertest Sync ohne Server: die gebaute Maske findet eine Konfliktkopie neben der Board-Datei, mischt sie
 // Karte fuer Karte zurueck und legt die Kopie nach .board-konflikte. Edge oder Chrome headless, Node 22, keine Pakete.
 //   node test/sync_browser.js [version]
 // Dateien liegen im privaten Browser-Speicher (OPFS); die Datei- und Ordnerwahl sind darauf umgebogen.
@@ -34,7 +34,7 @@ async function main() {
     "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "about:blank"], {stdio: "ignore"});
   try {
     let info;
-    for (let i = 0; i < 50 && !info; i++) { await warte(200); try { info = await (await fetch("http://127.0.0.1:" + PORT_CDP + "/json/version")).json(); } catch (e) { /* noch nicht */ } }
+    for (let i = 0; i < 150 && !info; i++) { await warte(200); try { info = await (await fetch("http://127.0.0.1:" + PORT_CDP + "/json/version")).json(); } catch (e) { /* noch nicht */ } }
     ws = new WebSocket(info.webSocketDebuggerUrl);
     await new Promise(r => ws.addEventListener("open", r));
     const konsole = [];
@@ -84,7 +84,7 @@ async function main() {
       .replace(zeile(k3), zeile(k3).replace(" ^" + k3, " frist:2027-01-31 ^" + k3) + "\n  B 21.12. 12:00 (Board, Notiz): von B");
     const kopie = "Aufgaben.sync-conflict-20261221-120000-BBBBBBB.md";
     await schreib(kopie, b);
-    await warte(1100);
+    await warte(40);      // kurz: sucht die Maske genau dazwischen, überschriebe die nächste Zeile das schon Zusammengeführte (Fehler nur im Test)
     await schreib("Aufgaben.md", a);
     pruefe("Kopie wird übernommen", await bis(`(async () => { const r = await navigator.storage.getDirectory(); try { await r.getFileHandle(${JSON.stringify(kopie)}); return false; } catch (e) { return true; } })()`, 20000));
     const erg = await lies("Aufgaben.md");

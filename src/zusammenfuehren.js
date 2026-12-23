@@ -1,4 +1,4 @@
-// Board-Maske: zwei Fassungen derselben Board-Datei zusammenfuehren (Sync ohne Server, ^dd770f).
+// Board-Maske: zwei Fassungen derselben Board-Datei zusammenfuehren (Sync ohne Server).
 // Ein Sync-Programm (Syncthing, Nextcloud, Dropbox ...) legt eine Konfliktkopie an, wenn zwei Geraete die Datei
 // gleichzeitig aendern. Diese Funktionen mischen die Kopie Karte fuer Karte zurueck in die Datei:
 //   - verschiedene Karten geaendert: beide Aenderungen bleiben

@@ -57,8 +57,8 @@ PROMPT_KOPF = re.compile(r"^###\s+Prompt\b", re.I)
 
 
 def einrichtung_aus(kopf):
-    """Die Einrichtung (Titel, Namen, Projekte, Quests, Prompt) aus den Kopfzeilen einer Board-Datei (Jonas 18.12.2026:
-    gespeicherte Einstellungen gingen im Live-Modus beim Neuladen verloren, weil der Kopf immer neu gebaut wird)."""
+    """Die Einrichtung (Titel, Namen, Projekte, Quests, Prompt) aus den Kopfzeilen einer Board-Datei (im
+    Live-Modus gesondert gespeichert, weil der Kopf bei jedem Laden neu gebaut wird)."""
     titel = next((z[2:].strip() for z in kopf if re.match(r"^#\s+", z)), "")
     prompt, im = [], False
     for z in kopf:
@@ -121,7 +121,7 @@ class Quelle:
         else:
             koerper = None
         if koerper is not None:
-            h["X-Board-Quelle"] = "board"       # sonst merkt das Board die Aenderung nicht als "Jonas aendert"
+            h["X-Board-Quelle"] = "board"       # sonst merkt das Board die Aenderung nicht als Aenderung eines Menschen
         anfrage = urllib.request.Request(self.url + pfad, data=koerper, headers=h)
         try:
             with urllib.request.urlopen(anfrage, timeout=zeit) as r:
@@ -210,7 +210,7 @@ class Quelle:
     # ------------------------------------------------------------ Lesen: Daten -> Markdown
 
     def synthese(self, d):
-        eig = self.einrichtung_laden()          # was Jonas in der Maske unter "Einrichtung" gespeichert hat, gilt vor dem Echtboard
+        eig = self.einrichtung_laden()          # was in der Maske unter "Einrichtung" gespeichert ist, gilt vor dem echten Board
         kopf = ["# " + (eig.get("titel") or "Aufgaben"), ""]
         namen = eig["namen"] if isinstance(eig.get("namen"), list) else self.namen
         if namen:
@@ -269,7 +269,7 @@ class Quelle:
 
     def kurz_zeilen(self, d):
         rueck = {v: k for k, v in self.kurz_karte().items()}
-        ich = self.personen[0] if self.personen else "Jonas"
+        ich = self.personen[0] if self.personen else "Ich"
         ausgabe = []
         liste = sorted((x for x in d.get("kurz") or [] if re.fullmatch(r"k[0-9a-f]{6}", str(x.get("id", "")))),
                        key=lambda x: (x.get("t", ""), x.get("id", "")))
@@ -295,7 +295,7 @@ class Quelle:
         return daten, tag
 
     def board_md_neu(self, frisch=False):
-        """(Bytes, ETag, Neu) des Boards. Neu = Kennungen, die das echte Board fuer Jonas als neu fuehrt (board_gesehen.json
+        """(Bytes, ETag, Neu) des Boards. Neu = Kennungen, die das echte Board als neu fuehrt (board_gesehen.json
         dort, gleiche Zahl in beiden Boards); der ETag aendert sich auch, wenn nur das Neu wechselt."""
         d = self.daten(frisch)
         schluessel = (self._gen, self.stand_laden(), json.dumps(self.kurz_karte(), sort_keys=True), json.dumps(self.einrichtung_laden(), sort_keys=True))
@@ -304,7 +304,7 @@ class Quelle:
                 return self._letzter[1], self._letzter[2], self._letzter[3]
             text = self.synthese(d)
             daten = text.encode("utf-8")
-            # Punkt nur, wenn es etwas Neues gibt (Jonas 18.12.2026, ^3a58b7): das echte Board setzt "neu" bei jeder Aenderung
+            # Punkt nur, wenn es etwas Neues gibt: das echte Board setzt "neu" bei jeder Aenderung
             # von Claude, "antwort_neu" nur bei neuer Notiz. Eine Karte, an der bloss ein Feld oder der Stand wechselte
             # (Wecken, Haken, Notiz nur uebernommen), bekommt hier keinen Punkt.
             neu = ",".join(sorted(str(e["id"]) for e in d["eintraege"] if e.get("neu") and e.get("antwort_neu") and e.get("id")))
@@ -316,7 +316,7 @@ class Quelle:
             return daten, tag, neu
 
     def gesehen(self, ids=None, alle=False):
-        """Gesehenes an das echte Board melden (/api/gesehen), dort fuehrt Jonas' Stand; kein Weckruf."""
+        """Gesehenes an das echte Board melden (/api/gesehen), dort liegt der Stand; kein Weckruf."""
         daten = {"alle": True} if alle else {"ids": [str(i).lstrip("^") for i in (ids or [])][:500]}
         self.aufruf_ok("/api/gesehen", daten, was="Gesehen")
         self.vergessen()

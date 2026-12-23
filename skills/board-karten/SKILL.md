@@ -37,11 +37,11 @@ Nachrichten aus der Maske stehen als `Name TT.MM. HH:MM (Board, Notiz): Text` un
 
 ## Eine Frage an einen Menschen, mit Knöpfen
 
-Die Maske baut die Knöpfe („Passt“, Auswahl je Entscheidung, „Rest wie empfohlen“) aus der Notizzeile. Sie erscheint unter „Fragen an mich“, wenn **alle** vier Bedingungen stimmen:
+Die Maske baut die Knöpfe („Passt“, Auswahl je Entscheidung, „Rest wie empfohlen“) aus der Notizzeile. Sie erscheint unter „Für Dich“, wenn **alle** vier Bedingungen stimmen:
 
 1. Die letzte Zeile mit `BRAUCHT NAME:` steht in der Notiz, und danach folgt noch keine Antwortzeile `Name … (Board): …`.
 2. Die Karte ist nicht erledigt, verworfen oder zurückgestellt.
-3. **`ab:` ist leer oder heute/früher.** Eine Frage mit `ab:` in der Zukunft erscheint nicht unter „Fragen an mich“, die Antworten sind dann nur Text und nicht auswählbar. Eine Frage ist immer jetzt dran: `ab:` vor oder mit der Frage löschen.
+3. **`ab:` ist leer oder heute/früher.** Eine Frage mit `ab:` in der Zukunft erscheint nicht unter „Für Dich“, die Antworten sind dann nur Text und nicht auswählbar. Eine Frage ist immer jetzt dran: `ab:` vor oder mit der Frage löschen.
 4. Die Zeile steht in der festen Form:
 
 ```
@@ -63,5 +63,5 @@ Antwort lesen: `Anna TT.MM. HH:MM (Board): Passt` heißt Empfehlung umsetzen; `(
 
 1. Titel kurz mit Verb, Hintergrund in `Beschreibung:`, `allein:ja` als Feld.
 2. Jede Notiz beginnt mit einem der vier Zustände.
-3. Karten mit offener Frage: kein `ab:` in der Zukunft, nicht zurückgestellt, Frage in der festen Form. Kontrolle: die Karte erscheint in der Maske unter „Fragen an mich“.
+3. Karten mit offener Frage: kein `ab:` in der Zukunft, nicht zurückgestellt, Frage in der festen Form. Kontrolle: die Karte erscheint in der Maske unter „Für Dich“.
 4. Nichts gelöscht, was nicht verstanden wurde.

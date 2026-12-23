@@ -15,7 +15,9 @@
   BM.archivEinstellen(parseInt(dienstAngabe("board-archiv-erl"), 10), parseInt(dienstAngabe("board-archiv-verw"), 10));   // board.toml [archiv]
   const ARCHIV_TAGE = Math.max(1, parseInt(dienstAngabe("board-archiv-tage"), 10) || 1);                                  // wie oft geprüft wird
   const KI_ANZEIGE = dienstAngabe("board-assistent") || "Assistent";     // wie die KI in der Oberfläche heißt (board.toml [assistent] name)
-  const DIENST_QUELLE = SERVER && !!dienstAngabe("board-quelle");        // Live-Modus: das echte Board weckt und archiviert selbst
+  // Live-Modus: die Daten liegen in einem laufenden Board. EINE Maske fuer alle: diese Weiche darf
+  // nur entscheiden, WOHER Daten kommen und WER sie pflegt, nie Aussehen oder Bedienung. test/gleich.js prueft das.
+  const DIENST_QUELLE = SERVER && !!dienstAngabe("board-quelle");
   const KI_NAMEN = new RegExp("^(" + ["ki", "ai", "claude", "agent", "assistent", "assistant", "bot", "chatgpt", "gpt", "gemini", "copilot",
     ...DIENST_KI.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ _]"))].join("|") + ")$", "i");
 
@@ -36,7 +38,7 @@
   }
   const zwei = (n) => String(n).padStart(2, "0");
 
-  // ------------------------------------------------------------------ Sprache (v2, ^3a58b7, Jonas 14.12.2026)
+  // ------------------------------------------------------------------ Sprache (v2)
   // Die Quelle ist Deutsch. Fuer andere Sprachen uebersetzt eine Schicht alle Oberflaechentexte im DOM ueber ein
   // Woerterbuch (src/sprache_<code>.json, vom Bauskript als SPRACHE_WB eingesetzt): ganze Texte, Muster mit Zahlen und
   // Anfaenge zusammengesetzter Texte. Inhalte der Board-Datei (Titel, Notizen, Beschreibung, Namen, Projekte) tragen
@@ -45,7 +47,7 @@
   const WB = typeof SPRACHE_WB === "object" ? SPRACHE_WB : {};
   let SPRACHE = (() => {
     try { const v = JSON.parse(localStorage.getItem("bm.sprache")); if (SPRACHEN[v]) return v; } catch (e) { /* privat */ }
-    // ^93b580: Vorgabe des Dienstes (board.toml sprache = "de") vor der Browsersprache; die eigene Wahl im Menue gewinnt.
+    // Vorgabe des Dienstes (board.toml sprache = "de") vor der Browsersprache; die eigene Wahl im Menue gewinnt.
     const vorgabe = (document.querySelector('meta[name="board-sprache"]') || {}).content;
     if (SPRACHEN[vorgabe] && (vorgabe === "de" || WB[vorgabe])) return vorgabe;
     return /^de\b/i.test(navigator.language || "de") || !WB.en ? "de" : "en";
@@ -92,7 +94,7 @@
   }
   function uebAttr(e) {
     for (const a of UEB_ATTR) {
-      if (a === "aria-label" && (e.hasAttribute("data-id") || e.getAttribute("role") === "dialog")) continue;   // Aufgabentext
+      if (a === "aria-label" && (e.hasAttribute("data-id") || e.classList.contains("feld"))) continue;   // Aufgabentext
       const v = e.getAttribute(a);
       if (!v) continue;
       const u = ueb(v);
@@ -190,7 +192,7 @@
   function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
   let hinweisZeit = 0;
-  // Klares Herunterladen-Zeichen (Pfeil in die Ablage) als SVG, damit es auf jedem Geraet gleich aussieht (Jonas 18.12.2026, ^3a58b7)
+  // Klares Herunterladen-Zeichen (Pfeil in die Ablage) als SVG, damit es auf jedem Geraet gleich aussieht
   function dlSymbol() {
     const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg");
     s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "dlsvg");
@@ -270,8 +272,9 @@
   async function quelleLesen() {
     if (Q.art === "handle") { const f = await Q.handle.getFile(); Q.lastMod = f.lastModified; return await f.text(); }
     if (Q.art === "kopie") { const k = await DB.get("kopie"); return k ? k.text : ""; }
-    const r = await fetch("board.md", {cache: "no-store"});
-    if (!r.ok) throw new Error("Der Board-Dienst antwortet mit " + r.status);
+    let r;
+    try { r = await fetch("board.md", {cache: "no-store"}); } catch (e) { e.ausfall = true; throw e; }
+    if (!r.ok) { const e = new Error("Der Board-Dienst antwortet mit " + r.status); e.ausfall = r.status >= 500; throw e; }
     Q.etag = r.headers.get("ETag");
     // Live-Modus: das echte Board fuehrt, was neu ist (X-Board-Neu, leer = nichts); die Maske rechnet dort nichts selbst
     Q.neu = r.headers.has("X-Board-Neu") ? new Set((r.headers.get("X-Board-Neu") || "").split(",").filter(Boolean)) : null;
@@ -293,8 +296,8 @@
         headers: {"Content-Type": "text/markdown; charset=utf-8", "If-Match": Q.etag || "*"}});
       if (r.status === 412) { const e = new Error("Die Datei wurde gerade woanders geändert."); e.konflikt = true; throw e; }
       if (!r.ok) {
-        const grund = DIENST_QUELLE ? ((await r.text().catch(() => "")) || "").trim().slice(0, 240) : "";
-        throw new Error(DIENST_QUELLE && grund ? "Nicht im echten Board angekommen: " + grund : "Speichern fehlgeschlagen (" + r.status + ")");
+        const grund = ((await r.text().catch(() => "")) || "").trim().slice(0, 240);
+        throw new Error(grund ? "Nicht gespeichert: " + grund : "Speichern fehlgeschlagen (" + r.status + ")");
       }
       Q.etag = r.headers.get("ETag");
     }
@@ -330,9 +333,9 @@
         catch (err) { if (err.konflikt && versuch < 2) continue; throw err; }
         setzeModell(m, neu);
         if (okText && typeof okText === "function") okText(erg);
-        else if (okText) {   // Text oder {text, aktion}: die Meldung bekommt dann einen Knopf (^52a9bf)
+        else if (okText) {   // Text oder {text, aktion}: die Meldung bekommt dann einen Knopf
           const t = typeof okText === "string" ? okText : okText.text;
-          hinweis(DIENST_QUELLE && neu !== text ? t.replace(/[.!\s]+$/, "") + ", im echten Board angekommen" : t, okText.aktion);
+          hinweis(t, okText.aktion);
         }
         return erg;
       }
@@ -362,7 +365,8 @@
     const m = BM.lesen(text);
     if (!text.trim()) {
       zeigeBoard(m, text);
-      einrichtung(true);
+      if (Q.art !== "server" || LS.get("einrichtungWeg", "") !== Q.name) einrichtung(true);     // nach Abbrechen nicht bei jedem Laden wieder
+      if (Q.art === "server") LS.set("einrichtungWeg", Q.name);
       return;
     }
     if (BM.normalisieren(m, heute(), zufall) || !ABSCHNITT_RE.test(text)) {
@@ -376,12 +380,16 @@
     }
     zeigeBoard(m, text);
   }
+  let startNeu = false;
   function zeigeBoard(m, text) {
     $("start").hidden = true;
     $("kopf").hidden = false;
     $("suchzeile").hidden = false;
     $("spalten").hidden = false;
     zustand.fehler = false;
+    // "Neu" nur, wenn die Quelle weiss, was neu ist: beim ersten Besuch oder ohne Namen beginnt die Seite mit "Alle"
+    if (startNeu && zustand.chip === "neu" && !(Q && Q.neu) && !(ich() && m.stand && m.stand.gesehen.get(BM.werWort(ich())))) zustand.chip = "";
+    startNeu = false;
     setzeModell(m, text);
     spracheAusDatei(m.cfg && m.cfg.sprache);
     besuch();
@@ -389,7 +397,7 @@
     archivAuto();
   }
 
-  // ------------------------------------------------------------------ v2: Wecken (^93ce29 ^2995ec im Original)
+  // ------------------------------------------------------------------ v2: Wecken (wie im Original)
   // "WARTET BIS <Datum>" erreicht, ab: einer KI-allein-Karte erreicht oder 7 Tage still auf "Wartet auf": zurueck nach Offen.
   // Nur wer einen Namen gewaehlt hat und schreiben darf, weckt; die Notizzeile verhindert doppeltes Wecken.
   let weckLaeuft = false;
@@ -413,7 +421,7 @@
       .catch(() => {}).finally(() => { weckLaeuft = false; });
   }
 
-  // ------------------------------------------------------------------ v2: Archiv (^ebcf16 im Original)
+  // ------------------------------------------------------------------ v2: Archiv (wie im Original)
   // Erledigt nach 14 Tagen, Verworfen nach 30 Tagen wandern nach <Name>-Archiv.md neben der Board-Datei (bzw. in den
   // verbundenen Ordner "anhaenge"). Erst ins Archiv schreiben, dann aus dem Board nehmen: so geht nichts verloren.
   async function archivDatei(fragen, anlegen) {
@@ -456,7 +464,7 @@
         const r = await fetch("archiv?" + (kennung ? "id=" : "q=") + encodeURIComponent(kennung || suche), {cache: "no-store"});
         if (!r.ok) throw new Error(((await r.text().catch(() => "")) || "Antwort " + r.status).trim().slice(0, 200));
         m = BM.lesen(await r.text());
-      } catch (e) { hinweis("Archivsuche im echten Board geht gerade nicht: " + (e.message || e)); return; }
+      } catch (e) { hinweis("Archivsuche geht gerade nicht: " + (e.message || e)); return; }
     } else {
       const fh = await archivDatei(true, false);
       if (!fh) { hinweis("Noch kein Archiv „" + BM.archivName(Q.name) + "“ im verbundenen Ordner."); return; }
@@ -472,7 +480,7 @@
       e.beschreibung ? htmlEl("div", "md", mdHtml(e.beschreibung)) : null,
       e.notiz ? htmlEl("div", "md", mdHtml(e.notiz)) : null))
       : [el("p", {text: kennung ? "Die Karte ^" + kennung + " gibt es weder im Board noch im Archiv." : "Im Archiv passt nichts zu „" + suche + "“."})];
-    ebeneZeigen(panel(kennung ? "Archiv: Karte ^" + kennung : "Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen. " + (DIENST_QUELLE ? "Gesucht wird im Archiv des echten Boards (höchstens 50 Treffer)." : m.eintraege.length + " Karten im Archiv.")}), ...inhalt]));
+    ebeneZeigen(panel(kennung ? "Archiv: Karte ^" + kennung : "Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen, höchstens 50 Treffer."}), ...inhalt]));
   }
 
   // Fremde Aenderungen (z. B. Deine KI schreibt in die Datei) alle 4 Sekunden nachladen
@@ -500,7 +508,7 @@
     } catch (e) { /* naechster Versuch */ } finally { pruefeLaeuft = false; }
   }, 4000);
 
-  // ------------------------------------------------------------------ Sync ohne Server (^dd770f)
+  // ------------------------------------------------------------------ Sync ohne Server
   // Liegt die Board-Datei in einem Ordner, den ein Sync-Programm (Syncthing, Nextcloud, Dropbox ...) mit anderen Geraeten
   // abgleicht, und aendern zwei Geraete gleichzeitig, legt das Programm eine Konfliktkopie daneben. Die Maske mischt sie
   // Karte fuer Karte zurueck (src/zusammenfuehren.js) und legt sie danach in den Unterordner .board-konflikte.
@@ -560,6 +568,7 @@
   // ------------------------------------------------------------------ Ableitungen
   function cfg() { return zustand.m ? zustand.m.cfg : {titel: "", namen: [], projekte: [], prompt: ""}; }
   function ich() { return LS.get("ich", ""); }
+  const wieInListe = (n, liste) => liste.find(x => gleich(x, n)) || n;      // „anna“ getippt, „Anna“ in der Liste: eine Person
   function projekte() {
     const p = [...cfg().projekte];
     for (const e of zustand.m.eintraege) if (e.projekt && !p.includes(e.projekt)) p.push(e.projekt);
@@ -580,13 +589,15 @@
     for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return "pc" + (h % 12);
   }
-  // v2 (^3a58b7, Jonas 14.12.2026): eigene Farbsprache je Art. Status = farbiger Streifen und Punkt, Projekt = gefuelltes Rechteck,
+  // v2: eigene Farbsprache je Art. Status = farbiger Streifen und Punkt, Projekt = gefuelltes Rechteck,
   // Person = runder Kreis mit Anfangsbuchstabe, Merkmale (Aufwand, allein, unveraendert) = grau umrandet, Signale (Frage, Frist) = warm.
   const ST_KEY = {"Offen": "offen", "Wartet auf": "wartet", "Zurückgestellt": "zurueck", "Erledigt": "erl", "Verworfen": "verw"};
   function stPunkt(s) { return el("span", {class: "stdot st-" + (ST_KEY[s] || "offen"), "aria-hidden": "true"}); }
   function personFarbe(n) { let h = 0; for (const c of String(n).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return "pv" + (h % 8); }
   function personKreis(n) { return el("span", {class: "ava " + personFarbe(n), "aria-hidden": "true", text: (String(n).match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase()}); }
-  function person(n, extra) { return el("span", {class: "person" + (extra ? " " + extra : ""), translate: "no"}, personKreis(n), n); }
+  // Schreibweise wie in der Einrichtung, auch wenn eine Quelle Namen klein liefert
+  function nameSchoen(n) { return [...(zustand.m ? cfg().namen : []), ...DIENST_PERSONEN, ...DIENST_KI].find(x => gleich(x, n)) || n; }
+  function person(n, extra) { return el("span", {class: "person" + (extra ? " " + extra : ""), translate: "no"}, personKreis(n), nameSchoen(n)); }
   const gleich = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const esc = (t) => String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   function tagVor(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()); }
@@ -596,7 +607,7 @@
     return (Date.now() - new Date(j, mo - 1, t, h, mi).getTime()) / 60000;
   }
 
-  // Stand und Gesehen (E5, 30.11.2026, Jonas: "nicht pro Geraet, sondern geraeteuebergreifend"). Die Maske fuehrt am
+  // Stand und Gesehen (nicht je Geraet, sondern geraeteuebergreifend). Die Maske fuehrt am
   // Ende der Datei je Karte Zeit, Pruefsumme und Wer der letzten Aenderung, je Person den letzten Besuch und einzeln
   // geoeffnete Karten (format.js, standPflegen). Neu fuer mich: nach meinem vorigen Besuch von jemand anderem geaendert.
   const fremd = new Map();               // "id:pruefsumme" -> Zeit, zu der die Maske eine Aenderung von aussen zuerst sah
@@ -622,11 +633,16 @@
   function istNeu(e) {
     if (DIENST_QUELLE && Q && Q.neu) return Q.neu.has(e.id);
     const g = meinGesehen();
-    // v2 (wie das Original seit 13.12.2026, ^bb0275): jede Antwort an einer Karte setzt den Punkt, auch LAEUFT und WARTET BIS
-    return !(!g || !e._t || e._t <= g.ab || e._wer === BM.werWort(ich()) || g.karten.get(e.id) === e._h);
+    // v2 (wie im Original): jede Antwort an einer Karte setzt den Punkt, auch LAEUFT und WARTET BIS
+    return !(!g || !e._t || e._t < g.ab || e._wer === BM.werWort(ich()) || g.karten.get(e.id) === e._h);
   }
   // Besuch: beim Laden, beim Zurueckkehren in den Tab und beim Arbeiten (hoechstens alle 10 Minuten ein Schreibvorgang).
   // Nach 30 Minuten Pause beginnt ein neuer Besuch: was davor geaendert war, gilt als gesehen.
+  // Zeiten sind minutengenau: was in derselben Minute schon da war, einzeln als gesehen merken. Was danach kommt, ist neu.
+  function ebenGesehen(m, jetzt) {
+    ableiten(m);
+    return new Map(m.eintraege.filter(e => e._t >= jetzt).map(e => [e.id, e._h]));
+  }
   function besuchMoeglich() { return !!(ich() && zustand.m && Q && Q.art !== "kopie" && zustand.recht && !zustand.fehler); }
   function besuch() {
     if (DIENST_QUELLE || !besuchMoeglich() || document.hidden) return;
@@ -636,11 +652,11 @@
     aendern(m => {
       const st = m.stand, jetzt = zeitJetzt();
       let x = st.gesehen.get(w);
-      if (!x) { st.gesehen.set(w, {ab: jetzt, blick: jetzt, karten: new Map()}); return true; }     // erster Besuch: nichts ist neu
+      if (!x) { st.gesehen.set(w, {ab: jetzt, blick: jetzt, karten: ebenGesehen(m, jetzt)}); return true; }     // erster Besuch: nichts ist neu
       if (minutenSeit(x.blick) < 10) return false;
       if (minutenSeit(x.blick) >= 30) {
         x.ab = x.blick;
-        for (const id of [...x.karten.keys()]) { const k = st.karten.get(id); if (!k || k.t <= x.ab) x.karten.delete(id); }
+        for (const id of [...x.karten.keys()]) { const k = st.karten.get(id); if (!k || k.t < x.ab) x.karten.delete(id); }
       }
       x.blick = jetzt;
       return true;
@@ -653,10 +669,10 @@
     besuchLetzt = Date.now();
     besuch();
   }, true);
-  // Live-Modus: Gesehenes geht an das echte Board (POST gesehen), dort steht Jonas' Stand
+  // Live-Modus: Gesehenes geht an das echte Board (POST gesehen), dort steht der gemeinsame Stand
   async function gesehenMelden(obj) {
     const r = await fetch("gesehen", {method: "POST", cache: "no-store", headers: {"Content-Type": "application/json"}, body: JSON.stringify(obj)});
-    if (!r.ok) throw new Error("Gesehen kam nicht im echten Board an (" + r.status + ")");
+    if (!r.ok) throw new Error("„Gesehen“ ließ sich nicht speichern (" + r.status + ")");
     if (Q.neu) { if (obj.alle) Q.neu.clear(); else for (const i of obj.ids) Q.neu.delete(i); }
   }
   function gesehenSetzen(id) {
@@ -678,12 +694,12 @@
     const w = BM.werWort(ich());
     return aendern(m => {
       const jetzt = zeitJetzt();
-      m.stand.gesehen.set(w, {ab: jetzt, blick: jetzt, karten: new Map()});
+      m.stand.gesehen.set(w, {ab: jetzt, blick: jetzt, karten: ebenGesehen(m, jetzt)});
       return true;
     }, "Alles als gesehen markiert.");
   }
 
-  // Fokus von selbst bei naher Frist, Liegengebliebenes, Quests (E1/E2)
+  // Fokus von selbst bei naher Frist, Liegengebliebenes, Quests
   function autoFokus(e) {
     return !e.fokus && !BM.ZU(e.status) && e.status !== "Zurückgestellt" && !(e.ab && e.ab > heute()) && !!e.frist && BM.tageBis(e.frist, heute()) <= 7;
   }
@@ -697,6 +713,7 @@
   function questVon(e) { return e.projekt ? quests().findIndex(q => q.projekte.includes(e.projekt)) : -1; }
   function geschafftHeute(e) { const h = heute(); return (e.status === "Erledigt" && e.erledigt_am === h) || (!!e.alle && e.zuletzt === h && !BM.ZU(e.status)); }
   function werHat(e) { return e._wer && e._wer !== "Datei" && e._wer !== "Board" ? e._wer.replace(/_/g, " ") : e.wer; }
+  function filterAusser(c) { return !!(zustand.suche.trim() || (zustand.chip && zustand.chip !== c) || zustand.projekt || zustand.aufwand || zustand.quest >= 0); }
   function filterAktiv() { return !!(zustand.suche.trim() || zustand.chip || zustand.projekt || zustand.aufwand || zustand.quest >= 0); }
 
   // Fuer Dich: Entscheiden oder selbst machen (wie im Original, fdArt)
@@ -723,9 +740,9 @@
     return n >= 1 && n < 1e5 ? "seit " + n + (n === 1 ? " Tag" : " Tagen") : "";
   }
 
-  // KI arbeitet (Jonas 18.12.2026, ^3a58b7, ersetzt "Jetzt: eins nach dem anderen"): Karten, die gerade bei einer KI liegen.
+  // KI arbeitet (frueher "Jetzt: eins nach dem anderen"): Karten, die gerade bei einer KI liegen.
   // Offen, heute dran, @wer ist eine KI, und entweder sagt die Notiz LAEUFT oder nach dem letzten Stand (bzw. ohne Stand) hat
-  // jemand eine Nachricht geschrieben, auf die die KI antwortet. Nicht dazu: WARTET BIS, Frage an Jonas ohne Nachricht, Erledigtes.
+  // jemand eine Nachricht geschrieben, auf die die KI antwortet. Nicht dazu: WARTET BIS, Frage an den Menschen ohne Nachricht, Erledigtes.
   function kiDran(e) {
     if (e.status !== "Offen" || (e.ab && e.ab > heute()) || !KI_NAMEN.test(e.wer || "")) return false;
     const ns = notizStand(e);
@@ -737,7 +754,7 @@
   // Markdown in Notizen, Beschreibung und Wiki-Seiten (aus dem Original, ohne Inline-Stile wegen der CSP)
   const WIKI_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
   const wikiA = (n, a) => '<a href="#" class="wiki" data-wiki="' + esc(n.trim()) + '">' + a + "</a>";
-  // Kartenkennungen als Link: ^1a2b3c immer, 6 Hex-Zeichen ohne ^ nur, wenn es die Karte im Board gibt (Jonas 18.12.)
+  // Kartenkennungen als Link: ^1a2b3c immer, 6 Hex-Zeichen ohne ^ nur, wenn es die Karte im Board gibt
   const KID_RE = /(^|[^\w^])(?:\^([0-9a-f]{6})\b|([0-9a-f]{6})\b)/g;
   const kartenDa = (id) => !!(zustand.m && zustand.m.eintraege.some(x => x.id === id));
   const kidA = (id, a) => '<a href="#" class="kartenlink" data-kid="' + id + '" title="Karte ^' + id + ' öffnen">' + a + "</a>";
@@ -943,6 +960,7 @@
     return {schluessel, text, optionen, empf, empfWahl};
   }
 
+  const NUR_TEIL = ["neu", "fuer"];      // Ansichten, die Suche und neue Karte verlassen, damit nichts unsichtbar bleibt
   function passtFilter(e, info) {
     const q = zustand.suche.trim().toLowerCase();
     if (q) {
@@ -955,6 +973,7 @@
     if (c === "meine" && !gleich(e.wer, ich())) return false;
     if (c === "fokus" && !e.fokus && !autoFokus(e)) return false;
     if (c === "neu" && !istNeu(e)) return false;
+    if (c === "fuer" && !info) return false;
     if (c === "ki" && !kiDran(e)) return false;
     if (c === "heute" && !geschafftHeute(e)) return false;
     if (zustand.quest >= 0 && questVon(e) !== zustand.quest) return false;
@@ -986,7 +1005,8 @@
     else if (Q.art === "kopie") t = "Kopie im Browser";
     else if (Q.art === "server") t = "Board über Deinen PC";
     b.className = cls;
-    b.hidden = !(zustand.fehler || (Q.art === "handle" && !zustand.recht));    // oben nur noch, wenn etwas zu tun ist (Jonas 18.12.: Sicherung und Neu liegen im Menü)
+    $("neuBtn").hidden = false;
+    b.hidden = !(zustand.fehler || (Q.art === "handle" && !zustand.recht) || (Q.art === "kopie" && Q.ungesichert && !Q.beispiel));    // oben nur noch, wenn etwas zu tun ist (Sicherung und Neu liegen im Menü)
     b.textContent = t;
     b.title = Q.art === "handle" ? "Gespeichert direkt in " + Q.name : t;
   }
@@ -996,7 +1016,11 @@
   }
   function umschalten(feld, wert) { zustand[feld] = zustand[feld] === wert ? "" : wert; render(); }
 
-  // Leiste links (am Handy Reiter oben): Ansichten, darunter Projekte und Filter (Entwurf B, ^3a58b7)
+  function ohneFilter(c) { zustand.projekt = ""; zustand.aufwand = ""; zustand.quest = -1; zeige("", c); }
+  function zuFuerDich() { ohneFilter("fuer"); }
+  function zuAlle() { ohneFilter(""); }
+
+  // Leiste links (am Handy Reiter oben): Ansichten, darunter Projekte und Filter
   function navKnopf(zeichen, label, n, an, klick, extra) {
     return el("button", {type: "button", class: "chip nav" + (an ? " an" : "") + (extra ? " " + extra : ""), "aria-pressed": an ? "true" : "false", onclick: klick},
       el("span", {class: "ni", "aria-hidden": "true", text: zeichen + " "}), el("span", {class: "nl", text: label + " "}), n === null ? null : el("b", {text: String(n)}));
@@ -1011,9 +1035,9 @@
     const alle = zustand.m.eintraege, aktiv = alle.filter(e => !BM.ZU(e.status) && e.status !== "Zurückgestellt");
     const name = ich(), fragen = aktiv.filter(e => frageInfo(e)).length;
     const a = zustand.ansicht, c = zustand.chip;
-    const daheim = () => { zustand.projekt = ""; zustand.aufwand = ""; zustand.quest = -1; zeige("", ""); };
-    const nav = [navKnopf("❓", "Fragen an Dich", fragen, !a && !c, daheim, "fuerknopf")];
-    // Neu bleibt immer in der Leiste (^3a58b7, Jonas 15.12.2026), auch bei 0 und ohne Namen; ohne Namen fragt der Tipp erst "Wer bist Du?"
+    // Leiste: Neu, Alle, Für Dich, KI arbeitet, Fokus, Filter. Am Handy passt sie ohne seitliches
+    // Scrollen; alles Übrige (mir zugeteilt, Quests, Projekte, weitere Filter) steht hinter "Filter".
+    // Neu bleibt immer in der Leiste, auch bei 0 und ohne Namen; ohne Namen fragt der Tipp erst "Wer bist Du?"
     const neu = alle.filter(istNeu).length;
     const nk = navKnopf("", "Neu", name ? neu : null, c === "neu", () => {
       if (!ich() && namen().length) { waehleIch(() => zeige("", "neu")); return; }
@@ -1021,19 +1045,28 @@
     }, "neuchip");
     nk.title = "Von anderen geändert seit Deinem letzten Blick";
     nk.querySelector(".ni").replaceChildren(el("span", {class: "npunkt"}), " ");
-    nav.push(nk);
+    const ak = navKnopf("≡", "Alle", aktiv.length, !a && !c, zuAlle, "alleknopf");
+    ak.title = "Alle Karten ohne Filter, die Zahl zählt die offenen";
+    const fd = navKnopf("❓", "Für Dich", fragen, c === "fuer", () => { if (!ich() && namen().length) waehleIch(zuFuerDich); else zuFuerDich(); }, "fuerknopf");
+    fd.title = "Fragen, die auf Deine Antwort warten";
+    const nav = [nk, ak, fd];
+    const meine = [];
     if (name) {
-      nav.push(navKnopf("☻", "Mir zugeteilt", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
-    } else if (namen().length) nav.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
+      meine.push(navKnopf("☻", "Mir zugeteilt", aktiv.filter(e => gleich(e.wer, name)).length, c === "meine", () => zeige("", c === "meine" ? "" : "meine")));
+    } else if (namen().length) meine.push(navKnopf("☻", "Wer bist Du?", null, false, () => waehleIch(), "ich"));
+    $("ichchips").replaceChildren(...meine);
     const kk = navKnopf("⚙", "KI arbeitet", alle.filter(kiDran).length, c === "ki", () => zeige("", c === "ki" ? "" : "ki"), "kichip");
     kk.title = "Aufgaben, an denen gerade eine KI arbeitet";
     nav.push(kk);
-    nav.push(el("button", {type: "button", class: "chip nav mehrknopf" + (zustand.projekt || zustand.aufwand || zustand.quest >= 0 || c === "frist" || c === "heute" || c.startsWith("wer:") ? " an" : ""),
+    const fk = navKnopf("★", "Fokus", aktiv.filter(e => e.fokus || autoFokus(e)).length, c === "fokus", () => zeige("", c === "fokus" ? "" : "fokus"), "fokusknopf");
+    fk.title = "Karten mit Stern und Karten mit Frist in höchstens 7 Tagen";
+    nav.push(fk);
+    const gefiltert = zustand.projekt || zustand.aufwand || zustand.quest >= 0 || zustand.angefasst || c === "meine" || c === "frist" || c === "heute" || c.startsWith("wer:");
+    nav.push(el("button", {type: "button", class: "chip nav mehrknopf" + (gefiltert ? " an" : ""), title: "Mir zugeteilt, Projekte und weitere Filter",
       "aria-expanded": $("kopf").classList.contains("auf") ? "true" : "false",
       onclick: (ev) => { const auf = $("kopf").classList.toggle("auf"); ev.currentTarget.setAttribute("aria-expanded", auf ? "true" : "false"); }},
-      zustand.projekt ? el("span", {translate: "no", text: "#" + zustand.projekt + " ▾"}) : "Projekte ▾"));
-    nav.push(navKnopf("★", "Fokus", aktiv.filter(e => e.fokus || autoFokus(e)).length, c === "fokus", () => zeige("", c === "fokus" ? "" : "fokus"), "spaet"));
-    // Wartet und Erledigt nicht mehr als eigene Reiter: beide stehen als aufklappbare Abschnitte in der Liste (Jonas 21.12.2026)
+      el("span", {class: "nl", text: "Filter ▾"}), zustand.projekt ? el("b", {translate: "no", text: "#" + zustand.projekt}) : null));
+    // Wartet und Erledigt nicht mehr als eigene Reiter: beide stehen als aufklappbare Abschnitte in der Liste
     $("chips").replaceChildren(...nav);
 
     const quest = quests().map((q, i) => {
@@ -1102,17 +1135,28 @@
       for (const e of g) { const w = werHat(e); if (gleich(w, name)) z.du++; else if (w && KI_NAMEN.test(w)) z.ki++; else z.andere++; }
       teile.push(el("div", {class: "banner gut"}, "Heute geschafft: " + g.length + " (Du " + z.du + " · KI " + z.ki + " · andere " + z.andere + ")"));
     }
-    if (zustand.suche.trim() && ordnerGeht()) teile.push(el("div", {class: "banner leise-banner"}, "Ältere erledigte Karten liegen im Archiv.",
+    if (zustand.suche.trim() && ordnerGeht()) teile.push(el("div", {class: "banner leise-banner"}, "Ältere erledigte Karten können im Archiv liegen.",
       el("button", {type: "button", text: "Auch im Archiv suchen", onclick: () => archivSuchen()})));
     if (Q && Q.beispiel) teile.push(el("div", {class: "banner"}, "Das ist das Beispiel-Board. Änderungen bleiben nur in diesem Browser.",
-      el("button", {type: "button", text: "Eigene Datei öffnen", onclick: oeffnen})));
+      el("button", {type: "button", text: "Beispiel schließen", onclick: () => schliessen(false)})));
+    if (!zustand.m.eintraege.length) {      // ganz leeres Board: sagen, wie es losgeht
+      const eingerichtet = zustand.m.cfg && (zustand.m.cfg.titel || zustand.m.cfg.namen.length);
+      haupt.replaceChildren(...teile, el("section", {class: "erste"}, el("h2", {text: "Dein Board ist noch leer"}),
+        el("p", {text: "Leg Deine erste Karte an. Es reicht ein Titel, alles andere kannst Du später ergänzen."}),
+        el("div", {class: "mreihe"}, el("button", {type: "button", class: "gross haupt", text: "Erste Karte anlegen", onclick: () => formular(null)}),
+          eingerichtet ? null : el("button", {type: "button", class: "gross", text: "Board einrichten", onclick: () => einrichtung(true)}))));
+      return;
+    }
     // Neu wie im Original (aufgaben_server.py): eine Liste ueber alle Status, neueste Aenderung zuerst, nur die Suche gilt zusaetzlich
     if (zustand.chip === "neu" && !zustand.ansicht) {
       const q = zustand.suche.trim().toLowerCase().split(/\s+/).filter(Boolean);
       const heu = (e) => [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase();
       const liste = zustand.m.eintraege.filter(e => istNeu(e) && q.every(w => heu(e).includes(w))).sort((a, b) => (b._t || "").localeCompare(a._t || ""));
       teile.push(el("section", {class: "spalte s-neu"}, el("h2", {text: "Neu seit Deinem letzten Blick · " + liste.length}),
-        el("div", {class: "liste"}, liste.length ? liste.map(karte) : [el("div", {class: "leer", text: "Nichts Neues."})])));
+        el("div", {class: "liste"}, liste.length ? liste.map(karte) : [el("div", {class: "leer"},
+          el("p", {text: q.length ? "Kein Treffer im Neuen." : "Nichts Neues, Du bist auf dem Stand."}),
+          el("div", {class: "mreihe"}, el("button", {type: "button", class: "zufuerdich", text: "Zu „Für Dich“", onclick: zuFuerDich}),
+            el("button", {type: "button", class: "zualle", text: "Alle Karten zeigen", onclick: zuAlle})))])));
       if (liste.length) teile.push(el("button", {type: "button", class: "gesehen", text: "Alle als gesehen markieren",
         onclick: () => alleGesehen().then(r => { if (r) { zustand.chip = ""; render(); } })}));
       haupt.replaceChildren(...teile);
@@ -1150,20 +1194,25 @@
         onclick: () => { zustand.mehrErledigt += 100; render(); }}));
       return [sec, liste.length];
     };
-    // Jeder Abschnitt klappt per Tipp auf die ganze Überschrift auf und zu (Jonas 18.12.2026, Kurz k4f21bc). Für Dich, Läuft, Offen
+    // Jeder Abschnitt klappt per Tipp auf die ganze Überschrift auf und zu. Für Dich, Läuft, Offen
     // und Wartet sind standardmäßig offen, das Ruhende zu; die Wahl bleibt im Browser erhalten (klapp).
     const klapp = (s, cls, titel, standardAuf, leerWeg) => {
       const [sec, n] = spalte(s, titel || s, cls, gr.get(s) || []);
       if (leerWeg && !n) return null;
       const gemerkt = zustand.klapp[s];
-      const offen = (typeof gemerkt === "boolean" ? gemerkt : !!standardAuf) || ((!!zustand.suche.trim() || zustand.chip === "heute" || zustand.chip === "neu") && n > 0);
+      const offen = (typeof gemerkt === "boolean" ? gemerkt : !!standardAuf) || ((!!zustand.suche.trim() || zustand.chip === "heute" || zustand.chip === "neu" || zustand.chip === "fuer") && n > 0);
       return el("div", {class: "klapp" + (offen ? " offen" : "")},
         el("button", {type: "button", class: "klappkopf", "aria-expanded": offen ? "true" : "false",
           onclick: () => { zustand.klapp[s] = !offen; LS.set("klapp", zustand.klapp); render(); }},
         el("span", {class: "pfeil", "aria-hidden": "true", text: "▶"}), stPunkt(s), el("span", {class: "ktitel", text: titel || s}), el("span", {class: "kanzahl", text: String(n)})),
         el("div", {class: "klappinhalt"}, sec));
     };
-    if (zustand.ansicht === "wartet") {
+    if (zustand.chip === "fuer" && !zustand.ansicht) {        // nur die Fragen; ohne Frage sagt die Seite das und fuehrt weiter
+      const k = klapp("fuer", "s-fuer", "Fragen an Dich", true, true);
+      teile.push(k || el("section", {class: "spalte s-fuer"}, el("div", {class: "leer"},
+        el("p", {text: filterAusser("fuer") ? "Keine Frage passt zum Filter." : "Keine Frage wartet auf Dich."}),
+        el("div", {class: "mreihe"}, el("button", {type: "button", class: "zualle", text: "Alle Karten zeigen", onclick: zuAlle})))));
+    } else if (zustand.ansicht === "wartet") {
       teile.push(spalte("Wartet auf", "Wartet", "s-wartet", zustand.m.eintraege.filter(e => e.status === "Wartet auf"))[0], klapp("Zurückgestellt", "s-zurueck"));
     } else if (zustand.ansicht === "erledigt") {
       teile.push(spalte("Erledigt", "Erledigt", "s-erledigt", gr.get("Erledigt") || [])[0], klapp("Verworfen", "s-verworfen"));
@@ -1250,11 +1299,11 @@
     const dazu = (klick) => el("button", {type: "button", class: "dazu", text: "hinzufügen", onclick: klick});
     t.push(feld("◔", "Status", el("span", {class: "stpill st-" + (ST_KEY[e.status] || "offen")}, stPunkt(e.status), e.status),
       info ? el("span", {class: "tag fragetag", text: signalText(info)}) : null, idKnopf(e.id)));
-    t.push(feld("☻", "Zuständig", e.wer ? person(e.wer) : dazu(() => formular(e))));
-    t.push(feld("●", "Projekt", e.projekt ? projektName(e.projekt) : dazu(() => formular(e))));
-    t.push(feld("▦", "Frist", e.frist ? el("span", {class: "frist", text: kurz(e.frist)}) : dazu(() => formular(e))));
+    t.push(feld("☻", "Zuständig", e.wer ? person(e.wer) : dazu(() => formular(e, "wer"))));
+    t.push(feld("●", "Projekt", e.projekt ? projektName(e.projekt) : dazu(() => formular(e, "projekt"))));
+    t.push(feld("▦", "Frist", e.frist ? el("span", {class: "frist", text: kurz(e.frist)}) : dazu(() => formular(e, "frist"))));
     const anh = anhaenge(e).length;
-    t.push(feld("📎", "Dateien", el("button", {type: "button", class: anh ? "dazu da" : "dazu", text: anh ? anh + (anh === 1 ? " Datei" : " Dateien") : "hinzufügen",
+    if (anh || ordnerGeht()) t.push(feld("📎", "Dateien", el("button", {type: "button", class: anh ? "dazu da" : "dazu", text: anh ? anh + (anh === 1 ? " Datei" : " Dateien") : "hinzufügen",
       onclick: (ev) => { const p = ev.target.closest(".panel"), plus = !anh && p.querySelector(".anhplus"); if (plus) plus.click(); else p.querySelector(".anhaenge").scrollIntoView({block: "nearest"}); }})));
     const mehr = [];
     const qi = questVon(e);
@@ -1278,7 +1327,7 @@
     const info = frageInfo(e), zu = BM.ZU(e.status);
     const qi = zu ? -1 : questVon(e);
     const ns = !info && !zu ? notizStand(e) : null;
-    // v2 (wie das Original seit 29.11.2026, ^e9c0dc): Erledigt gruen mit Balken, Spaeteres (ab: in der Zukunft, Wartet auf,
+    // v2 (wie im Original): Erledigt gruen mit Balken, Spaeteres (ab: in der Zukunft, Wartet auf,
     // Zurueckgestellt) gestrichelt mit Uhr; so sieht man sofort, was fertig ist und was nur ruht.
     const zeit = !zu && ((e.ab && e.ab > heute()) || e.status === "Wartet auf" || e.status === "Zurückgestellt");
     const cls = "karte st-" + (ST_KEY[e.status] || "offen") + (qi >= 0 ? " q q" + qi : "") + (e.ab && e.ab > heute() && !zu ? " spaeter" : "") + (e.status === "Erledigt" ? " zu erl" : "") + (e.status === "Verworfen" ? " zu verworfen" : "")
@@ -1286,7 +1335,7 @@
     const k = el("div", {class: cls, tabindex: "0", role: "button", "data-id": e.id, "aria-label": e.text,
       onclick: () => detail(e.id), onkeydown: (ev) => { if (ev.key === "Enter" && ev.target === k) detail(e.id); }});
     const reihe = el("div", {class: "kreihe"});
-    // Erledigt-Knopf nur noch in der geoeffneten Karte (Jonas 20.12., ^668491: beim Oeffnen oft versehentlich getroffen)
+    // Erledigt-Knopf nur noch in der geoeffneten Karte (beim Oeffnen oft versehentlich getroffen)
     if (zu) reihe.append(el("span", {class: "haken fertig", "aria-hidden": "true", text: e.status === "Erledigt" ? "✓" : "✕"}));
     const neu = istNeu(e);
     const inhalt = el("div", {class: "kinhalt"}, el("div", {class: "ktext", translate: "no"}, neu ? el("span", {class: "npunkt", title: "Neu für Dich"}) : null, neu ? " " : null, idText(e.text)),
@@ -1367,6 +1416,7 @@
   function ebeneZeigen(panel) {
     const eb = $("ebene");
     eb.replaceChildren(panel);
+    for (const f of panel.querySelectorAll("form.wahrt")) f._anfang = formWerte(f);
     eb._art = "";
     eb.className = "overlay";
     document.body.classList.remove("mit-feld");
@@ -1393,15 +1443,26 @@
     if (eb._fertig) { const f = eb._fertig; eb._fertig = null; f(""); }
   }
   function markiere() { document.querySelectorAll(".spalten .karte[data-id]").forEach(k => k.classList.toggle("gewaehlt", k.dataset.id === zustand.detailId)); }
+  let zuGewollt = false;
   function ebeneZu() {
-    if (history.state && history.state.ebene) history.back(); else ebeneWeg();
+    if (history.state && history.state.ebene) { zuGewollt = true; history.back(); } else ebeneWeg();
   }
-  window.addEventListener("popstate", () => { ebeneWeg(); menuZu(); });
-  $("ebene").addEventListener("click", (ev) => { if (ev.target === $("ebene")) ebeneZu(); });
+  // Getipptes geht nicht durch Esc, ✕, einen Klick daneben oder die Zurück-Taste verloren: erst nachfragen (Abbrechen verwirft weiter sofort)
+  const formWerte = (f) => JSON.stringify([...f.querySelectorAll("input, textarea, select")].map(x => x.type === "checkbox" ? x.checked : x.value));
+  function getippt() { const eb = $("ebene"), f = !eb.hidden && eb.querySelector("form.wahrt"); return !!f && formWerte(f) !== f._anfang; }
+  function verwerfenFragen() { hinweis("Noch nicht gespeichert.", {text: "Verwerfen", tun: ebeneZu}); }
+  function ebeneVerlassen() { if (getippt()) verwerfenFragen(); else ebeneZu(); }
+  window.addEventListener("popstate", () => {
+    const gewollt = zuGewollt;
+    zuGewollt = false;
+    if (!gewollt && getippt()) { try { history.pushState({ebene: 1}, ""); } catch (e) { /* file:// */ } verwerfenFragen(); return; }
+    ebeneWeg(); menuZu();
+  });
+  $("ebene").addEventListener("click", (ev) => { if (ev.target === $("ebene")) ebeneVerlassen(); });
 
   function panel(titel, inhalt, schmal) {
     return el("div", {class: "panel" + (schmal ? " schmal" : ""), role: "dialog", "aria-modal": "true", "aria-label": titel},
-      el("div", {class: "pkopf"}, el("h3", {text: titel}), el("button", {type: "button", class: "zu-btn", "aria-label": "Schließen", text: "✕", onclick: ebeneZu})),
+      el("div", {class: "pkopf"}, el("h3", {text: titel}), el("button", {type: "button", class: "zu-btn", "aria-label": "Schließen", text: "✕", onclick: ebeneVerlassen})),
       inhalt);
   }
   function frage(titel, text, knoepfe) {
@@ -1463,7 +1524,7 @@
   document.addEventListener("click", (ev) => { if (!$("menu").hidden && !$("menu").contains(ev.target)) menuZu(); });
 
   // ------------------------------------------------------------------ Detail
-  // Notiz schreiben, Senden, Verlauf (30.11.2026, wie im Original-Board): jede Karte hat ein Feld. Senden haengt
+  // Notiz schreiben, Senden, Verlauf (wie im Original-Board): jede Karte hat ein Feld. Senden haengt
   // "Name TT.MM. HH:MM (Board, Notiz): Text" an die Notiz, die Karte bleibt offen, Rueckgaengig im Hinweis. Der Verlauf
   // zeigt die Notiz Zeile fuer Zeile (Zeilen von Menschen abgesetzt, aeltere eingeklappt). Entwuerfe und Auswahl
   // ueberleben das Neuzeichnen, wenn die KI inzwischen in die Datei schreibt.
@@ -1494,6 +1555,8 @@
       else if (!alt && neu && p.querySelector(".anhaenge")) p.querySelector(".anhaenge").before(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), neu);
       const m = p.querySelector(".dfelder");
       if (m) m.replaceChildren(...felderTeile(e, frageInfo(e)));
+      const fr = p.querySelector(".dfrueher");
+      if (fr) fr.replaceWith(frueherBox(e, fr.open));
       eb._sig = detailSig(e);
       return;
     }
@@ -1508,17 +1571,49 @@
     if (ns && info && info.liste.length) e.notiz.split("\n").forEach((t, n) => { if (n > ns.i && ENT_ZEILE.test(t)) weg.add(n); });
     return e.notiz.split("\n").filter((t, n) => !weg.has(n) && textZeile(t));
   }
+  function notizZeile(t) {
+    const m = PERSON_ZEILE.exec(t);
+    const art = m ? (gleich(m[1], ich()) ? " person ich" : " person") : /\bBRAUCHT\s+[^:\s]{1,40}\s*:/.test(t) ? " vfrage" : "";
+    return htmlEl("div", "vz" + art, mdInline(t));
+  }
   function verlaufHtml(e) {
-    const z = verlaufZeilen(e);
-    const zeile = (t) => {
-      const m = PERSON_ZEILE.exec(t);
-      const art = m ? (gleich(m[1], ich()) ? " person ich" : " person") : /\bBRAUCHT\s+[^:\s]{1,40}\s*:/.test(t) ? " vfrage" : "";
-      return htmlEl("div", "vz" + art, mdInline(t));
-    };
+    const z = verlaufZeilen(e), zeile = notizZeile;
     const box = el("div", {class: "dnotiz verlauf"});
     const alt = z.length > VERLAUF_SICHTBAR + 2 ? z.length - VERLAUF_SICHTBAR : 0;
     if (alt) box.append(el("details", {class: "valt"}, el("summary", {text: "Ältere Zeilen (" + alt + ")"}), z.slice(0, alt).map(zeile)));
     box.append(...z.slice(alt).map(zeile));
+    return box;
+  }
+  // Fruehere Fragen und Antworten: im Live-Modus ersetzt eine neue Notiz die alte
+  // samt der eigenen Frage. Das echte Board hebt die alten Staende auf und gibt sie je Karte unter api/verlauf her (die Maske
+  // laeuft dort unter derselben Adresse). Geholt wird erst beim Aufklappen und neu, sobald sich die Notiz geaendert hat.
+  let frueher = {id: "", notiz: "", staende: null};
+  function frueherZeigen(platz, e) {
+    if (frueher.id !== e.id) { platz.replaceChildren(el("p", {class: "leise", text: "Lädt …"})); return; }
+    const liste = frueher.staende.filter(s => s.text.trim() !== (e.notiz || "").trim());
+    platz.replaceChildren(...(liste.length ? liste.map(s => el("div", {class: "fstand"},
+      el("div", {class: "fzeit", text: s.zeit ? "Stand " + s.zeit : "Ersetzt am " + s.ersetzt}),
+      s.text.split("\n").filter(t => t.trim()).map(notizZeile)))
+      : [el("p", {class: "leise", text: "Zu dieser Karte gibt es noch keine früheren Fragen und Antworten."})]));
+  }
+  async function frueherLaden(platz, e) {
+    if (frueher.id === e.id && frueher.notiz === e.notiz) return;
+    try {
+      const r = await fetch("api/verlauf?id=" + encodeURIComponent(e.id), {cache: "no-store"});
+      if (r.status === 401) { location.reload(); return; }
+      if (!r.ok) throw new Error("Antwort " + r.status);
+      frueher = {id: e.id, notiz: e.notiz, staende: (await r.json()).staende || []};
+      frueherZeigen(platz, e);
+    } catch (err) {
+      if (frueher.id !== e.id) platz.replaceChildren(el("p", {class: "leise", text: "Gerade nicht erreichbar. Bitte zu- und wieder aufklappen."}));
+    }
+  }
+  function frueherBox(e, offen) {
+    const platz = el("div", {class: "fliste"});
+    const box = el("details", {class: "dfrueher"}, el("summary", {class: "dlabel", text: "Frühere Fragen und Antworten"}), platz);
+    frueherZeigen(platz, e);
+    box.addEventListener("toggle", () => { if (box.open) frueherLaden(platz, e); });
+    if (offen) box.open = true;
     return box;
   }
   function notizFeld(e, ph) {
@@ -1579,8 +1674,9 @@
     const altOffen = !!(altP && altP.querySelector(".valt[open]"));
     const beschrOffen = !!(altP && altP.querySelector(".dbeschrbox[open]"));
     const mehrOffen = !!(altP && altP.querySelector(".dmehr[open]"));
+    const frueherOffen = !!(altP && altP.querySelector(".dfrueher[open]"));
     if (zustand.detailId !== id || !altP) {
-      delete schritte[id];   // ^a12729 (Jonas 21.12.): frisch geoeffnet startet das Antwortfeld immer bei der ersten Moeglichkeit
+      delete schritte[id];   // frisch geoeffnet startet das Antwortfeld immer bei der ersten Moeglichkeit
       zuletztMerken(id);
       if (istNeu(e)) gesehenSetzen(id);
     }
@@ -1598,7 +1694,7 @@
       inhalt.push(b);
     }
     const sb = e.notiz ? standBox(e) : null, ns = sb ? notizStand(e) : null;
-    // Steht die Frage schon im Kasten "Stand", zeigt der Antwortkasten sie nicht noch einmal (Jonas 15.12.: "3x der gleiche Text").
+    // Steht die Frage schon im Kasten "Stand", zeigt der Antwortkasten sie nicht noch einmal.
     const doppelt = !!(info && info.frage && ns && ns.art === "braucht" && ns.fuer.some(t => t.includes(info.frage.slice(0, 40))));
     let frageLeiste = null;
     if (info) {
@@ -1609,7 +1705,6 @@
     if (e.notiz && verlaufZeilen(e).length) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
     inhalt.push(anhangBox(e));
     const haupt = el("div", {class: "dhaupt"},
-      el("button", {type: "button", text: "Bearbeiten", onclick: () => formular(e)}),
       !zu && e.status !== "Zurückgestellt" ? el("button", {type: "button", text: e.fokus ? "★ Stern weg" : "☆ Stern", onclick: () => sternUm(id).then(r => r && detail(id))}) : null,
       zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { statusSetzen(x, "Offen"); }, "Wieder offen").then(r => r && detail(id))}) : null);
     const klein = el("div", {class: "dklein"});
@@ -1635,17 +1730,20 @@
       aendern(m => { const i = m.eintraege.findIndex(x => x.id === id); if (i < 0) return false; m.eintraege.splice(i, 1); return true; }, "Gelöscht").then(r => r && ebeneZu());
     });
     klein.append(el("div", {class: "mlabel", text: "Lieber „Verworfen“ als löschen: dann bleibt nachvollziehbar, was nicht gemacht wurde."}), el("div", {class: "mreihe"}, weg));
-    const mehr = el("details", {class: "dmehr"}, el("summary", {class: "dlabel", text: "Bearbeiten, verschieben, Status"}), haupt, klein);
+    const mehr = el("details", {class: "dmehr"}, el("summary", {class: "dlabel", text: "Verschieben, Status und mehr"}), haupt, klein);
     if (mehrOffen) mehr.open = true;
-    // Abhaken nur hier in der geoeffneten Karte, als eigene Zeile weit unten (nicht mehr als Kreis neben der Titelzeile, ^668491)
-    if (!zu) inhalt.push(el("div", {class: "dhaupt dfertig"}, el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)})));
+    // Abhaken nur hier in der geoeffneten Karte, als eigene Zeile weit unten (nicht mehr als Kreis neben der Titelzeile)
+    // Daneben "Bearbeiten", bei geschlossenen Karten allein
+    inhalt.push(el("div", {class: "dhaupt dfertig"}, zu ? null : el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)}),
+      el("button", {type: "button", class: "bearb", text: "Bearbeiten", onclick: () => formular(e)})));
     inhalt.push(mehr);
+    if (DIENST_QUELLE) inhalt.push(frueherBox(e, frueherOffen));
     inhalt.push(info ? frageLeiste : notizBox(e));
     const p = panel("", inhalt);
     p.classList.add("feld");
     p.setAttribute("aria-modal", "false");
     p.setAttribute("aria-label", e.text);
-    p.querySelector("h3").replaceWith(el("button", {type: "button", class: "zurueckb", text: "‹ Liste", onclick: () => { ebeneZu(); if (Q && Q.art === "server" && !Q.beispiel) setTimeout(() => location.reload(), 60); }}));
+    p.querySelector("h3").replaceWith(el("button", {type: "button", class: "zurueckb", text: "‹ Liste", onclick: () => { ebeneZu(); if (Q && Q.art === "server" && !Q.beispiel) { ansichtMerken(); setTimeout(() => location.reload(), 60); } }}));
     if (!zu && e.status !== "Zurückgestellt") p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym stern" + (e.fokus ? " an" : ""),
       "aria-label": e.fokus ? "Stern entfernen" : "Stern setzen", title: "Fokus", text: e.fokus ? "★" : "☆", onclick: () => sternUm(id).then(r => r && detail(id))}));
     p.querySelector(".zu-btn").before(el("button", {type: "button", class: "psym pmehr", "aria-label": "Weitere Aktionen", title: "Weitere Aktionen", text: "⋯",
@@ -1676,8 +1774,8 @@
     }
   }
 
-  // Status setzen. Wird eine geschlossene Karte wieder geoeffnet, gilt eine Frage von vor dem Schliessen als erledigt
-  // (^1e3819): sonst lebt sie als "Frage an Dich" wieder auf und verdraengt das Notizfeld. Die Zeile "(Board)" zaehlt
+  // Status setzen. Wird eine geschlossene Karte wieder geoeffnet, gilt eine Frage von vor dem Schliessen als erledigt:
+  // sonst lebt sie als "Frage an Dich" wieder auf und verdraengt das Notizfeld. Die Zeile "(Board)" zaehlt
   // auch im Original-Board als Antwort, in der Maske beendet sie die Frage fuer alle Namen.
   function statusSetzen(x, s) {
     const war = BM.ZU(x.status);
@@ -1685,7 +1783,7 @@
     if (war && !BM.ZU(s) && ich() && [ich()].concat(namen()).some(n => frageInfo(x, n))) x.notiz += "\n" + ich() + " " + stempel() + " (Board): Wieder geöffnet, die Frage von davor ist erledigt.";
   }
 
-  // Statuswechsel fragt nach einer kurzen Notiz (E1, freiwillig)
+  // Statuswechsel fragt nach einer kurzen Notiz (freiwillig)
   function statusWechsel(id, s) {
     const ta = el("textarea", {autofocus: true, maxlength: String(NOTIZ_TEXT_MAX), placeholder: "Warum? (freiwillig, landet als Notiz)", "aria-label": "Notiz zum Statuswechsel"});
     const los = () => {
@@ -1702,14 +1800,14 @@
         el("button", {type: "button", text: "Abbrechen", onclick: () => detail(id)}))], true));
   }
 
-  // Zuletzt geoeffnet (E1, je Geraet)
+  // Zuletzt geoeffnet (je Geraet)
   function zuletztMerken(id) { LS.set("zuletzt", [id, ...LS.get("zuletzt", []).filter(x => x !== id)].slice(0, 8)); }
   function zuletztZeigen() {
     const liste = LS.get("zuletzt", []).map(id => zustand.m.eintraege.find(e => e.id === id)).filter(Boolean);
     ebeneZeigen(panel("Zuletzt geöffnet", liste.length ? el("div", {class: "liste"}, liste.map(karte)) : el("p", {class: "leer", text: "Noch nichts geöffnet."})));
   }
 
-  // Bilanz (E2): die letzten 7 Tage
+  // Bilanz: die letzten 7 Tage
   function bilanzZeigen() {
     const von = tagVor(6), alle = zustand.m.eintraege, qs = quests();
     const erl = alle.filter(e => e.status === "Erledigt" && e.erledigt_am && e.erledigt_am >= von);
@@ -1730,12 +1828,12 @@
       liegen.length > 8 ? el("p", {class: "hilfe", text: "… und " + (liegen.length - 8) + " weitere."}) : null]));
   }
 
-  // Anhaenge und [[Wiki]]-Links (E3 b, nur am PC): ueber Zugriff auf den Ordner der Board-Datei. Anhaenge liegen in
+  // Anhaenge und [[Wiki]]-Links (nur am PC): ueber Zugriff auf den Ordner der Board-Datei. Anhaenge liegen in
   // anhaenge/<Ordner>/ neben der Datei und stehen als Notizzeile "Anhang: anhaenge/<Ordner>/datei (Name TT.MM. HH:MM)".
   // Ordner seit v2: JJJJMMTT_titel_id (BM.ordnerName); v1-Ordner anhaenge/<id>/ werden weiter gefunden und genutzt.
   const ANHANG_RE = /^\s*(?:[-*]\s+)?Anhang:\s+(anhaenge\/(?:\d{8}_[0-9a-z-]{0,40}_)?[0-9a-z]{4,12}\/[^\s()]+)(?:\s+\(([^()]*)\))?\s*$/;
   const BILD_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
-  // ^1e3819 (Jonas 30.11. 16:54): Anhaenge in der Karte ansehen statt nur herunterladen. Der Typ kommt aus der Endung und
+  // Anhaenge in der Karte ansehen statt nur herunterladen. Der Typ kommt aus der Endung und
   // wird fest gesetzt, so wird z. B. eine als .pdf benannte HTML-Datei nie als Seite ausgefuehrt. SVG und HTML bleiben Download.
   const ANSICHT = [
     [BILD_RE, "bild", {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp"}],
@@ -1745,7 +1843,7 @@
     [/\.(txt|md|csv|log|json)$/i, "text", {}],
   ];
   const TEXT_MAX = 200 * 1024;
-  // Dateityp auf einen Blick (Jonas 20.12., ^fd27fa): Symbol und Kuerzel nach Endung, auch bei nicht ansehbaren Dateien (HTML, ZIP ...)
+  // Dateityp auf einen Blick: Symbol und Kuerzel nach Endung, auch bei nicht ansehbaren Dateien (HTML, ZIP ...)
   const TYP_SYMBOL = {pdf: "📕", html: "🌐", htm: "🌐", md: "📝", txt: "📝", log: "📝", json: "🧾", csv: "📊", xlsx: "📊", xls: "📊", docx: "📘", doc: "📘",
     pptx: "📙", zip: "🗜️", eml: "✉️", ics: "📅", svg: "🎨", mp4: "🎬", webm: "🎬", m4v: "🎬", mov: "🎬", mp3: "🎵", m4a: "🎵", wav: "🎵", ogg: "🎵",
     opus: "🎵", aac: "🎵", png: "🖼️", jpg: "🖼️", jpeg: "🖼️", gif: "🖼️", webp: "🖼️", avif: "🖼️", bmp: "🖼️"};
@@ -1805,7 +1903,7 @@
       },
     };
   }
-  // Chrome sperrt Downloads, Dokumente und Desktop als ganzen Ordner (^1e3819). Liegt die Board-Datei dort, reicht der
+  // Chrome sperrt Downloads, Dokumente und Desktop als ganzen Ordner. Liegt die Board-Datei dort, reicht der
   // Ordner "anhaenge" daneben: dann ist nur er verbunden (ordnerNurAnh), [[Wiki]]-Links brauchen weiter den ganzen Ordner.
   let ordnerNurAnh = false;
   const ORDNER_HILFE = "Beim ersten Mal fragt der Browser nach dem Ordner, in dem die Board-Datei liegt. Liegt sie direkt in Downloads, Dokumente oder Desktop, lässt der Browser das nicht zu: dann dort einen Ordner „anhaenge“ anlegen und diesen wählen.";
@@ -1868,7 +1966,7 @@
       return {pfad: m[1], titel: m[2] || "", name: m[1].split("/").pop(), i, ms: anhZeit(m[2]), alt: marke ? marke[1] === "alt" : null};
     });
   }
-  // Wie im echten Board (11.11.2026): ein Schub = Anhaenge mit hoechstens 10 Min. Abstand. Offen bleibt der neueste Schub
+  // Wie im echten Board: ein Schub = Anhaenge mit hoechstens 10 Min. Abstand. Offen bleibt der neueste Schub
   // und was "oben" ist; aeltere Schuebe und "alt" stehen darunter, je Schub eingeklappt. Alles neueste zuerst.
   const ANH_SCHUB_MS = 10 * 60 * 1000;
   function anhTeilen(liste) {
@@ -1923,9 +2021,9 @@
     const box = el("div", {class: "anhaenge"});
     const liste = anhaenge(e);
     if (!ordnerGeht()) {
-      // ^1e3819: vorher stand hier ohne Anhaenge gar nichts, man suchte den Knopf vergeblich
+      // vorher stand hier ohne Anhaenge gar nichts, man suchte den Knopf vergeblich
       box.append(el("div", {class: "dlabel", text: "Anhänge" + (liste.length ? " (" + liste.length + ")" : "")}),
-        el("p", {class: "hilfe", text: "Anhänge hinzufügen und zeigen geht nur am PC in Chrome oder Edge mit direkt geöffneter Datei (Menü: Datei öffnen)."}));
+        el("p", {class: "hilfe", text: "Anhänge gehen nur am PC in Chrome oder Edge, wenn dort die Datei direkt geöffnet ist." + (Q && Q.art !== "server" && KANN_DATEI ? " Dazu im Menü ☰ „Andere Datei öffnen“ wählen." : "")}));
       return box;
     }
     blobsWeg();
@@ -1933,7 +2031,7 @@
     const wahl = el("input", {type: "file", multiple: true, hidden: true, onchange: () => { anhangAblegen(e.id, wahl.files); wahl.value = ""; }});
     const kopf = el("div", {class: "dlabel", text: "Anhänge" + (liste.length ? " (" + liste.length + ")" : "")});
     const inhalt = el("div", {class: "anhliste"});
-    // ^1e3819: Ordnerwahl im Klick (der Browser zeigt sie nur direkt nach einem Klick), danach erst die Dateiwahl.
+    // Ordnerwahl im Klick (der Browser zeigt sie nur direkt nach einem Klick), danach erst die Dateiwahl.
     // Vorher kam die Ordnerwahl erst nach der Dateiwahl und scheiterte still.
     const plus = async () => {
       if (!ich()) { hinweis("Erst wählen, wer Du bist."); waehleIch(() => detail(e.id)); return; }
@@ -1978,7 +2076,7 @@
         vorschau.scrollIntoView({block: "nearest"});
       };
       let wieder = null;
-      // ^a20467 (Jonas 18.12.): im Dienst-Modus laedt die Karte keine Datei mehr vorab. Vorher holte sie jeden Anhang
+      // im Dienst-Modus laedt die Karte keine Datei mehr vorab. Vorher holte sie jeden Anhang
       // nacheinander ganz (HEAD plus GET, Videos bis 60 MB), erst dann erschien die naechste Kachel. Jetzt stehen alle Kacheln
       // sofort da, Bilder laden als Vorschau ueber ansicht/ (lazy, kurz zwischengespeichert), "fehlt" kommt aus einer Liste je Ordner.
       const dienstKachel = (a) => {
@@ -2204,7 +2302,7 @@
         return d;
       });
       liste.append(...ents);
-      // 18.12.2026 (^14f301): Die Liste im Fluss entfällt (doppelt zum festen Antwortfeld); sie bleibt nur als unsichtbares Modell der Wahlen.
+      // Die Liste im Fluss entfällt (doppelt zum festen Antwortfeld); sie bleibt nur als unsichtbares Modell der Wahlen.
       liste.hidden = true;
       box.append(liste);
     }
@@ -2235,7 +2333,7 @@
         delete entwurf[e.id];
         delete wahlen[e.id];
         delete schritte[e.id];
-        ebeneZu();   // Jonas k56cd22 (18.12.): nach dem Senden keine naechste Karte von selbst oeffnen
+        ebeneZu();   // nach dem Senden keine naechste Karte von selbst oeffnen
       });
     };
     if (info.liste.length) {
@@ -2255,7 +2353,7 @@
       notizSenden(e.id, ta.value, fehlt, ta);
     }}));
     if (info.liste.length) {
-      // Festes Antwortfeld: eine Möglichkeit nach der anderen; Tipp wählt, weiter nur über die Pfeile (kein Auto-Sprung), "Überspringen" lässt sie offen.
+      // Festes Antwortfeld: eine Möglichkeit nach der anderen; Tipp wählt, weiter nur über die Pfeile (kein Auto-Sprung).
       const n = info.liste.length, stepper = el("div", {class: "fdstep"});
       stepZeichne = () => {
         const i = schritte[e.id] = Math.max(0, Math.min(n - 1, schritte[e.id] || 0));
@@ -2264,14 +2362,13 @@
         const werte = p.optionen.length ? p.optionen : [["ja", ""], ["nein", ""]];
         const wahlKn = el("div", {class: "fdopts" + (p.optionen.length ? " lang" : "")}, werte.map(([w, t]) => el("button", {type: "button", "data-w": w,
           class: (w === wahl[p.schluessel] ? "an" : "") + (w === "nein" ? " nein" : "") + (w === p.empfWahl ? " empfk" : ""),
-          onclick: () => { const ein = wahl[p.schluessel] !== w; wahl[p.schluessel] = ein ? w : ""; p._zeichne(); }},   // 19.12.2026 (^b77544, Jonas): nach der Wahl NICHT zur naechsten Entscheidung springen, nur ueber die Pfeile
+          onclick: () => { const ein = wahl[p.schluessel] !== w; wahl[p.schluessel] = ein ? w : ""; p._zeichne(); }},   // nach der Wahl NICHT zur naechsten Entscheidung springen, nur ueber die Pfeile
           el("b", {text: w}), t ? el("span", {text: " " + t}) : null)));
         stepper.replaceChildren(
           el("div", {class: "fdstepkopf"},
             el("button", {type: "button", class: "fdpfeil", "aria-label": "Vorige Möglichkeit", text: "‹", disabled: i === 0, onclick: () => gehe(i - 1)}),
             el("span", {class: "fdstepnr"}, el("b", {translate: "no", text: p.schluessel}), " · " + (i + 1) + " von " + n + " · " + gewaehlt + " gewählt"),
-            el("button", {type: "button", class: "fdpfeil", "aria-label": "Nächste Möglichkeit", text: "›", disabled: i === n - 1, onclick: () => gehe(i + 1)}),
-            el("button", {type: "button", class: "fdskip", text: "Überspringen", disabled: i === n - 1, title: "Lässt diese Möglichkeit offen und zeigt die nächste", onclick: () => gehe(i + 1)})),
+            el("button", {type: "button", class: "fdpfeil", "aria-label": "Nächste Möglichkeit", text: "›", disabled: i === n - 1, onclick: () => gehe(i + 1)})),
           el("div", {class: "fdsteptext", translate: "no", text: p.text || ""}),
           p.empf ? el("div", {class: "entempf"}, "Empfehlung: ", el("span", {translate: "no", text: p.empf})) : null, wahlKn, p._anm);
       };
@@ -2284,11 +2381,11 @@
 
   // ------------------------------------------------------------------ Formular Neu / Bearbeiten
   function datalist(id, werte) { return el("datalist", {id}, werte.map(w => el("option", {value: w}))); }
-  function formular(e) {
+  function formular(e, sprung) {      // sprung = Feld, in dem der Cursor stehen soll (aus "hinzufügen" in der Karte)
     const neu = !e;
     const v = e ? {...e} : {...BM.leer("Offen"), wer: ich()};
     const f = {
-      text: el("input", {type: "text", value: v.text, autofocus: true, "aria-label": "Titel", maxlength: "2000"}),
+      text: el("input", {type: "text", value: v.text, "aria-label": "Titel", maxlength: "2000"}),
       beschreibung: el("textarea", {value: v.beschreibung, "aria-label": "Beschreibung"}),
       projekt: el("input", {type: "text", value: v.projekt, list: "dlProj", autocomplete: "off", "aria-label": "Projekt"}),
       wer: el("input", {type: "text", value: v.wer, list: "dlWer", autocomplete: "off", "aria-label": "Wer"}),
@@ -2300,6 +2397,7 @@
       allein: el("input", {type: "checkbox", checked: v.allein}),
       notiz: el("textarea", {value: v.notiz, class: "gross", "aria-label": "Notiz"}),
     };
+    (f[sprung] || f.text).setAttribute("autofocus", "");
     f.status.value = v.status;
     f.aufwand.value = v.aufwand;
     if (v.alle && !ALLE_TEXT[v.alle]) f.alle.append(el("option", {value: v.alle, text: alleText(v.alle)}));
@@ -2307,11 +2405,14 @@
     const fehlt = el("div", {class: "fehltext", role: "alert", hidden: true});
     const lies = () => ({
       text: BM.einzeilig(f.text.value), beschreibung: BM.mehrzeilig(f.beschreibung.value),
-      projekt: f.projekt.value.trim().replace(/^#/, "").toLowerCase(), wer: BM.einzeilig(f.wer.value).replace(/^@/, ""),
+      projekt: f.projekt.value.trim().replace(/^#/, "").toLowerCase(), wer: wieInListe(BM.einzeilig(f.wer.value).replace(/^@/, ""), namen()),
       status: f.status.value, aufwand: f.aufwand.value, ab: f.ab.value, frist: f.frist.value, alle: f.alle.value,
       allein: f.allein.checked, notiz: BM.mehrzeilig(f.notiz.value),
     });
     const alt = lies();
+    const stand = {...v};                // so stand die Karte in der Datei, als das Formular aufging
+    const FELD_NAME = {text: "Titel", beschreibung: "Beschreibung", projekt: "Projekt", wer: "Wer", status: "Status", aufwand: "Aufwand", ab: "Ab",
+      frist: "Frist", alle: "Wiederholen", allein: "Allein machbar", notiz: "Notiz"};
     let laeuft = false;
     const speichern = (vorgabe) => {
       if (laeuft) return;
@@ -2329,16 +2430,29 @@
           kuerzen(x);
           m.eintraege.unshift(x);
           return x;
-        }, "Angelegt").then(x => { if (x) { zustand.ansicht = ""; if (x.status === "Erledigt") zustand.klapp["Erledigt"] = true; ebeneWeg(); render(); } }).finally(fertig);
+        }, "Angelegt").then(x => { if (x) { zustand.ansicht = ""; if (NUR_TEIL.includes(zustand.chip)) zustand.chip = "";     // sonst bliebe die eigene Karte unsichtbar
+          if (x.status === "Erledigt") zustand.klapp["Erledigt"] = true; ebeneWeg(); render(); } }).finally(fertig);
       } else {
+        fehlt.hidden = true;
         mitEintrag(e.id, x => {
+          // Dasselbe Feld wurde inzwischen auch woanders geändert: nicht still überschreiben, einmal zeigen
+          const fremde = Object.keys(w).filter(k => w[k] !== alt[k] && x[k] !== stand[k] && x[k] !== w[k]);
+          if (fremde.length) {
+            fehlt.replaceChildren("Inzwischen wurde diese Karte auch woanders geändert:",
+              ...fremde.map(k => el("div", null, el("span", {text: FELD_NAME[k] || k}), ": ", el("span", {translate: "no", text: k === "allein" ? (x[k] ? "✓" : "–") : (String(x[k]).slice(-300) || "–")}))),
+              el("div", {text: "Noch einmal „Speichern“ nimmt Deine Fassung, „Abbrechen“ behält die andere."}));
+            fehlt.hidden = false;
+            for (const k of fremde) stand[k] = x[k];
+            setTimeout(() => (fehlt.nextElementSibling || fehlt).scrollIntoView({block: "nearest"}), 0);
+            return false;
+          }
           for (const k of Object.keys(w)) if (w[k] !== alt[k] && k !== "status") x[k] = w[k];
           if (w.status !== alt.status) statusSetzen(x, w.status);
           kuerzen(x);
         }, "Gespeichert").then(r => r && detail(e.id)).finally(fertig);
       }
     };
-    // ^1e3819: Zustaendig per Knopf waehlen (die Vorschlagsliste zeigt bei vorbelegtem Namen nur diesen) und direkt an die KI geben
+    // Zustaendig per Knopf waehlen (die Vorschlagsliste zeigt bei vorbelegtem Namen nur diesen) und direkt an die KI geben
     const ki = namen().find(n => KI_NAMEN.test(n)) || (claudeAn() ? KI_ANZEIGE : "");
     const werKnoepfe = el("div", {class: "mreihe werwahl"}, namen().slice(0, 6).map(n => el("button", {type: "button", text: n, "data-wer": n,
       onclick: () => { f.wer.value = n; werMarkieren(); }})));
@@ -2346,23 +2460,23 @@
     f.wer.addEventListener("input", werMarkieren);
     werMarkieren();
     const anKi = neu && ki ? el("button", {type: "button", class: "anki", text: "An " + ki.charAt(0).toUpperCase() + ki.slice(1),
-      title: "Legt die Aufgabe mit @" + ki + " und „Allein machbar“ an", onclick: () => speichern({wer: ki, allein: true})}) : null;
+      title: "Legt die Karte gleich für " + ki + " an, ohne Rückfrage machbar", onclick: () => speichern({wer: ki, allein: true})}) : null;
     const feld = (t, x) => [el("label", {text: t}), x];
-    const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); speichern(); }},
+    const inhalt = el("form", {class: "wahrt", onsubmit: (ev) => { ev.preventDefault(); speichern(); }},
       feld("Titel", f.text),
       feld("Beschreibung", f.beschreibung),
       el("div", {class: "zeile2"}, el("div", null, feld("Projekt", f.projekt)), el("div", null, feld("Wer (zuständig)", f.wer))),
       werKnoepfe,
       datalist("dlProj", projekte()), datalist("dlWer", namen()),
       el("div", {class: "zeile2"}, el("div", null, feld("Status", f.status)), el("div", null, feld("Aufwand", f.aufwand))),
-      el("div", {class: "zeile2"}, el("div", null, feld("Ab (vorher ausgeblendet)", f.ab)), el("div", null, feld("Frist", f.frist))),
+      el("div", {class: "zeile2"}, el("div", null, feld("Ab (bis dahin blass)", f.ab)), el("div", null, feld("Frist", f.frist))),
       feld("Wiederholen", f.alle),
       el("label", {class: "haekchen"}, f.allein, "Allein machbar (ohne Rückfrage)"),
       feld("Notiz", f.notiz),
       fehlt,
       el("div", {class: "knoepfe"}, el("button", {type: "submit", class: "speichern", text: neu ? "Anlegen" : "Speichern"}), anKi,
         el("button", {type: "button", text: "Abbrechen", onclick: () => neu ? ebeneZu() : detail(e.id)})));
-    ebeneZeigen(panel(neu ? "Neue Aufgabe" : "Bearbeiten", inhalt));
+    ebeneZeigen(panel(neu ? "Neue Karte" : "Bearbeiten", inhalt));
   }
 
   // ------------------------------------------------------------------ Einrichtung (schreibt in den Kopf der Datei)
@@ -2390,7 +2504,7 @@
       claude: el("input", {type: "checkbox", checked: !!c.claude}),
       inbox: el("input", {type: "text", value: c.inbox || "inbox", placeholder: "inbox"}),
     };
-    // ^93b580: Im Dienstbetrieb legt der Dienst die Inbox fest (board.toml, auch als ganzer Pfad). Dann nur anzeigen.
+    // Im Dienstbetrieb legt der Dienst die Inbox fest (board.toml, auch als ganzer Pfad). Dann nur anzeigen.
     // Ein unveraenderter Wert wird nie geprueft; die Pruefung gilt nur fuer neu Eingetipptes.
     const inboxNorm = (v) => BM.einzeilig(v).replace(/\\/g, "/").replace(/\/+$/, "") || "inbox";
     const inboxVorher = inboxNorm(f.inbox.value);
@@ -2424,17 +2538,21 @@
       if (qFalsch) { fehlt.textContent = "„" + qFalsch + "“ geht nicht als Projekt einer Quest (nur Buchstaben, Ziffern, - und _)."; fehlt.hidden = false; return; }
       const neu = {titel: BM.einzeilig(f.titel.value), namen: BM.liste(f.namen.value), projekte: projekteWerte, prompt: f.prompt.value.trim(),
         claude: f.claude.checked, inbox: inboxWert, quests: questWerte};
-      LS.set("ich", BM.einzeilig(f.ich.value));
+      LS.set("ich", wieInListe(BM.einzeilig(f.ich.value), neu.namen));
       aendern(m => { m.kopf = BM.kopfSchreiben(m.kopf, neu); m.cfg = BM.kopfLesen(m.kopf); return true; }, "Einrichtung gespeichert")
         .then(r => { if (r) { ebeneWeg(); if (fertig) fertig(); } });
     };
     const feld = (t, x, hilfe) => [el("label", {text: t}), x, hilfe ? el("p", {class: "hilfe", text: hilfe}) : null];
-    const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); speichern(); }},
+    // Neues Board: nur das Nötige zeigen, der Rest steht zugeklappt darunter
+    const weiteres = (...x) => neuesBoard ? el("details", {class: "weiteres"}, el("summary", {text: "Weitere Einstellungen (Ziele, KI)"}), x) : x;
+    const inhalt = el("form", {class: "wahrt", onsubmit: (ev) => { ev.preventDefault(); speichern(); }},
       el("p", {class: "hilfe", text: "Das steht danach oben in Deiner Datei. Du kannst es dort auch von Hand ändern."}),
       feld("Name des Boards", f.titel),
       feld("Namen (mit Komma getrennt)", f.namen, "Alle, die Aufgaben bekommen. Auch Deine KI, z. B. „KI“."),
       feld("Wer bin ich auf diesem Gerät?", f.ich, "Wird nur in diesem Browser gemerkt, nicht in der Datei."), dl,
       feld("Projekte (mit Komma getrennt)", f.projekte, "Kleinbuchstaben ohne Leerzeichen. In Aufgaben als #projekt."),
+      neuesBoard ? el("p", {class: "hilfe", text: "Das reicht für den Anfang. Alles hier findest Du später im Menü ☰ unter „Einrichtung“."}) : null,
+      weiteres(
       el("label", {text: "Quests (höchstens " + BM.QUEST_MAX + " große Ziele)"}),
       qf.map(q => el("div", {class: "zeile2"}, el("div", null, q.name), el("div", null, q.projekte))),
       el("p", {class: "hilfe", text: "Eine Karte gehört über ihr Projekt zur Quest. Quest-Karten stehen vorn, der Rest klappt unter „Ohne Quest“ ein."}),
@@ -2442,7 +2560,7 @@
       el("div", {class: "mreihe"}, vorschlag),
       el("label", {class: "haekchen"}, f.claude, KI_ANZEIGE + "-Anbindung: Kurz an " + KI_ANZEIGE + ", Inbox, Online-Anzeige"),
       el("p", {class: "hilfe", text: "Standard aus. Läuft ohne Netz über die Datei: Deine eigene Claude-Code-Sitzung liest sie und antwortet hinein. " + GRENZE_TEXT}),
-      claudeFelder,
+      claudeFelder),
       fehlt,
       el("div", {class: "knoepfe"}, el("button", {type: "submit", class: "speichern", text: "In die Datei schreiben"}),
         el("button", {type: "button", text: "Abbrechen", onclick: ebeneZu})));
@@ -2454,7 +2572,7 @@
     const n = namen();
     const eingabe = el("input", {type: "text", value: ich(), list: "dlIch2", autofocus: true});
     const fertig = () => { render(); if (typeof danach === "function" && ich()) danach(); else ebeneZu(); };
-    const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); LS.set("ich", BM.einzeilig(eingabe.value)); fertig(); }},
+    const inhalt = el("form", {onsubmit: (ev) => { ev.preventDefault(); LS.set("ich", wieInListe(BM.einzeilig(eingabe.value), n)); fertig(); }},
       el("p", {class: "hilfe", text: "Damit die Maske Fragen an Dich erkennt („BRAUCHT NAME: …“). Wird nur in diesem Browser gemerkt."}),
       n.length ? el("div", {class: "mreihe"}, n.map(x => el("button", {type: "button", text: x, onclick: () => { LS.set("ich", x); fertig(); }}))) : null,
       el("label", {text: "Oder Name eingeben"}), eingabe, datalist("dlIch2", n),
@@ -2473,13 +2591,13 @@
     "- Darunter eingerückt (zwei Leerzeichen): zuerst Zeilen „Beschreibung: …“, dann die Notiz, Zeile für Zeile.",
     "- Fragen an einen Menschen als Notizzeile: BRAUCHT NAME: Frage. Empfehlung: Tipp. Die Antwort kommt als Zeile „Name TT.MM. HH:MM (Board): …“.",
     "- Notizen aus der Maske: Zeile „Name TT.MM. HH:MM (Board, Notiz): Text“ (Info, Rückfrage oder Auftrag zu dieser Aufgabe, eine offene Frage bleibt offen). Wer zuständig ist, antwortet darunter als neue eingerückte Zeile mit Datum; nie ändern oder löschen.",
-    "- Eine Frage erscheint nur mit Antwortknöpfen unter „Fragen an mich“, wenn die Karte nicht erledigt, verworfen oder zurückgestellt ist und ab: leer oder nicht in der Zukunft steht. Frage an einen Menschen immer ohne ab: in der Zukunft stellen (ab: vorher löschen).",
+    "- Eine Frage erscheint nur mit Antwortknöpfen unter „Für Dich“, wenn die Karte nicht erledigt, verworfen oder zurückgestellt ist und ab: leer oder nicht in der Zukunft steht. Frage an einen Menschen immer ohne ab: in der Zukunft stellen (ab: vorher löschen).",
     "- Mehrere Entscheidungen darunter je Zeile: E1 Frage (Empfehlung). Mit Auswahl: E2 Thema: a Option; b Option (b).",
     "- Alles über der ersten ##-Überschrift ist der Kopf (Name, Namen:, Projekte:, ### Prompt). Nichts löschen, was Du nicht verstehst.",
     "- Mit Claude-Anbindung stehen im Kopf auch „Claude: an“, „Inbox: ordner“, „Claude online: JJJJ-MM-TT HH:MM“ und der Abschnitt „### An Claude“.",
     "- Quests im Kopf, je Zeile: Quest: Name (projekt1, projekt2). Höchstens drei.",
     "- Ganz unten pflegt die Maske den Abschnitt „### Board-Maske: Stand und Gesehen (nicht bearbeiten)“: wer wann welche Karte zuletzt geändert hat und wer was gesehen hat. Lesen ja, ändern nie.",
-    "- Anhänge als Notizzeile: Anhang: anhaenge/<Ordner>/datei.ext (Name TT.MM. HH:MM). Ordner neben der Board-Datei: JJJJMMTT_titel_id (Datum aus seit:, Titel klein mit Bindestrichen, z. B. anhaenge/20261213_board-maske_3a58b7/). Gibt es schon einen Ordner, der auf _id endet oder id heißt, diesen nehmen.",
+    "- Anhänge als Notizzeile: Anhang: anhaenge/<Ordner>/datei.ext (Name TT.MM. HH:MM). Ordner neben der Board-Datei: JJJJMMTT_titel_id (Datum aus seit:, Titel klein mit Bindestrichen, z. B. anhaenge/20261213_board-maske_a1b2c3/). Gibt es schon einen Ordner, der auf _id endet oder id heißt, diesen nehmen.",
     "- Warten mit Datum: Notizzeile „Stand TT.MM. HH:MM: WARTET BIS TT.MM. [HH:MM]: Grund“ und Karte unter ## Wartet auf. Ist das Datum erreicht, holt die Maske sie nach Offen; ohne Datum nach 7 Tagen Stille.",
     "- Erledigtes nach " + BM.ARCHIV_ERL + " Tagen und Verworfenes nach " + BM.ARCHIV_VERW + " Tagen verschiebt die Maske in die Datei <Name>-Archiv.md daneben (gleiches Format). Dort nur nachsehen, wenn nach Altem gefragt ist.",
   ].join("\n");
@@ -2650,7 +2768,7 @@
   }
   setInterval(() => { if (claudeAn()) renderClaude(); }, 30000);
 
-  // Chat unten (18.12.2026, Jonas k a71834 und k4d2032): festes Eingabefeld statt „Kurz an …“-Knopf; Anhang legt die Datei in die Inbox,
+  // Chat unten: festes Eingabefeld statt „Kurz an …“-Knopf; Anhang legt die Datei in die Inbox,
   // der Schalter „Karte daraus machen“ setzt "🗂 Karte anlegen:" vor die Nachricht (die Karte legt weiter der Assistent an).
   const KARTE_ZEICHEN = "🗂 Karte anlegen:";
   const chat = {dateien: [], karte: false, schickt: false};
@@ -2658,12 +2776,12 @@
     const bar = $("chatbar"), an = claudeAn() && !$("kopf").hidden;
     bar.hidden = !an;
     document.body.classList.toggle("mit-chat", an);
-    // ^a5bbd9 (Jonas 20.12.): mit Claude gibt es EIN Feld unten fuer Suche und Nachricht, das eigene Suchfeld oben entfaellt
+    // mit Claude gibt es EIN Feld unten fuer Suche und Nachricht, das eigene Suchfeld oben entfaellt
     if (!$("kopf").hidden) $("suchzeile").hidden = claudeAn();
     chatTreffer();
     if (!an) return;
     const ta = $("chatText");
-    ta.placeholder = (window.matchMedia("(max-width: 600px)").matches ? "Suchen oder an " : "Suchen oder Nachricht an ") + KI_ANZEIGE + " …";
+    ta.placeholder = window.matchMedia("(max-width: 600px)").matches ? "Suchen, schreiben" : "Suchen oder Nachricht an " + KI_ANZEIGE + " …";
     const offen = document.activeElement === ta || !!ta.value || chat.dateien.length > 0 || chat.karte;
     $("chatextra").hidden = !offen;
     $("chatKarte").setAttribute("aria-pressed", chat.karte ? "true" : "false");
@@ -2679,7 +2797,7 @@
       document.documentElement.style.setProperty("--chathoehe", b.hidden ? "0px" : Math.ceil(b.getBoundingClientRect().height) + "px");
     });
   }
-  // Suche in der Chatzeile (^a5bbd9): beim Tippen erscheinen passende Karten zum Antippen; Enter und ➤ schicken den Text weiter an Claude.
+  // Suche in der Chatzeile: beim Tippen erscheinen passende Karten zum Antippen; Enter und ➤ schicken den Text weiter an Claude.
   function chatTreffer() {
     const box = $("chatTreffer"), ta = $("chatText");
     const q = ta.value.trim().toLowerCase(), ws = q.split(/\s+/).filter(Boolean);
@@ -2721,7 +2839,7 @@
       const ordner = INBOX_SERVER ? INBOX_DIENST : (cfg().inbox || "inbox");
       const anhang = namen.length ? " [Anhang in „" + ordner + "“: " + namen.join(", ") + "]" : "";
       const rumpf = (text || "(nur Datei)") + anhang, gesamt = (chat.karte ? KARTE_ZEICHEN + " " : "") + rumpf;
-      // ^52a9bf (Jonas 21.12.): den Schalter „Karte daraus machen“ vergisst er meist; darum bietet die Gesendet-Meldung
+      // den Schalter „Karte daraus machen“ vergisst man leicht; darum bietet die Gesendet-Meldung
       // danach „Als Karte anlegen“ an. Der Knopf schickt dieselbe Nachricht mit der Karten-Marke noch einmal (gleicher Weg wie der Schalter).
       const nachher = chat.karte ? null : {text: "🗂 Als Karte anlegen", dauer: 12000, tun: () => kurzSenden(KARTE_ZEICHEN + " " + rumpf, "")};
       if (await kurzSenden(gesamt, "", nachher)) {
@@ -2733,7 +2851,7 @@
   $("chatText").addEventListener("input", () => { LS.set("kurzEntwurf", $("chatText").value); chatHoehe(); chatLeiste(); });
   $("chatText").addEventListener("focus", chatLeiste);
   // Am Rechner (Maus) sendet Enter, Strg+Enter und Umschalt+Enter brechen um; am Handy (Touch) bricht Enter um, gesendet wird mit ➤ oder Strg+Enter.
-  // Jonas 18.12. 16:25 (^a680e6): "Am Rechner bitte mit Enter abschicken und Strg+Enter naechste Zeile, so ist es fast ueberall."
+  // So machen es auch die meisten anderen Chats.
   const chatTouch = () => !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   $("chatSend").title = chatTouch() ? "Senden (Strg+Enter)" : "Senden (Enter; Strg+Enter = neue Zeile)";
   $("chatText").addEventListener("keydown", (ev) => {
@@ -2774,7 +2892,7 @@
       m.kopf = BM.kurzNeu(m.kopf, {t: zeitJetzt(), wer: ich() || "Board", text, karte: karte || "", id});
       m.cfg = BM.kopfLesen(m.kopf);
       return true;
-    }, Q && Q.art === "kopie" && !Q.beispiel ? "Gespeichert. " + KI_ANZEIGE + " sieht es erst in der heruntergeladenen Datei." : {text: "An " + KI_ANZEIGE + " geschickt.", aktion});
+    }, Q && Q.art === "kopie" && !Q.beispiel ? "Gespeichert. " + KI_ANZEIGE + " sieht es erst in der heruntergeladenen Datei." : {text: "An " + KI_ANZEIGE + " geschickt." + (!DIENST_WEITER && !istOnline() ? " Antwort kommt erst, wenn Deine KI-Sitzung läuft." : ""), aktion});
   }
   function kurzGelesen(id) {
     return aendern(m => {
@@ -2785,7 +2903,7 @@
       return true;
     });
   }
-  // Mit Rueckfrage: der Dienst startet die Assistent-Sitzung am Heimserver neu.
+  // Mit Rueckfrage: der Dienst startet die Assistent-Sitzung neu.
   function assistentNeustart() {
     hinweis("Assistent neu starten?", {text: "Ja, neu starten", tun: async () => {
       try {
@@ -2986,7 +3104,17 @@
   $("claudeBtn").addEventListener("click", () => kurzFenster(""));
 
   // ------------------------------------------------------------------ Dateien
+  function filterLeeren() {      // eine andere Datei beginnt ohne Suche und Filter der vorigen; "Neu" gilt nur beim (Neu-)Laden
+    Object.assign(zustand, {chip: "", ansicht: "", projekt: "", aufwand: "", quest: -1, angefasst: "", suche: ""});
+    $("suche").value = ""; $("suchx").hidden = true;
+    if (zustand.m && Q) render();
+  }
   async function vorWechsel() {
+    if (!(await darfWeg())) return false;
+    filterLeeren();
+    return true;
+  }
+  async function darfWeg() {
     if (Q && Q.art === "kopie" && Q.ungesichert) {
       const w = await frage("Noch nicht gesichert", "Deine Änderungen an „" + Q.name + "“ stehen nur in diesem Browser. Erst herunterladen?",
         [["Herunterladen", "laden"], ["Ohne Sichern weiter", "weiter"], ["Abbrechen", ""]]);
@@ -3023,7 +3151,7 @@
       Q = {art: "kopie", name: d.name, ungesichert: false};
       await DB.set("quelle", {art: "kopie", name: d.name});
       await laden();
-      hinweis("Arbeitskopie im Browser. Mit „Herunterladen“ sicherst Du sie wieder als Datei.");
+      hinweis("Du arbeitest mit einer Kopie im Browser. Nach einer Änderung steht oben „Nicht gesichert: herunterladen“.");
     } catch (e) { fehler(e); }
   });
 
@@ -3062,15 +3190,15 @@
         }
         ebeneWeg();
         await laden();
-        hinweis(Q.art === "handle" ? "Board angelegt: " + Q.name : "Board angelegt. Mit „Herunterladen“ bekommst Du die Datei.");
+        hinweis(Q.art === "handle" ? "Board angelegt: " + Q.name : "Board angelegt. Oben mit „Nicht gesichert: herunterladen“ bekommst Du die Datei.");
       } catch (e) { fehler(e); }
     };
     const feld = (t, x, hilfe) => [el("label", {text: t}), x, hilfe ? el("p", {class: "hilfe", text: hilfe}) : null];
-    ebeneZeigen(panel("Neues Board", el("form", {onsubmit: (ev) => { ev.preventDefault(); los(); }},
+    ebeneZeigen(panel("Neues Board", el("form", {class: "wahrt", onsubmit: (ev) => { ev.preventDefault(); los(); }},
       feld("Name des Boards", f.titel),
       feld("Namen (mit Komma getrennt)", f.namen, "Alle, die Aufgaben bekommen, auch Deine KI. Der erste Name bist Du."),
       feld("Projekte (mit Komma getrennt)", f.projekte, "Kleinbuchstaben ohne Leerzeichen. Später jederzeit änderbar."),
-      el("p", {class: "hilfe", text: KANN_DATEI ? "Danach wählst Du, wo die Datei liegen soll." : "Dein Browser speichert die Datei zuerst nur intern; mit „Herunterladen“ bekommst Du sie."}),
+      el("p", {class: "hilfe", text: KANN_DATEI ? "Danach wählst Du, wo die Datei liegen soll." : "Dein Browser merkt sich das Board zuerst nur selbst. Als Datei bekommst Du es oben mit „Nicht gesichert: herunterladen“."}),
       fehlt,
       el("div", {class: "knoepfe"}, el("button", {type: "submit", class: "speichern", text: "Board anlegen"}), el("button", {type: "button", text: "Abbrechen", onclick: ebeneZu})))));
   }
@@ -3103,6 +3231,8 @@
   }
   async function schliessen(still) {
     if (!still && !(await vorWechsel())) return;
+    filterLeeren();
+    LS.set("einrichtungWeg", "");
     Q = null;
     zustand.m = null;
     await DB.del("quelle");
@@ -3117,9 +3247,16 @@
     document.title = "Board-Maske";
     startZeigen();
   }
+  // Das Beispiel ist fuer den 29.11.2026 geschrieben. Alle Tage wandern mit, damit es immer wie von heute aussieht.
+  function beispielHeute() {
+    const plus = -BM.tageBis("2026-11-29", heute());
+    const neu = (j, m, t) => { const d = new Date(j, m - 1, t + plus); return [d.getFullYear(), zwei(d.getMonth() + 1), zwei(d.getDate())]; };
+    return BEISPIEL.replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (_, j, m, t) => neu(+j, +m, +t).join("-"))
+      .replace(/\b(\d\d)\.(\d\d)\.(\d{4})?(?!\d)/g, (_, t, m, j) => { const d = neu(+(j || 2026), +m, +t); return d[2] + "." + d[1] + "." + (j ? d[0] : ""); });
+  }
   async function beispiel() {
     if (!(await vorWechsel())) return;
-    await DB.set("kopie", {name: "beispiel.md", text: BEISPIEL, ungesichert: false, beispiel: true});
+    await DB.set("kopie", {name: "beispiel.md", text: beispielHeute(), ungesichert: false, beispiel: true});
     await DB.set("quelle", {art: "kopie", name: "beispiel.md", beispiel: true});
     Q = {art: "kopie", name: "beispiel.md", beispiel: true};
     await laden();
@@ -3139,30 +3276,31 @@
     const w = await frage("Wo wird gespeichert?", text, [["Gut", ""], ["Herunterladen (Sicherung)", "laden"]]);
     if (w === "laden") herunterladen();
   });
-  // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf (E1)
-  // Titel antippen laedt die Datei neu (wie das Original seit 02.12.2026, ^6ff5af)
-  // 18.12.2026 (^14f301, Jonas): Titel und Zurück wirken wie F5 (Seite ganz neu laden), wo Neuladen nichts verliert (Board-Dienst).
+  // Suche springt auf den Reiter mit Treffern und klappt eingeklappte Abschnitte auf
+  // Titel antippen laedt die Datei neu (wie im Original)
+  // Titel und Zurück wirken wie F5 (Seite ganz neu laden), wo Neuladen nichts verliert (Board-Dienst).
   const wieF5 = () => Q && Q.art === "server" && !Q.beispiel;
   $("titel").addEventListener("click", () => { if (wieF5()) location.reload(); else if (Q && zustand.m) neuLesen(); });
-  // Jonas 18.12.2026 (^3a58b7): das X zum Leeren steht, sobald Text im Feld ist, immer da (auch ohne Fokus, auch am Handy)
+  // das X zum Leeren steht, sobald Text im Feld ist, immer da (auch ohne Fokus, auch am Handy)
   const suchXZeigen = () => { $("suchx").hidden = !$("suche").value; };
   $("suchx").addEventListener("click", () => {
     $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render(); $("suche").focus();
   });
   $("suche").addEventListener("input", () => {
     zustand.suche = $("suche").value; suchXZeigen();
-    if (zustand.suche.trim()) zustand.ansicht = "";   // Suche geht immer ueber alle Gruppen
+    if (zustand.suche.trim()) { zustand.ansicht = ""; if (NUR_TEIL.includes(zustand.chip)) zustand.chip = ""; }   // Suche geht immer ueber alle Karten
     renderLeisten(); renderSpalten();
   });
   $("oeffnenBtn").addEventListener("click", oeffnen);
   $("anlegenBtn").addEventListener("click", anlegen);
   $("beispielBtn").addEventListener("click", beispiel);
+  $("neuBtn").addEventListener("click", () => formular(null));
 
   document.addEventListener("keydown", (ev) => {
     const inFeld = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
     if (ev.key === "Escape") {
       if (!$("menu").hidden) menuZu();
-      else if (!$("ebene").hidden) ebeneZu();
+      else if (!$("ebene").hidden) ebeneVerlassen();
       else if ($("suche").value) { $("suche").value = ""; zustand.suche = ""; suchXZeigen(); render(); }
       else if (inFeld) document.activeElement.blur();
       return;
@@ -3175,15 +3313,16 @@
   // ------------------------------------------------------------------ Start
   async function startZeigen() {
     for (const w of document.querySelectorAll(".sprachwahl")) w.replaceWith(spracheWahl());
+    if (location.protocol === "file:") for (const x of document.querySelectorAll(".nuronline")) x.hidden = true;    // im entpackten ZIP gibt es kein ZIP
     const fd = KANN_DATEI
       ? "Dein Browser kann die Datei direkt speichern: sie bleibt, wo sie ist, und jede Änderung landet sofort darin."
-      : "Dein Browser kann Dateien nicht direkt zurückschreiben (z. B. Firefox, Safari oder Chrome auf dem Handy). Die Maske arbeitet dann mit einer Kopie im Browser; mit „Herunterladen“ sicherst Du sie als Datei. Direkt speichern geht in Chrome oder Edge am PC.";
+      : "Dein Browser kann Dateien nicht direkt zurückschreiben (z. B. Firefox, Safari oder Chrome auf dem Handy). Die Maske arbeitet dann mit einer Kopie im Browser. Nach jeder Änderung lädst Du sie oben mit einem Knopf als Datei herunter. Direkt speichern geht in Chrome oder Edge am PC.";
     $("faehigkeit").textContent = fd;
     for (const x of document.querySelectorAll("[data-sprache=en] .faehigkeit")) x.textContent = (WB.en && WB.en.texte && WB.en.texte[fd]) || "";
     const box = $("weiterBox");
     box.hidden = true;
     box.replaceChildren();
-    // Die Startseite steht im HTML auf hidden: beim Neuladen mit gemerkter Datei kommt direkt das Board (^88b714),
+    // Die Startseite steht im HTML auf hidden: beim Neuladen mit gemerkter Datei kommt direkt das Board,
     // die Startseite nur, wenn keine Datei mehr da ist, der Zugriff erst erlaubt werden muss oder das Laden scheitert.
     const startAn = () => { $("start").hidden = false; };
     const q = await DB.get("quelle");
@@ -3215,15 +3354,53 @@
     startAn();   // gemerkte Quelle ohne nutzbaren Griff
   }
 
+  // Beim (Neu-)Laden steht die Leiste auf "Neu". Weiss die Quelle noch nicht, was neu ist
+  // (erster Besuch, kein Name), beginnt die Seite mit "Alle" (zeigeBoard). "‹ Liste" laedt neu und merkt sich die Ansicht einmalig.
+  function ansichtMerken() {
+    try { sessionStorage.setItem("bm.zurueck", JSON.stringify({chip: zustand.chip, ansicht: zustand.ansicht})); } catch (e) { /* gesperrt */ }
+  }
+  function startAnsicht() {
+    let merk = null;
+    try { merk = JSON.parse(sessionStorage.getItem("bm.zurueck")); sessionStorage.removeItem("bm.zurueck"); } catch (e) { /* gesperrt */ }
+    if (merk) { zustand.chip = merk.chip || ""; zustand.ansicht = merk.ansicht || ""; }
+    else { zustand.chip = "neu"; startNeu = true; }
+  }
+  // Anker fuehren an ihr Ziel: #fuer-dich, #jetzt (im alten Board "Laeuft", hier "KI arbeitet"), #^id oder #id = diese Karte.
+  // Danach faellt der Anker aus der Adresse, damit das naechste Neuladen wieder bei "Neu" steht.
+  function ankerFolgen() {
+    let h = location.hash.slice(1);
+    try { h = decodeURIComponent(h); } catch (e) { /* kaputter Anker bleibt wie er ist */ }
+    if (!h || !zustand.m) return;
+    const chipZiel = h === "fuer-dich" ? "fuer" : h === "jetzt" ? "ki" : null;
+    const karte = chipZiel === null ? zustand.m.eintraege.find(e => e.id === h.replace(/^\^/, "")) : null;
+    if (chipZiel === null && !karte && !/^\^[0-9a-z]{4,12}$/.test(h)) return;
+    try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) { /* file:// */ }
+    if (karte) { detail(karte.id); return; }
+    if (chipZiel === null) { hinweis("Die Aufgabe " + h + " steht nicht mehr in der Datei."); return; }
+    ebeneWeg();
+    $("suche").value = ""; zustand.suche = ""; suchXZeigen();
+    zustand.projekt = ""; zustand.aufwand = ""; zustand.quest = -1;
+    zeige("", chipZiel);
+  }
+  window.addEventListener("hashchange", ankerFolgen);
+
   spracheAnwenden();
   uebBeob.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: UEB_ATTR});
   (async () => {
+    if (!SERVER && location.hash === "#beispiel") { await beispiel(); return; }
+    startAnsicht();
     if (SERVER) {
-      Q = {art: "server", name: "board.md"};
-      try { await laden(); } catch (e) { $("start").hidden = false; fehler(e); }
-      return;
-    }
-    if (location.hash === "#beispiel") { await beispiel(); return; }
-    await startZeigen();
+      Q = {art: "server", name: dienstAngabe("board-datei") || "board.md"};
+      // Antwortet das Board beim ersten Laden nicht (Rechner ausgelastet, Dienst startet gerade), weiter versuchen
+      for (let warten = null; ; ) {
+        try { await laden(); if (warten) warten.remove(); break; } catch (e) {
+          if (!e.ausfall || zustand.m) { if (warten) warten.remove(); $("start").hidden = false; fehler(e); return; }
+          console.warn(e);
+          if (!warten) $("haupt").prepend(warten = el("p", {class: "leer", id: "wartetAufBoard", role: "status", text: "Das Board antwortet gerade nicht. Ich versuche es weiter."}));
+          await new Promise(ok => setTimeout(ok, 3000));
+        }
+      }
+    } else await startZeigen();
+    ankerFolgen();
   })();
 })();

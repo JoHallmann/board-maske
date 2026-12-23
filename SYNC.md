@@ -69,7 +69,7 @@ Syncthing gibt es dort nur als Bezahl-App (**Möbius Sync**, einmalig wenige Eur
 
 ## 5. In der Maske
 
-1. Die Maske öffnen (https://board.hallmann.top/v2/ oder `index.html` aus dem ZIP), **Eigene Datei öffnen** und die Board-Datei aus dem Board-Ordner wählen.
+1. Die Maske öffnen (https://board.hallmann.top/v2/ oder `index.html` aus dem ZIP), **Board-Datei öffnen** und die Board-Datei aus dem Board-Ordner wählen.
 2. Im Menü **Ordner verbinden** und denselben Board-Ordner wählen.
 
 Fertig. Ändert ein anderes Gerät die Datei, zeigt die Maske das nach wenigen Sekunden.

@@ -16,15 +16,17 @@
   <div class="kopf">
     <h1 id="titel">Board</h1>
     <button class="nutzbtn" id="nutzBtn" type="button" aria-expanded="false" aria-controls="nutzbox" hidden></button>
+    <button class="neu" id="neuBtn" type="button" title="Neue Karte anlegen (Taste n)" aria-label="Neue Karte anlegen" hidden>+<span class="neutext"> Neue Karte</span></button>
     <button class="sbtn" id="speicherBtn" type="button" title="Speicherstand"></button>
     <button class="mbtn" id="menuBtn" type="button" aria-haspopup="true" aria-label="Menü">☰</button>
   </div>
   <div class="navgruppe nutzung" id="nutzbox" hidden></div>
   <nav class="leiste" id="chips" aria-label="Ansicht"></nav>
   <div id="mehr">
+    <div class="navgruppe"><div class="leiste" id="ichchips"></div></div>
     <div class="navgruppe" id="qbox"><div class="navtitel">Quests</div><div class="leiste" id="qchips"></div></div>
     <div class="navgruppe" id="pbox"><div class="navtitel">Projekte</div><div class="leiste pleiste" id="pchips" role="group" aria-label="Nach Projekt filtern"></div></div>
-    <details class="navgruppe" id="filterbox"><summary class="navtitel">Filter</summary>
+    <details class="navgruppe" id="filterbox"><summary class="navtitel">Weitere Filter</summary>
       <div class="leiste" id="fchips"></div>
       <div class="aufwand" id="aufwand" role="group" aria-label="Nach Aufwand filtern"></div>
     </details>
@@ -34,8 +36,8 @@
   <section class="start" id="start" hidden>
     <div class="sprachwahl"></div>
     <h1>Board-Maske <span class="ver">@@VERSION@@</span></h1>
-    <p class="lead" data-sprache="en" lang="en" translate="no" hidden>A task board in your browser for <b>your own Markdown file</b>. No account, no server, no setup: pick a file and go.</p>
-    <p class="lead" data-sprache="de" translate="no">Ein Aufgaben-Board im Browser für <b>Deine eigene Markdown-Datei</b>. Kein Konto, kein Server, keine Einrichtung: Datei wählen und los.</p>
+    <p class="lead" data-sprache="en" lang="en" translate="no" hidden>A task board in your browser for <b>your own Markdown file</b>. No account, no server. Create a board or open a file and go.</p>
+    <p class="lead" data-sprache="de" translate="no">Ein Aufgaben-Board im Browser für <b>Deine eigene Markdown-Datei</b>. Kein Konto, kein Server. Board anlegen oder Datei öffnen und los.</p>
     <div class="startknoepfe">
       <button class="gross haupt" id="oeffnenBtn" type="button">Board-Datei öffnen</button>
       <button class="gross" id="anlegenBtn" type="button">Neues Board anlegen</button>
@@ -52,7 +54,7 @@
         kommt keine Anfrage mehr dazu. Oder die Seite speichern (Strg+S) und offline als Datei öffnen, sie
         funktioniert genauso.</p>
       <p id="faehigkeit" class="faehigkeit"></p>
-      <p><a href="handy.html">Handy anbinden (über Dein eigenes VPN)</a> · <a href="beispiel.md" download>Beispiel-Datei</a> · <a href="board-maske-@@VERSION@@.zip">ZIP (mit Handy-Dienst)</a> · Version @@VERSION@@, Lizenz MIT · <a href="https://github.com/JoHallmann/board-maske" rel="noreferrer">Quellcode</a></p>
+      <p><a href="handy.html">Handy anbinden (über Dein eigenes VPN)</a> · <a href="beispiel.md" download>Beispiel-Datei</a><span class="nuronline"> · <a href="board-maske-@@VERSION@@.zip">ZIP (mit Handy-Dienst)</a></span> · Version @@VERSION@@, Lizenz MIT · <a href="https://github.com/JoHallmann/board-maske" rel="noreferrer">Quellcode</a></p>
     </div>
     <div class="info" data-sprache="en" lang="en" translate="no" hidden>
       <h2>Nothing leaves your device</h2>
@@ -63,7 +65,7 @@
       <p><b>Check it yourself:</b> open the developer tools (F12), tab <i>Network</i>: after the page has loaded,
         no further request appears. Or save the page (Ctrl+S) and open it offline as a file, it works the same.</p>
       <p class="faehigkeit"></p>
-      <p><a href="handy.html">Connect your phone (via your own VPN)</a> · <a href="beispiel.md" download>Example file</a> · <a href="board-maske-@@VERSION@@.zip">ZIP (with phone service)</a> · Version @@VERSION@@, MIT license · <a href="https://github.com/JoHallmann/board-maske" rel="noreferrer">Source code</a></p>
+      <p><a href="handy.html">Connect your phone (via your own VPN)</a> · <a href="beispiel.md" download>Example file</a><span class="nuronline"> · <a href="board-maske-@@VERSION@@.zip">ZIP (with phone service)</a></span> · Version @@VERSION@@, MIT license · <a href="https://github.com/JoHallmann/board-maske" rel="noreferrer">Source code</a></p>
     </div>
   </section>
   <div class="suchzeile" id="suchzeile" hidden><input class="suche" id="suche" type="search" placeholder="Suchen (/) in Text, Notiz, #projekt, @wer, ^id" aria-label="Suchen" autocomplete="off"><button type="button" class="suchx" id="suchx" aria-label="Suche leeren" title="Suche leeren" hidden>×</button></div>
