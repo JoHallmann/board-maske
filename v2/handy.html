@@ -694,7 +694,7 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
     <li>Auf dem PC läuft ein kleiner Dienst: <code>board_lokal.py</code> (liegt im ZIP-Download <a href="https://board.hallmann.top/v2/board-maske-v2.zip">board-maske-v2.zip</a>, dort neben der <code>index.html</code>; zum Vorablesen auch <a href="https://github.com/JoHallmann/board-maske/blob/master/v2/board_lokal.py" rel="noreferrer">auf GitHub</a>; nur Python-Standardbibliothek, gut 250 Zeilen zum Selbstlesen).
       Er zeigt die Board-Maske an und liest und schreibt genau eine Datei: Deine Board-Datei.</li>
     <li>PC und Handy hängen im selben VPN, zum Beispiel <b>Tailscale</b> (einfach, kostenlos für Privatleute) oder <b>WireGuard</b> (ganz ohne fremden Dienst, etwas mehr Einrichtung).</li>
-    <li>Auf dem Handy öffnest Du <code>http://&lt;VPN-Adresse des PCs&gt;:8790/</code> und legst die Seite auf den Startbildschirm.</li>
+    <li>Auf dem Handy öffnest Du <code>http://&lt;Name des PCs&gt;:8790/</code> (Tailscale kennt den Namen, sonst die VPN-Adresse) und legst die Seite auf den Startbildschirm.</li>
   </ol>
   <p>Der Dienst nimmt nur Anfragen aus dem eigenen Rechner und aus dem VPN an. Ins Internet wird nichts freigegeben.</p>
 
@@ -717,7 +717,7 @@ Schritte:
    python board_lokal.py --datei "[PFAD ZUR BOARD-DATEI]" --host &lt;VPN-IP des PCs&gt; --port 8790
    Bei WireGuard zusätzlich: --erlaube 10.77.0.0/24 (das WireGuard-Netz).
    Nutze ich die Assistent-Anbindung und will vom Handy Dateien in die Inbox legen, zusätzlich: --inbox (Ordner „inbox“ neben der Board-Datei).
-5. Teste mit curl von diesem PC: http://&lt;VPN-IP&gt;:8790/ muss die Seite liefern, /board.md den Inhalt der Datei.
+5. Teste mit curl von diesem PC: http://&lt;VPN-IP&gt;:8790/ muss die Seite liefern, /board.md den Inhalt der Datei. Nenne mir danach die Adressen, die der Dienst beim Start ausgibt.
 6. Firewall: Port 8790 nur für das VPN-Netz freigeben (Tailscale 100.64.0.0/10, sonst das WireGuard-Netz), nie für alle.
 7. Autostart beim Anmelden einrichten (Windows: Aufgabenplanung, macOS: launchd, Linux: systemd --user), ohne sichtbares Fenster.
 8. Gib mir am Ende die Adresse fürs Handy und sag mir, wie ich sie auf den Startbildschirm lege.

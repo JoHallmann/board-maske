@@ -12,7 +12,9 @@ datei = "board.md"              # die Board-Datei (wird angelegt, wenn es sie ni
 host = "127.0.0.1"              # "0.0.0.0", wenn Handy oder Laptop ueber das eigene VPN zugreifen
 port = 8790
 # erlaube = ["10.77.0.0/24"]    # weitere Netze (Tailscale und dieser PC sind immer erlaubt)
-# namen = ["pc.heimnetz"]       # weitere Hostnamen (*.ts.net ist immer erlaubt)
+# alias = "board"               # Name im Heimnetz: http://board.local:8790/ (braucht host "0.0.0.0" und das Heimnetz in
+                                # erlaube); "" = aus. Ueber Tailscale gilt der Rechnername. Mehr im README, "Adresse statt IP"
+# namen = ["pc.heimnetz"]       # weitere Hostnamen (Alias, Rechnername und *.ts.net sind immer erlaubt)
 # schluessel = "langes-zufallswort"   # andere Geraete brauchen einmal den Link .../?k=<schluessel>
 # api_netze = ["100.101.102.103/32"]  # Schnittstelle zusaetzlich fuer diese Geraete (sonst nur dieser PC)
 

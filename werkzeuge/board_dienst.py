@@ -89,6 +89,11 @@ class Einstellungen:
         self.port = int(d.get("port", 8790))
         self.erlaube = [str(x) for x in d.get("erlaube", [])]
         self.namen = [str(x) for x in d.get("namen", [])]
+        try:
+            self.alias = basis.alias_pruefen(d.get("alias", "board"))
+        except ValueError as f:
+            self.alias = ""
+            self.warnungen.append("%s; es gilt kein Alias" % f)
         self.schluessel = str(d.get("schluessel", ""))
         self.api_netze = [str(x) for x in d.get("api_netze", [])]
         self.personen = [str(x) for x in d.get("personen", [])]
@@ -629,14 +634,10 @@ class Dienst(basis.Dienst):
 
     # ------------------------------------------------------------ Zugang
 
-    def ip(self):
-        ip = ipaddress.ip_address(self.client_address[0].split("%")[0])
-        return ip.ipv4_mapped if ip.version == 6 and ip.ipv4_mapped else ip
-
     def erlaubt(self):
         if not super().erlaubt():
             return False
-        if not self.cfg.schluessel or self.ip().is_loopback:
+        if not self.cfg.schluessel or self.dieser_pc():
             return True
         keks = re.search(r"(?:^|;)\s*bm=([^;]+)", self.headers.get("Cookie") or "")
         return bool(keks) and hmac.compare_digest(unquote(keks.group(1)).encode(), self.cfg.schluessel.encode())
@@ -646,7 +647,7 @@ class Dienst(basis.Dienst):
         if not self.erlaubt() or self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
             return False
         ip = self.ip()
-        return ip.is_loopback or any(ip in n for n in self.api_netze if n.version == ip.version)
+        return self.dieser_pc() or any(ip in n for n in self.api_netze if n.version == ip.version)
 
     def antwort(self, status, obj):
         self.senden(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8",
@@ -825,8 +826,7 @@ class Dienst(basis.Dienst):
         return self.senden(200, daten, "text/markdown; charset=utf-8", kopf)
 
     def quelle_schreiben(self):
-        herkunft = self.headers.get("Origin")
-        if not self.erlaubt() or (herkunft and herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower()):
+        if not self.erlaubt() or not self.gleiche_herkunft():
             return self.senden(403, b"verboten\n")
         try:
             laenge = int(self.headers.get("Content-Length") or "-1")
@@ -861,8 +861,7 @@ class Dienst(basis.Dienst):
             return self.quelle_schreiben()
         if not (pfad.startswith("/ordner/") or pfad == "/archiv"):
             return super().do_PUT()
-        herkunft = self.headers.get("Origin")
-        if not self.erlaubt() or (herkunft and herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower()):
+        if not self.erlaubt() or not self.gleiche_herkunft():
             return self.senden(403, b"verboten\n")
         try:
             laenge = int(self.headers.get("Content-Length") or "-1")
@@ -907,8 +906,7 @@ class Dienst(basis.Dienst):
 
     def assistent_neu(self):
         """Aus der Maske: Assistent am zweiten Board neu starten (gleiche Herkunft, Schluessel-Cookie)."""
-        herkunft = self.headers.get("Origin")
-        if not (self.cfg.weiter or self.cfg.quelle) or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
+        if not (self.cfg.weiter or self.cfg.quelle) or not self.erlaubt() or not self.gleiche_herkunft(pflicht=True):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
         if self.cfg.quelle:
             try:
@@ -921,8 +919,7 @@ class Dienst(basis.Dienst):
 
     def sparmodus_setzen(self):
         """Aus der Maske: Sparmodus an/aus. Schreibt nur sparmodus.json (Einstellung [nutzung] sparmodus), sonst nichts."""
-        herkunft = self.headers.get("Origin")
-        if not self.cfg.nutzung_claude or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
+        if not self.cfg.nutzung_claude or not self.erlaubt() or not self.gleiche_herkunft(pflicht=True):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
         try:
             laenge = int(self.headers.get("Content-Length") or "-1")
@@ -939,8 +936,7 @@ class Dienst(basis.Dienst):
 
     def gesehen_melden(self):
         """Aus der Maske (Live-Modus): geoeffnete Karten oder "Alle als gesehen" an das echte Board, das den Stand fuehrt."""
-        herkunft = self.headers.get("Origin")
-        if not self.cfg.quelle or not self.erlaubt() or not herkunft or herkunft.lower() != "http://" + (self.headers.get("Host") or "").lower():
+        if not self.cfg.quelle or not self.erlaubt() or not self.gleiche_herkunft(pflicht=True):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
         try:
             laenge = int(self.headers.get("Content-Length") or "-1")
@@ -1067,7 +1063,7 @@ class Dienst(basis.Dienst):
         return self.auf_karte(daten, lambda e, eintraege: eintraege.remove(e))
 
     def api_anhang_verweis(self, daten):
-        if not self.ip().is_loopback:
+        if not self.dieser_pc():
             return 403, {"ok": False, "fehler": "Dateien vom Dienstrechner nur von dort aus"}
         if not self.cfg.anhaenge:
             return 404, {"ok": False, "fehler": "Anhänge sind ausgeschaltet"}
@@ -1162,7 +1158,7 @@ def starten(c):
         "inbox_name": c.inbox,
         "netze": [ipaddress.ip_network(n, strict=False) for n in basis.STANDARD_NETZE + c.erlaube],
         "api_netze": [ipaddress.ip_network(n, strict=False) for n in c.api_netze],
-        "namen": {n.lower() for n in c.namen}})
+        "namen": {n.lower() for n in c.namen}, "rechner": basis.eigene_namen(c.alias)})
 
     class Server(http.server.ThreadingHTTPServer):
         allow_reuse_address = os.name != "nt"      # Windows liesse sonst einen zweiten Dienst auf denselben Port
@@ -1195,10 +1191,17 @@ def main():
         return
     srv = starten(c)
     print("%s Board-Dienst: http://%s:%d/  Datei: %s" % (time.strftime("%d.%m. %H:%M"), c.host, c.port, c.datei), flush=True)
+    merkbar = basis.adressen_text(c.host, c.port, c.alias, c.erlaube)
+    if merkbar:
+        print(merkbar, flush=True)
+    ansage = basis.im_heimnetz_melden(srv.RequestHandlerClass, c.host, c.port, c.alias, c.erlaube)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        if ansage:
+            ansage.beenden()
 
 
 if __name__ == "__main__":

@@ -54,12 +54,13 @@ Danach im Browser http://127.0.0.1:8790/ öffnen. Die Datei muss es noch nicht g
 | `--port 8800` | anderer Port, wenn 8790 belegt ist |
 | `--host 100.x.y.z` | die VPN-Adresse des PCs, damit das Handy herankommt (das Tailscale-Netz 100.64.0.0/10 ist schon erlaubt) |
 | `--erlaube 10.77.0.0/24` | weiteres Netz erlauben, z. B. WireGuard |
-| `--name mein-pc` | Rechnername, unter dem das Handy den PC aufruft |
+| `--alias aufgaben` | Name im Heimnetz, hier `aufgaben.local` (Standard `board`, `""` = aus), siehe „Adresse statt IP“ |
+| `--name mein-pc` | weiterer Name, unter dem der PC aufgerufen wird (Alias, Rechnername und `*.ts.net` gelten von selbst) |
 | `--inbox` | nimmt Dateien für die KI an (Ordner `inbox` neben der Board-Datei, je höchstens 25 MB, nichts wird überschrieben) |
 
 Anhänge an einzelnen Karten zeigt dieser kleine Dienst nicht. Das geht am PC mit direkt geöffneter Datei. Wer mehr braucht (Anhänge am Handy, mehrere KIs, Archiv über den Dienst), nimmt aus dem Repo `werkzeuge/board_dienst.py` (Python 3.11+) mit einer Einstellungsdatei. Alle Einstellungen sind in `werkzeuge/beispiel.board.toml` erklärt.
 
-Der Dienst braucht nur Python 3.9 oder neuer, keine Pakete. Er liefert ausschließlich die Maske und die eine Datei, nimmt nur Anfragen aus erlaubten Netzen mit passendem Host-Kopf an, schreibt atomar und lehnt Schreibversuche ab, wenn die Datei sich inzwischen geändert hat (ETag/If-Match).
+Der Dienst braucht nur Python 3.9 oder neuer, keine Pakete. Er liefert ausschließlich die Maske und die eine Datei, nimmt nur Anfragen aus erlaubten Netzen mit passendem Host-Kopf an (IP, `localhost`, Alias, Rechnername, `*.ts.net`, `--name`), schreibt atomar und lehnt Schreibversuche ab, wenn die Datei sich inzwischen geändert hat (ETag/If-Match).
 
 ### KI anbinden (optional, Standard aus)
 
@@ -143,6 +144,48 @@ Die Maske lässt alles stehen, was sie nicht versteht: freie Zeilen, fremde Feld
 
 **Wecken.** Steht in der letzten Stand-Zeile einer wartenden Karte `WARTET BIS TT.MM. [HH:MM]` und ist der Zeitpunkt erreicht, holt die Maske sie nach Offen und schreibt darunter `Name TT.MM. HH:MM (Board): Wieder offen, …`. Ohne Datum geschieht das nach 7 Tagen ohne Änderung (Wiedervorlage); Karten einer KI mit `allein:ja` wachen erst mit ihrem `ab:` auf.
 
+### Adresse statt IP
+
+Beim Start nennt der Dienst alle Adressen, unter denen er erreichbar ist. `<rechner>` steht für den Namen des PCs, auf dem er läuft.
+
+| Von wo | Adresse | Was dafür nötig ist |
+|---|---|---|
+| am PC selbst | `http://localhost:8790/` | nichts |
+| im Heimnetz | `http://board.local:8790/` | `--host 0.0.0.0 --erlaube 192.168.1.0/24` (Dein Heimnetz) |
+| über Tailscale | `http://<rechner>:8790/` | `--host 0.0.0.0` oder die Tailscale-Adresse, MagicDNS in Tailscale an (Standard) |
+
+**Im Heimnetz.** Der Dienst meldet den Namen selbst (mDNS), ohne Zusatzpaket und nur, wenn Du das Heimnetz erlaubt hast. Gibt es dort schon ein `board.local`, nimmt er `board-2.local` und schreibt das beim Start hin. Wer zwei Boards betreibt, gibt jedem besser einen eigenen Alias, dann bleibt die Adresse immer gleich. Die Firewall des PCs muss den Port des Dienstes (TCP) und mDNS (UDP 5353) aus dem Heimnetz zulassen. Kennt ein Gerät keine `.local`-Namen (manche ältere Android-Geräte), nimm Rechnername oder IP. Jedes Gerät im erlaubten Netz kann das Board öffnen: `board_lokal.py` kennt keinen Schlüssel, `board_dienst.py` schon (`schluessel`).
+
+**Über Tailscale.** `.local` gibt es dort nicht, dafür kennt Tailscale jeden Rechner beim Namen. Das ist der empfohlene Weg, es ist nichts einzurichten. Soll die Adresse `board` heißen und dient der PC nur dem Board, kannst Du ihn in der Tailscale-Verwaltung umbenennen („Edit machine name“) und den Alias gleich lassen. Bei einem Rechner, dessen Name schon woanders eingetragen ist (Freigaben, Verknüpfungen), lass das.
+
+**Hinter `tailscale serve`.** `tailscale serve --bg 8790` gibt dem Board eine https-Adresse (`https://<rechner>.<tailnet>.ts.net/`), der Dienst bleibt dabei auf `127.0.0.1`. Er erkennt Anfragen, die über einen Proxy kommen, und behandelt sie als das fremde Gerät, das sie sind: Der Schlüssel gilt, und die Schnittstelle für Programme bleibt zu. Nicht nehmen: `tailscale funnel` (öffnet das Board ins Internet, der Dienst lehnt solche Anfragen ab) und `tailscale serve --tcp` (reicht die Verbindung ohne Absender durch; ein Gerät, das sich als `localhost` ausgibt, sähe dann aus wie dieser PC).
+
+Der Schlüssel-Link (`…/?k=<schluessel>`) gilt je Adresse. Wer von der IP auf den Namen wechselt, öffnet ihn dort einmal neu.
+
+<details>
+<summary>Freiwillig und nicht erprobt: ein eigener Name <code>board</code> als Tailscale-Dienst</summary>
+
+Tailscale kann einem Dienst einen eigenen Namen geben (Tailscale Services), unabhängig vom Rechner: `board.<tailnet>.ts.net`. Das ist mehr Aufwand und greift in die Anmeldung des Rechners ein. Diese Anleitung folgt der [Tailscale-Doku](https://tailscale.com/kb/1552/tailscale-services) und ist hier **nicht getestet**.
+
+Vorher wissen:
+
+* Der Rechner braucht ein **Tag** und gehört danach keinem Benutzer mehr. Regeln und Freigaben, die an Deinem Benutzer hängen, gelten für ihn nicht mehr, und per Tailscale SSH kommt er nicht mehr auf Geräte von Benutzern. Sein Schlüssel läuft standardmäßig nicht mehr ab. Nimm keinen Rechner, auf dem noch anderes über Tailscale läuft.
+* Nötig sind Tailscale ab 1.86 und Admin-Rechte im Tailnet.
+* Aus der Doku nicht zu klären: ob Windows als Anbieter geht, ob der kostenlose Tarif reicht, ob der kurze Name `board` ohne den Rest funktioniert, ob der Rechner seinen eigenen Dienst erreicht.
+
+Schritte:
+
+1. In der Tailscale-Verwaltung ein Tag anlegen (etwa `tag:board`) und dem Rechner geben.
+2. Unter „Services“ den Dienst `board` mit Port 443 anlegen.
+3. In den Zugriffsregeln erlauben: `{"src": ["autogroup:member"], "dst": ["svc:board"], "ip": ["443"]}`
+4. Am Rechner: `tailscale serve --service=svc:board --https=443 127.0.0.1:8790`
+5. In der Verwaltung den Rechner als Anbieter des Dienstes freigeben.
+6. Linux-Geräte mit Tailscale 1.93 oder älter brauchen einmal `tailscale set --accept-routes`.
+
+Zurück: `tailscale serve drain svc:board`, dann `tailscale serve clear svc:board`. Das Tag geht weg, wenn Du den Rechner neu mit Deinem Konto anmeldest.
+
+</details>
+
 ## Datenschutz und Sicherheit
 
 * Die Seite ist eine einzige HTML-Datei mit eingebettetem Skript. Keine Fremd-Skripte, keine Schriften aus dem Netz, keine Statistik.
@@ -168,6 +211,7 @@ Ausnahmen bisher: v1 wurde am 25.11.2026 um die optionale Claude-Anbindung ergä
 python werkzeuge/build.py v2          # baut v2/ aus src/ (mit ZIP); freigegebene Version nur mit --nachtrag "Text"
 python test/rundlauf.py               # Formatlogik: Rundlauf, Einrichtung, CRLF, fremde Wörter
 node test/v2.js                       # v2-Formatlogik: Ordnernamen, Archiv, WARTET BIS
+python test/alias.py                  # Alias, board.local, Host-Prüfung, Schlüssel hinter tailscale serve (alles nur auf 127.0.0.1)
 python test/quelle.py                 # Live-Modus gegen ein Attrappen-Board und die Archiv-Einstellungen
 node test/browser.js v2 <bildordner>  # Edge/Chrome headless: Klickwege, Dienst, CSP, Netz, Bildschirmfotos
 node test/start.js <bildordner>       # Startansicht „Neu“, Anker-Links, „‹ Liste“ (390 px und PC, DE und EN)
