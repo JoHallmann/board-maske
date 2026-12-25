@@ -974,6 +974,14 @@
    "until $1"
   ],
   [
+   "Stand ((?:[A-Z][a-z] )?(?:\\d\\d\\.\\d\\d\\. )?\\d\\d:\\d\\d)",
+   "As of $1"
+  ],
+  [
+   "zurückgesetzt ((?:[A-Z][a-z] )?(?:\\d\\d\\.\\d\\d\\. )?\\d\\d:\\d\\d)",
+   "reset $1"
+  ],
+  [
    "Soll jetzt (\\d+) %",
    "Target now $1 %"
   ],

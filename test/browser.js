@@ -1100,7 +1100,26 @@ async function main() {
       await groesse(1280, 800, false);
       schreibe(60);
       const alt = await (await fetch(nUrl + "nutzung")).json();
-      pruefe("Nutzung: Messwert älter als 45 Min gilt als unbekannt", alt.quellen[0].bekannt === false && alt.quellen[0].alter_min >= 60 && alt.quellen[0].alter_min <= 65, JSON.stringify(alt.quellen[0]));
+      const qa = alt.quellen[0];
+      pruefe("Nutzung: Messwert älter als 45 Min bleibt mit Messzeit sichtbar, als alt markiert, ohne Prognose", qa.bekannt === true && qa.alt === true && qa.gemessen === jetztS - 3600 && qa.alter_min >= 60 && qa.alter_min <= 65 && qa.zeilen.map(z => z.prozent).join() === "17,76" && qa.zeilen.every(z => !z.prognose), JSON.stringify(qa));
+      const uhr = (s) => new Date(s * 1000).toTimeString().slice(0, 5);
+      await geh(nUrl); await bis("!document.getElementById('nutzBtn').hidden", 6000);
+      const ak = await ev("document.getElementById('nutzBtn').innerText");
+      pruefe("Nutzung (alt): Knopf zeigt 17 %, 76 % und „Stand“ mit Uhrzeit der Messung, ohne Sollmarker", /17 %/.test(ak) && /76 %/.test(ak) && ak.includes("Stand ") && ak.includes(uhr(jetztS - 3600)) && await ev("[...document.querySelectorAll('#nutzBtn b.soll')].every(m => m.hidden)"), ak);
+      await ev("document.getElementById('nutzbox').hidden && document.getElementById('nutzBtn').click()"); await warte(150);
+      const ab = await ev("document.getElementById('nutzbox').innerText.replace(/\\s+/g, ' ')");
+      pruefe("Nutzung (alt): Panel nennt Stand und Werte, kein Soll, kein „unbekannt“", ab.includes("Stand ") && ab.includes(uhr(jetztS - 3600)) && /17 %/.test(ab) && !/Soll jetzt|unbekannt|Prognose/.test(ab), ab);
+      await foto("pc_nutzung_alt");
+      for (const w of [360, 412]) for (const sp of ["de", "en"]) {
+        await ev("localStorage.setItem('bm.sprache', JSON.stringify('" + sp + "'))"); await groesse(w, 800, true); schreibe(20 * 60); await geh(nUrl); await bis("!document.getElementById('nutzBtn').hidden", 6000);
+        pruefe("Nutzung (alt, " + w + " px " + sp + "): Stand mit Datum passt in den Knopf, Kopf bleibt einzeilig", await ev("(() => { const k = document.getElementById('nutzBtn'), r = k.getBoundingClientRect(), s = k.querySelector('.nmstand'), g = document.createRange(); g.selectNodeContents(s); const b = g.getBoundingClientRect(), m = document.getElementById('menuBtn').getBoundingClientRect(); return /^" + (sp === "de" ? "Stand" : "As of") + " /.test(s.innerText) && b.right <= r.right && b.left >= r.left && r.right <= m.left + 2 && r.height <= 50 && document.documentElement.scrollWidth <= innerWidth; })()"), await ev("(() => { const k = document.getElementById('nutzBtn'), r = k.getBoundingClientRect(); return k.innerText + ' ' + r.width + 'x' + r.height + ' ' + k.title; })()"));
+        await foto("kopf_nutzung_alt_" + w + "_" + sp);
+      }
+      await ev("localStorage.setItem('bm.sprache', JSON.stringify('de'))"); await groesse(1280, 800, false);
+      fs.writeFileSync(stand, JSON.stringify({gemessen_epoch: jetztS - 3 * 3600, five_hour: {prozent: 95, resets_at: jetztS - 3600}, seven_day: {prozent: 40, resets_at: jetztS + 86400}}));
+      await geh(nUrl); await bis("!document.getElementById('nutzBtn').hidden", 6000); await ev("document.getElementById('nutzbox').hidden && document.getElementById('nutzBtn').click()"); await warte(150);
+      const az = await ev("document.getElementById('nutzbox').innerText.replace(/\\s+/g, ' ')");
+      pruefe("Nutzung (alt): zurückgesetztes 5-Std-Fenster zeigt 0 % und „zurückgesetzt“, Woche bleibt 40 %", /5 Std 0 % zurückgesetzt/.test(az) && /Woche 40 %/.test(az), az);
       pruefe("Sparmodus: ohne frischen Messwert (Reset unbekannt) kein Einschalten", await ev("fetch('sparmodus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({an: true, wege: ['modell']})}).then(r => r.status)") === 400);
     }
     nd.kill();

@@ -2649,6 +2649,12 @@
     const d = new Date(bis * 1000), jetzt = new Date(), gleich = d.toDateString() === jetzt.toDateString();
     return "bis " + (gleich ? "" : ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getDay()] + " " + zwei(d.getDate()) + "." + zwei(d.getMonth() + 1) + ". ") + zwei(d.getHours()) + ":" + zwei(d.getMinutes());
   }
+  // Uhrzeit der Messung: "Stand 08:11", an einem anderen Tag mit Datum
+  function nutzStand(q, kurz) {
+    const t = nutzZeit(q.gemessen).replace(/^bis /, "");
+    return "Stand " + (kurz ? t.replace(/^[A-Z][a-z] /, "") : t);
+  }
+  function nutzBis(z, jetzt) { return z.bis && z.bis <= jetzt ? "zurückgesetzt " + nutzZeit(z.bis).replace(/^bis /, "") : nutzZeit(z.bis); }
   // Sollmarker: Wo die Nutzung jetzt stehen dürfte, wenn sie gleichmäßig genau bis zum Reset reicht (linear über das Fenster).
   function nutzFenster(z) {
     if (!z.bis) return null;
@@ -2657,7 +2663,7 @@
     return dauer > 0 ? {start: z.bis - dauer, ende: z.bis} : null;
   }
   function nutzSoll(f, jetzt) { return f ? Math.max(0, Math.min(100, Math.round(100 * (jetzt - f.start) / (f.ende - f.start)))) : null; }
-  function nutzGueltig(z, jetzt) { return z.bis && z.bis > jetzt; }
+  function nutzGueltig(z, jetzt, q) { return z.bis && z.bis > jetzt && !q.alt; }   // alter Messwert: kein Vergleich mit dem Soll von jetzt
   function nutzStufe(z, soll) { return z.prozent >= 90 || z.voll ? "voll" : soll != null && z.prozent > soll + 3 ? "hoch" : ""; }
   function sollMarke(f, jetzt) {
     const m = el("b", {class: "soll", "aria-hidden": "true"});
@@ -2682,10 +2688,11 @@
     if (!d || !d.quellen || !d.quellen.length) { box.hidden = true; knopf.hidden = true; return; }
     box.replaceChildren(el("div", {class: "navtitel", text: "Nutzung"}), ...d.quellen.map(q => el("div", {class: "nutzq"},
       el("span", {class: "nutzname", translate: "no", text: q.name}),
-      q.bekannt ? q.zeilen.map(z => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
+      q.bekannt && q.gemessen ? el("div", {class: "nutzstand" + (q.alt ? " alt" : ""), text: nutzStand(q)}) : null,
+      q.bekannt ? q.zeilen.map(z => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt, q) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
         return el("div", {class: "nutzz" + (st ? " " + st : "")},
           el("span", {class: "nutzl", text: z.label}), nutzBalken(z, soll == null ? null : f, jetzt, "nutzbalken"),
-          el("span", {class: "nutzp", text: z.prozent + " %"}), el("span", {class: "nutzb", text: z.text ? z.text + (z.bis ? ", " + nutzZeit(z.bis) : "") : nutzZeit(z.bis)}),
+          el("span", {class: "nutzp", text: z.prozent + " %"}), el("span", {class: "nutzb", text: z.text ? z.text + (z.bis ? ", " + nutzZeit(z.bis) : "") : nutzBis(z, jetzt)}),
           sollText(z, soll) ? el("span", {class: "nutzb"}, sollText(z, soll)) : null,
           z.prognose ? el("span", {class: "nutzb nutzprog" + (z.voll ? " knapp" : ""), text: z.voll ? "voll ca. " + nutzZeit(z.voll).replace(/^bis /, "") : z.prognose}) : null); })
         : el("div", {class: "nutzz unbekannt"}, el("span", {class: "nutzp", text: "unbekannt"}),
@@ -2698,17 +2705,17 @@
   function nutzKnopf(d, jetzt) {
     const k = $("nutzBtn"), sp = d.sparmodus || {an: false};
     const claude = d.quellen.find(q => q.bekannt && q.zeilen.length && q.name === "Claude") || d.quellen.find(q => q.bekannt && q.zeilen.length);
-    const alle = d.quellen.filter(q => q.bekannt).flatMap(q => q.zeilen);
     let schlimm = "";
-    for (const z of alle) { const st = nutzStufe(z, nutzGueltig(z, jetzt) ? nutzSoll(nutzFenster(z), jetzt) : null); if (st === "voll" || (st === "hoch" && !schlimm)) schlimm = st; }
-    k.className = "nutzbtn" + (schlimm ? " " + schlimm : "") + (sp.an ? " spar" : "") + (nutzOffen ? " offen" : "");
+    for (const q of d.quellen.filter(q => q.bekannt)) for (const z of q.zeilen) { const st = nutzStufe(z, nutzGueltig(z, jetzt, q) ? nutzSoll(nutzFenster(z), jetzt) : null); if (st === "voll" || (st === "hoch" && !schlimm)) schlimm = st; }
+    k.className = "nutzbtn" + (schlimm ? " " + schlimm : "") + (sp.an ? " spar" : "") + (claude && claude.alt ? " alt" : "") + (nutzOffen ? " offen" : "");
     k.setAttribute("aria-expanded", nutzOffen ? "true" : "false");
     const teile = [];
     if (sp.an) teile.push("Sparmodus ist an bis " + nutzZeit(sp.bis).replace(/^bis /, "") + ": " + sp.wege.map(w => SPAR_NAMEN[w]).join(", "));
-    const zeilen = claude ? claude.zeilen.filter(z => nutzGueltig(z, jetzt) || z.prozent >= 0) : [];
-    const rows = claude ? zeilen.map(z => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
+    const zeilen = claude ? claude.zeilen.filter(z => z.prozent >= 0) : [];
+    const rows = claude ? zeilen.map(z => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt, claude) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
       teile.push((claude.name || "") + " " + z.label + ": " + z.prozent + " %" + (soll != null ? ", Soll jetzt " + soll + " %" : ""));
       return el("span", {class: "nm" + (st ? " " + st : "")}, el("span", {class: "nml", text: z.label}), nutzBalken(z, soll == null ? null : f, jetzt, "nmb"), el("span", {class: "nmp", text: z.prozent + " %"})); }) : [];
+    if (rows.length && claude.alt) { rows.push(el("span", {class: "nmstand", text: nutzStand(claude, true)})); teile.push(nutzStand(claude)); }
     k.replaceChildren(...(sp.an ? [el("span", {class: "nsp", text: "⚡"})] : []), rows.length ? el("span", {class: "nmrows"}, rows) : el("span", {class: "nml", text: "Nutzung"}));
     k.title = (teile.length ? teile.join("\n") + "\n" : "") + "Antippen: Nutzung und Sparmodus";
     k.hidden = false;
