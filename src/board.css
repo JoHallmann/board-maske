@@ -623,6 +623,8 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .nutzung { padding-top: 10px; min-width: 0; box-sizing: border-box; padding-right: 4px; }
 .nutzq { margin-top: 6px; font-size: 12.5px; color: var(--leise); }
 .nutzname { font-weight: 600; color: var(--text); display: block; margin-bottom: 2px; }
+.nutzstand { font-size: 11.5px; margin: -2px 0 2px; }
+.nutzstand.alt { color: var(--text); font-weight: 600; }
 .nutzz { display: grid; grid-template-columns: 3.3em minmax(0, 1fr) auto; column-gap: 8px; align-items: center; line-height: 1.5; }
 .nutzz .nutzb { grid-column: 2 / 4; font-size: 11.5px; margin: -2px 0 3px; }
 .nutzbalken { position: relative; height: 6px; border-radius: 3px; background: var(--chip); }
@@ -649,6 +651,9 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .nm .nmp { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
 .nmb { position: relative; height: 6px; border-radius: 3px; background: var(--chip); }
 .nmb i { display: block; height: 100%; background: var(--akzent); opacity: .75; border-radius: 3px; }
+.nutzbtn.alt { padding-top: 2px; padding-bottom: 2px; }   /* dritte Zeile "Stand", ohne den Kopf höher zu machen */
+.nutzbtn.alt .nmrows { gap: 2px; }
+.nmstand { font-size: 10.5px; line-height: 1; white-space: nowrap; color: var(--text); }
 .nm.hoch .nmb i { background: var(--gelb); opacity: 1; }
 .nm.voll .nmb i { background: var(--rot); opacity: 1; }
 /* Ganz schmale Handys: Zahlen vor Balken, sonst ragt die Anzeige ueber den Knopf daneben */

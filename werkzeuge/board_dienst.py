@@ -204,17 +204,17 @@ APIFY_PAUSE_S = 600
 
 
 def nutzung_claude(datei, jetzt=None):
-    """Zwei Fenster aus ratelimit_stand.json. Messwert aelter als 45 Min: unbekannt; Fenster nach dem Ruecksetzen: 0 Prozent."""
+    """Zwei Fenster aus ratelimit_stand.json. Fenster nach dem Ruecksetzen: 0 Prozent.
+    Messwert aelter als 45 Min: bleibt sichtbar, aber alt=True (die Maske zeigt die Uhrzeit der Messung, kein Soll, keine Prognose)."""
     jetzt = jetzt or time.time()
-    q = {"name": "Claude", "bekannt": False, "zeilen": [], "alter_min": None}
+    q = {"name": "Claude", "bekannt": False, "zeilen": [], "alter_min": None, "gemessen": None, "alt": False}
     try:
         d = json.loads(Path(datei).read_text(encoding="utf-8"))
-        alter = (jetzt - float(d["gemessen_epoch"])) / 60
+        gemessen = int(d["gemessen_epoch"])
+        alter = (jetzt - gemessen) / 60
     except (OSError, ValueError, KeyError, TypeError):
         return q
-    q["alter_min"] = round(alter)
-    if alter > CLAUDE_MAX_ALTER_MIN:
-        return q
+    q.update(alter_min=round(alter), gemessen=gemessen, alt=alter > CLAUDE_MAX_ALTER_MIN)
     for schluessel, label in (("five_hour", "5 Std"), ("seven_day", "Woche")):
         w = d.get(schluessel)
         if not isinstance(w, dict) or w.get("prozent") is None:
@@ -328,7 +328,7 @@ def sparmodus_schreiben(c, daten, jetzt=None):
         q = nutzung_claude(c.nutzung_claude) if c.nutzung_claude else {"zeilen": []}
         z = {"5h": "5 Std", "woche": "Woche"}.get(daten.get("bis", "5h"))
         bis = next((t["bis"] for t in q["zeilen"] if t["label"] == z and t.get("bis")), None)
-        if not q.get("bekannt") or not bis or bis <= jetzt:
+        if not q.get("bekannt") or q["alt"] or not bis or bis <= jetzt:
             raise ValueError("Reset-Zeit unbekannt (kein frischer Messwert)")
         neu = {"an": True, "wege": wege, "bis": int(bis), "bis_text": time.strftime("%d.%m. %H:%M", time.localtime(bis)),
                "seit": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(jetzt))}
@@ -343,7 +343,7 @@ def nutzung_stand(c):
     quellen = []
     if c.nutzung_claude:
         q = nutzung_claude(c.nutzung_claude)
-        if q["bekannt"]:
+        if q["bekannt"] and not q["alt"]:
             verlauf_merken(c)
             try:
                 verlauf = json.loads(c.nutzung_verlauf.read_text(encoding="utf-8"))
