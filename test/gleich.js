@@ -38,7 +38,7 @@ const KARTEN = [
   ["aaa111", "Angebot für den Zaun", "Anna", "Offen", "BRAUCHT ANNA: Zaun beim Händler bestellen? Empfehlung: ja, das Angebot gilt bis Freitag."],
   ["bbb222", "Drei Punkte zum Fest", "Anna", "Offen", "BRAUCHT ANNA: Fest, zwei Punkte. Antwort etwa: E1 ja, E2 a\nE1 Zelt mieten? (ja, Regen ist möglich)\nE2 Musik: a Band; b Liste vom Handy (a, die Band hat Zeit)"],
   ["ccc333", "Regal aufbauen", "Anna", "Offen", ""],
-  ["ddd444", "Fotos sortieren", "Ben", "Offen", ""],
+  ["ddd444", "Fotos sortieren", "Ben", "Offen", "Entwurf liegt bereit (mailto:eva@example.org?subject=Fotos%20vom%20Fest&body=Hallo%20Eva), danach [Eva fragen](mailto:eva@example.org)."],
   ["eee555", "Altes Fahrrad verkauft", "Anna", "Erledigt", ""]];
 const heute = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const STAND = {eintraege: KARTEN.map(([id, text, wer, status, notiz]) => ({id, text, projekt: "haus", wer: wer.toLowerCase(), allein: false, ab: "", frist: "", seit: heute,
@@ -117,6 +117,10 @@ async function main() {
         if (id === "eee555") pruefe(n + " " + w + " " + sp + ": geschlossene Karte hat „Bearbeiten“ genau einmal", (await ev("[...document.querySelectorAll('.panel button')].filter(x => /^(Bearbeiten|Edit)$/.test(x.textContent)).length")) === 1);
         await ev("(document.querySelector('#ebene .zurueckb') || document.querySelector('#ebene .zu-btn')).click()"); await warte(900);
       }
+      await ev("document.querySelectorAll('#spalten details').forEach(d => { d.open = true; }); document.querySelector('.karte[data-id=\"ddd444\"]').click()"); await warte(500);
+      const mails = await ev("JSON.stringify([...document.querySelectorAll('.panel a[href^=\"mailto:\"]')].map(a => [a.textContent, a.getAttribute('href'), a.target]))");
+      pruefe(n + " " + w + " " + sp + ": Mail-Links in der Notiz öffnen das Mailprogramm", mails === JSON.stringify([[sp === "en" ? "✉ Open mail" : "✉ Mail öffnen", "mailto:eva@example.org?subject=Fotos%20vom%20Fest&body=Hallo%20Eva", ""], ["Eva fragen", "mailto:eva@example.org", ""]]), mails);
+      await ev("(document.querySelector('#ebene .zurueckb') || document.querySelector('#ebene .zu-btn')).click()"); await warte(900);
       await ev("document.getElementById('menuBtn').click()"); await warte(200);
       v.Menue = (await nimm("#menu button")).replace(/ \| (Assistent neustarten|Restart assistant)/, "");   // braucht einen Dienst, der eine KI-Sitzung starten kann
     }

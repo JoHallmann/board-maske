@@ -776,6 +776,7 @@
     if (kartenDa(id)) { detail(id); return; }
     archivSuchen(id).catch(fehler);
   }
+  const mailA = (url, text) => '<a class="lnk" href="' + url + '">' + text + "</a>";   // öffnet das Mailprogramm, ohne leeren Reiter
   function mdInline(s) {
     const ph = [], halte = (h) => "\u0000" + (ph.push(h) - 1) + "\u0000";
     let t = esc(String(s).replace(/\u0000/g, ""));
@@ -784,11 +785,16 @@
     t = t.replace(WIKI_RE, (m, n, a) => halte(wikiA(n, a || n)));
     t = t.replace(/!?\[([^\]]+)\]\(([^)\s]+)\)/g, (m, txt, url) => {
       if (/^https?:/i.test(url)) return halte('<a class="lnk" href="' + url + '" target="_blank" rel="noopener noreferrer">' + txt + "</a>");
+      if (/^mailto:/i.test(url)) return halte(mailA(url, txt));
       let ziel = url; try { ziel = decodeURIComponent(url); } catch (e) { ziel = url; }
       if (/\.md$/i.test(ziel)) return halte(wikiA(ziel.split("/").pop().replace(/\.md$/i, ""), txt));
       return txt;
     });
     t = t.replace(/\bhttps?:\/\/[^\s<>"\u0000]+[^\s<>".,;:!?)\]\u0000]/g, u => halte('<a class="lnk" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"));
+    t = t.replace(/(^|[\s(]|&lt;|&quot;)(mailto:(?:(?!&lt;|&gt;|&quot;)[^\s\u0000])+)/gi, (m, vor, u) => {
+      const rest = u.match(/(?:&#39;|[.,:!?)\]])*$/)[0];     // Satzzeichen am Ende gehören zum Text, nicht zur Adresse
+      return vor + halte(mailA(u.slice(0, u.length - rest.length), esc(ueb("✉ Mail öffnen")))) + rest;
+    });
     t = t.replace(KID_RE, (m, vor, ka, bar) => { const id = ka || bar; return !id || (!ka && !kartenDa(id)) ? m : vor + halte(kidA(id, "^" + id)); });
     t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<b>$1</b>").replace(/~~([^~]+)~~/g, "<s>$1</s>");
     t = t.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![*\w])/g, "$1<i>$2</i>").replace(/(^|[^_\w])_([^_\s][^_]*?)_(?![_\w])/g, "$1<i>$2</i>");
