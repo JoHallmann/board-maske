@@ -77,3 +77,11 @@ waechter = false                # Arbeitssitzungen melden sich ueber waechter_da
 # [bild]
 # skript = "C:/Pfad/zum/bild_skript.py"
 # sitzung_projekte = ["geheimprojekt"]
+
+# Optional: Anzeige, wie voll die Nutzungsgrenzen der KIs sind (Knopf oben). Nur was hier steht, wird gezeigt.
+# claude: JSON-Datei {"gemessen_epoch": ..., "five_hour": {"prozent": ..., "resets_at": ...}, "seven_day": {...}},
+#         z. B. von der Statuszeile von Claude Code geschrieben.
+# codex:  Ordner der Codex-Sitzungen. Gelesen werden daraus nur Zeitstempel und rate_limits, keine Inhalte.
+# [nutzung]
+# claude = "C:/Pfad/zu/ratelimit_stand.json"
+# codex = "~/.codex/sessions"
