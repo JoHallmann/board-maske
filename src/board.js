@@ -2759,7 +2759,7 @@
     return dauer > 0 ? {start: z.bis - dauer, ende: z.bis} : null;
   }
   function nutzSoll(f, jetzt) { return f ? Math.max(0, Math.min(100, Math.round(100 * (jetzt - f.start) / (f.ende - f.start)))) : null; }
-  function nutzGueltig(z, jetzt, q) { return z.bis && z.bis > jetzt && !q.alt; }   // alter Messwert: kein Vergleich mit dem Soll von jetzt
+  function nutzGueltig(z, jetzt, q) { return z.bis && z.bis > jetzt && (!q.alt || q.soll); }   // alter Messwert: kein Vergleich mit dem Soll von jetzt (außer die Quelle misst nur beim Benutzen: soll)
   function nutzStufe(z, soll) { return z.prozent >= 90 || z.voll ? "voll" : soll != null && z.prozent > soll + 3 ? "hoch" : ""; }
   function sollMarke(f, jetzt) {
     const m = el("b", {class: "soll", "aria-hidden": "true"});
@@ -2798,21 +2798,36 @@
     nutzKnopf(d, jetzt);
   }
   // Knopf oben zwischen Name und Menü: je Claude-Fenster ein Mini-Balken mit Sollmarker, bei Sparmodus ein ⚡ davor.
+  // Gibt es auch Codex-Werte, stehen Claude und Codex als zwei beschriftete Spalten nebeneinander.
   function nutzKnopf(d, jetzt) {
     const k = $("nutzBtn"), sp = d.sparmodus || {an: false};
-    const claude = d.quellen.find(q => q.bekannt && q.zeilen.length && q.name === "Claude") || d.quellen.find(q => q.bekannt && q.zeilen.length);
+    const codex = d.quellen.find(q => q.bekannt && q.zeilen.length && q.name === "Codex");
+    const claude = d.quellen.find(q => q.bekannt && q.zeilen.length && q.name === "Claude") || (codex ? undefined : d.quellen.find(q => q.bekannt && q.zeilen.length));
     let schlimm = "";
     for (const q of d.quellen.filter(q => q.bekannt)) for (const z of q.zeilen) { const st = nutzStufe(z, nutzGueltig(z, jetzt, q) ? nutzSoll(nutzFenster(z), jetzt) : null); if (st === "voll" || (st === "hoch" && !schlimm)) schlimm = st; }
-    k.className = "nutzbtn" + (schlimm ? " " + schlimm : "") + (sp.an ? " spar" : "") + (claude && claude.alt ? " alt" : "") + (nutzOffen ? " offen" : "");
+    k.className = "nutzbtn" + (schlimm ? " " + schlimm : "") + (sp.an ? " spar" : "") + (codex ? " zwei" : claude && claude.alt ? " alt" : "") + (nutzOffen ? " offen" : "");
     k.setAttribute("aria-expanded", nutzOffen ? "true" : "false");
     const teile = [];
     if (sp.an) teile.push("Sparmodus ist an bis " + nutzZeit(sp.bis).replace(/^bis /, "") + ": " + sp.wege.map(w => SPAR_NAMEN[w]).join(", "));
-    const zeilen = claude ? claude.zeilen.filter(z => z.prozent >= 0) : [];
-    const rows = claude ? zeilen.map(z => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt, claude) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
-      teile.push((claude.name || "") + " " + z.label + ": " + z.prozent + " %" + (soll != null ? ", Soll jetzt " + soll + " %" : ""));
-      return el("span", {class: "nm" + (st ? " " + st : "")}, el("span", {class: "nml", text: z.label}), nutzBalken(z, soll == null ? null : f, jetzt, "nmb"), el("span", {class: "nmp", text: z.prozent + " %"})); }) : [];
-    if (rows.length && claude.alt) { rows.push(el("span", {class: "nmstand", text: nutzStand(claude, true)})); teile.push(nutzStand(claude)); }
-    k.replaceChildren(...(sp.an ? [el("span", {class: "nsp", text: "⚡"})] : []), rows.length ? el("span", {class: "nmrows"}, rows) : el("span", {class: "nml", text: "Nutzung"}));
+    const zelle = (q, z, klasse) => { const f = nutzFenster(z), soll = nutzGueltig(z, jetzt, q) ? nutzSoll(f, jetzt) : null, st = nutzStufe(z, soll);
+      teile.push((q.name || "") + " " + z.label + ": " + z.prozent + " %" + (soll != null ? ", Soll jetzt " + soll + " %" : ""));
+      return el("span", {class: klasse + (st ? " " + st : "")}, klasse === "nm" ? el("span", {class: "nml", text: z.label}) : null,
+        nutzBalken(z, soll == null ? null : f, jetzt, "nmb"), el("span", {class: "nmp", text: z.prozent + " %"})); };
+    let inhalt = null;
+    if (codex) {
+      const spalten = [claude, codex].filter(Boolean);
+      // Spaltenkopf: Name, bei altem Wert die Uhrzeit (an einem anderen Tag das Datum) der Messung
+      const kopf = q => el("span", {class: "nmkopf" + (q.alt ? " alt" : ""), translate: "no", text: q.name + (q.alt ? " " + nutzStand(q, true).replace(/^Stand /, "").replace(/ \d\d:\d\d$/, "") : "")});
+      inhalt = el("span", {class: "nmgrid" + (spalten.length > 1 ? "" : " eins")}, el("span", {}), spalten.map(kopf),
+        [["5 Std", "5h"], ["Woche", "Wo"]].map(([label, kurz]) => [el("span", {class: "nml", text: kurz}),
+          spalten.map(q => { const z = q.zeilen.find(x => x.label === label); return z ? zelle(q, z, "nm zelle") : el("span", {class: "nm zelle leer", text: "–"}); })]));
+      for (const q of spalten) if (q.alt) teile.push(q.name + " " + nutzStand(q));
+    } else {
+      const rows = claude ? claude.zeilen.filter(z => z.prozent >= 0).map(z => zelle(claude, z, "nm")) : [];
+      if (rows.length && claude.alt) { rows.push(el("span", {class: "nmstand", text: nutzStand(claude, true)})); teile.push(nutzStand(claude)); }
+      if (rows.length) inhalt = el("span", {class: "nmrows"}, rows);
+    }
+    k.replaceChildren(...(sp.an ? [el("span", {class: "nsp", text: "⚡"})] : []), inhalt || el("span", {class: "nml", text: "Nutzung"}));
     k.title = (teile.length ? teile.join("\n") + "\n" : "") + "Antippen: Nutzung und Sparmodus";
     k.hidden = false;
   }

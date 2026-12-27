@@ -1126,6 +1126,77 @@ async function main() {
     nd.kill();
   }
 
+  // ---------------- Codex als zweite Quelle ([nutzung] codex = Ordner der Sitzungsdateien): nur Anzeige
+  {
+    const jetztS = Math.floor(Date.now() / 1000), dir = path.join(TMP, "codex_n"), tag = path.join(dir, "2026", "12", "27"), PORT_C = 8808;
+    const stand = path.join(dir, "claude.json"), SPAR = path.join(dir, "spar.json"), ZUST = path.join(dir, "zustand"), fw = (p) => p.replace(/\\/g, "/");
+    fs.mkdirSync(tag, {recursive: true});
+    const claude = () => fs.writeFileSync(stand, JSON.stringify({gemessen_epoch: Math.floor(Date.now() / 1000) - 60, five_hour: {prozent: 3, resets_at: jetztS + 3 * 3600}, seven_day: {prozent: 23, resets_at: jetztS + 2 * 86400}}));
+    const zeile = (vorS, p5, pw, r5, rw, id = "codex") => JSON.stringify({timestamp: new Date((jetztS - vorS) * 1000).toISOString(), type: "event_msg", payload: {type: "token_count", rate_limits: {limit_id: id,
+      primary: {used_percent: p5, window_minutes: 300, resets_at: r5}, secondary: {used_percent: pw, window_minutes: 10080, resets_at: rw}}}}) + "\n";
+    const inhalt = JSON.stringify({type: "response_item", payload: {content: "GEHEIMINHALT steht neben \"rate_limits\""}}) + "\n";
+    const codex = (vorS, p5, r5 = jetztS + 4 * 3600) => fs.writeFileSync(path.join(tag, "rollout-a.jsonl"), inhalt + zeile(vorS + 100, 1, 1, r5, jetztS + 6 * 86400) + zeile(vorS, p5, 10, r5, jetztS + 6 * 86400) + zeile(vorS - 5, 88, 88, r5, r5, "anderes_limit"));
+    claude(); codex(60, 62);
+    fs.writeFileSync(path.join(tag, "rollout-b.jsonl"), inhalt);      // neuere Datei ohne Messwert: die ältere zählt
+    const starte = async (name, port, ordner) => {
+      const toml = path.join(dir, name + ".toml");
+      fs.writeFileSync(toml, ['datei = "' + fw(BOARD) + '"', "port = " + port, 'personen = ["Anna"]', 'zustand = "' + fw(ZUST) + '"',
+        "[nutzung]", 'claude = "' + fw(stand) + '"', 'codex = "' + fw(ordner) + '"', 'sparmodus = "' + fw(SPAR) + '"', ""].join("\n"));
+      const d = spawn("python", [path.join(WURZEL, "werkzeuge", "board_dienst.py"), "--einstellungen", toml], {stdio: "ignore"});
+      for (let i = 0; i < 50; i++) { await warte(200); try { if ((await fetch("http://127.0.0.1:" + port + "/nutzung")).ok) break; } catch (e) { /* noch nicht */ } }
+      return d;
+    };
+    const cd = await starte("mit", PORT_C, dir), cUrl = "http://127.0.0.1:" + PORT_C + "/";
+    const lies = async () => (await fetch(cUrl + "nutzung")).text();
+    let t = await lies(), q = JSON.parse(t).quellen;
+    pruefe("Codex: Dienst liefert Claude und Codex, jüngster Messwert, keine Sitzungsinhalte", q.map(x => x.name).join() === "Claude,Codex" && q[1].zeilen.map(z => z.label + " " + z.prozent).join() === "5 Std 62,Woche 10" && q[1].gemessen === jetztS - 60 && !/GEHEIM/.test(t), t);
+    const passt = () => ev("(() => { const k = document.getElementById('nutzBtn'), r = k.getBoundingClientRect(), m = document.getElementById('menuBtn').getBoundingClientRect(), ti = document.getElementById('titel').getBoundingClientRect(); return b() && (innerWidth >= 600 || (r.right <= m.left + 2 && r.left >= ti.right - 2)) && r.height <= 50 && document.documentElement.scrollWidth <= innerWidth; function b() { return [...k.querySelectorAll('.nmkopf, .nmp, .nml, .nsp')].every(x => { const g = document.createRange(); g.selectNodeContents(x); const c = g.getBoundingClientRect(); return c.right <= r.right && c.left >= r.left && x.scrollWidth <= x.clientWidth + 1; }); } })()");
+    const masse = () => ev("(() => { const k = document.getElementById('nutzBtn'), r = k.getBoundingClientRect(); return r.width + 'x' + r.height + ' ' + [...k.querySelectorAll('.nmkopf, .nmb')].map(x => x.textContent + '=' + Math.round(x.getBoundingClientRect().width) + '/' + x.scrollWidth).join(' '); })()");
+    const zeige = async (w, h, sp = "de") => { await ev("localStorage.setItem('bm.sprache', JSON.stringify('" + sp + "'))"); await groesse(w, h, w < 600); await geh(cUrl); await bis("!document.getElementById('nutzBtn').hidden", 6000); };
+    await ev("location.href = '" + cUrl + "'"); await warte(600);
+    await zeige(1280, 800);
+    pruefe("Codex (PC): Knopf mit beschrifteten Spalten Claude und Codex, vier Balken mit Sollmarker", await ev("(() => { const k = document.getElementById('nutzBtn'); return [...k.querySelectorAll('.nmkopf')].map(x => x.textContent).join() === 'Claude,Codex' && k.querySelectorAll('.nmb b.soll:not([hidden])').length === 4 && /3 %[\\s\\S]*62 %[\\s\\S]*23 %[\\s\\S]*10 %/.test(k.innerText); })()"), await ev("document.getElementById('nutzBtn').innerText"));
+    await ev("document.getElementById('nutzbox').hidden && document.getElementById('nutzBtn').click()"); await warte(150);
+    const pn = await ev("document.getElementById('nutzbox').innerText.replace(/\\s+/g, ' ')");
+    pruefe("Codex (PC): eigene Gruppe im Panel mit Stand, Werten, Soll und Rücksetzzeit", /Codex Stand \d\d:\d\d 5 Std 62 % bis .*Soll jetzt 20 % · 42 % über Soll.*Woche 10 % bis .*Soll jetzt 14 %/.test(pn), pn);
+    await foto("codex_pc");
+    for (const w of [360, 412]) for (const sp of ["de", "en"]) {
+      await zeige(w, 800, sp);
+      pruefe("Codex (" + w + " px " + sp + "): Knopf bleibt in der Kopfzeile, nichts abgeschnitten", await passt(), await masse());
+      await foto("codex_kopf_" + w + "_" + sp);
+    }
+    await zeige(412, 800); await ev("document.getElementById('nutzbox').hidden && document.getElementById('nutzBtn').click()"); await warte(300);
+    await foto("codex_handy_panel");
+    await farbe(true); await zeige(412, 800); await foto("codex_handy_dunkel"); await farbe(false);
+    codex(3 * 3600, 62);
+    t = await lies(); q = JSON.parse(t).quellen;
+    pruefe("Codex (alt): Wert bleibt mit Messzeit stehen, Claude bleibt frisch", q[1].alt === true && q[1].zeilen[0].prozent === 62 && q[1].gemessen === jetztS - 3 * 3600 && q[0].alt === false, t);
+    const uhr = new Date((jetztS - 3 * 3600) * 1000);
+    for (const w of [360, 412, 1280]) {
+      await zeige(w, 800);
+      const kopf = await ev("[...document.querySelectorAll('#nutzBtn .nmkopf')].map(x => x.textContent).join('|')");
+      const soll = uhr.toDateString() === new Date().toDateString() ? uhr.toTimeString().slice(0, 5) : String(uhr.getDate()).padStart(2, "0") + "." + String(uhr.getMonth() + 1).padStart(2, "0") + ".";
+      pruefe("Codex (alt, " + w + " px): Spaltenkopf nennt die Messzeit, Sollmarker bleibt, alles passt", kopf === "Claude|Codex " + soll && await ev("document.querySelectorAll('#nutzBtn .nmb b.soll:not([hidden])').length === 4") && await passt(), kopf + " " + await masse());
+      if (w === 412) await foto("codex_handy_alt");
+    }
+    codex(6 * 3600, 95, jetztS - 3600);
+    q = JSON.parse(await lies()).quellen;
+    pruefe("Codex: nach dem Rücksetzen 0 %", q[1].zeilen[0].prozent === 0 && q[1].zeilen[1].prozent === 10, JSON.stringify(q[1]));
+    codex(60, 99);
+    await lies();
+    const sp = await fetch(cUrl + "sparmodus", {method: "POST", headers: {Origin: cUrl.slice(0, -1), "Content-Type": "application/json"}, body: JSON.stringify({an: true, wege: ["modell"]})});
+    const spd = fs.existsSync(SPAR) ? JSON.parse(fs.readFileSync(SPAR, "utf8")) : {};
+    const verlauf = JSON.parse(fs.readFileSync(path.join(ZUST, "nutzung_verlauf.json"), "utf8"));
+    pruefe("Codex: fließt nicht in Sparmodus und Verlauf ein", sp.status === 200 && spd.bis === jetztS + 3 * 3600 && verlauf.every(v => v[1] === 3 && v[3] === 23), sp.status + " " + JSON.stringify([spd, verlauf]));
+    cd.kill();
+    fs.rmSync(SPAR, {force: true});
+    const od = await starte("ohne", PORT_C + 1, path.join(dir, "gibt_es_nicht"));
+    const o = JSON.parse(await (await fetch("http://127.0.0.1:" + (PORT_C + 1) + "/nutzung")).text());
+    await groesse(1280, 800, false); await geh("http://127.0.0.1:" + (PORT_C + 1) + "/"); await bis("!document.getElementById('nutzBtn').hidden", 6000);
+    pruefe("Codex: ohne Quelle keine Codex-Gruppe, Claude-Anzeige wie bisher", o.quellen.map(x => x.name).join() === "Claude" && await ev("(() => { const k = document.getElementById('nutzBtn'); return !k.querySelector('.nmgrid') && k.querySelectorAll('.nm').length === 2 && !/Codex/.test(document.getElementById('nutzbox').textContent); })()"));
+    od.kill();
+  }
+
   await cdp("Browser.close").catch(() => {});
   dienst.kill();
   ohneInbox.kill();

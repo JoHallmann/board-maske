@@ -117,6 +117,7 @@ class Einstellungen:
         n = d.get("nutzung", {})
         self.nutzung_claude = p(n["claude"]) if n.get("claude") else None            # ratelimit_stand.json (Statuszeile von Claude Code)
         self.nutzung_apify = p(n["apify_schluessel"]) if n.get("apify_schluessel") else None   # Datei mit dem Apify-Schluessel (nur lesend genutzt)
+        self.nutzung_codex = p(n["codex"]) if n.get("codex") else None               # Ordner der Codex-Sitzungen (nur rate_limits wird gelesen)
         # Sparmodus: nur diese Datei wird geschrieben (an, wege, bis); wer sie liest (Starter, Board-Lauf), richtet sich danach.
         self.sparmodus_datei = p(n.get("sparmodus") or self.zustand / "sparmodus.json")
         self.nutzung_verlauf = self.zustand / "nutzung_verlauf.json"
@@ -348,6 +349,67 @@ def sparmodus_schreiben(c, daten, jetzt=None):
     return sparmodus_lesen(c, jetzt)
 
 
+_CODEX = {}   # Sitzungsdatei -> (Aenderungszeit, Groesse, letzter Messwert)
+
+
+def codex_messung(datei):
+    """Letzter Stand einer Codex-Sitzungsdatei: (Zeitpunkt, rate_limits) oder None.
+    Gelesen werden nur Zeitstempel und das Feld payload.rate_limits, nie Inhalte der Sitzung."""
+    treffer = None
+    try:
+        with open(datei, "rb") as f:
+            for roh in f:
+                if b'"rate_limits"' not in roh:
+                    continue
+                try:
+                    z = json.loads(roh)
+                    rl = z["payload"]["rate_limits"]
+                    if rl.get("limit_id", "codex") != "codex" or not (rl.get("primary") or rl.get("secondary")):
+                        continue
+                    treffer = (int(datetime.fromisoformat(z["timestamp"].replace("Z", "+00:00")).timestamp()), rl)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        return None
+    return treffer
+
+
+def nutzung_codex(ordner, jetzt=None):
+    """Zwei Codex-Fenster aus den Sitzungsdateien (~/.codex/sessions). None ohne Messwert: dann keine Codex-Gruppe.
+    Codex laeuft selten: der letzte Wert bleibt mit seiner Uhrzeit stehen, nach dem Ruecksetzen 0 Prozent.
+    soll=True: die Maske zeigt den Sollmarker auch bei altem Wert (er aendert sich nur, wenn Codex laeuft)."""
+    jetzt = jetzt or time.time()
+    try:
+        dateien = sorted(((f.stat(), f) for f in Path(ordner).rglob("*.jsonl")), key=lambda x: x[0].st_mtime, reverse=True)
+    except OSError:
+        return None
+    beste = None
+    for st, f in dateien[:40]:
+        if beste and st.st_mtime < beste[0]:      # aeltere Dateien koennen keinen neueren Messwert enthalten
+            break
+        alt = _CODEX.get(f)
+        if not alt or alt[:2] != (st.st_mtime_ns, st.st_size):
+            alt = _CODEX[f] = (st.st_mtime_ns, st.st_size, codex_messung(f))
+        if alt[2] and (not beste or alt[2][0] > beste[0]):
+            beste = alt[2]
+    if not beste:
+        return None
+    gemessen, rl = beste
+    zeilen = {}
+    for w in (rl.get("primary"), rl.get("secondary")):
+        try:
+            label = {300: "5 Std", 10080: "Woche"}[w["window_minutes"]]
+            bis = int(w["resets_at"]) if w.get("resets_at") else None
+            zeilen[label] = {"label": label, "prozent": 0 if bis and bis < jetzt else round(float(w["used_percent"])), "bis": bis}
+        except (ValueError, KeyError, TypeError):
+            continue
+    if not zeilen:
+        return None
+    alter = (jetzt - gemessen) / 60
+    return {"name": "Codex", "bekannt": True, "zeilen": [zeilen[n] for n in ("5 Std", "Woche") if n in zeilen],
+            "alter_min": round(alter), "gemessen": gemessen, "alt": alter > CLAUDE_MAX_ALTER_MIN, "soll": True}
+
+
 def nutzung_stand(c):
     quellen = []
     if c.nutzung_claude:
@@ -363,6 +425,9 @@ def nutzung_stand(c):
                 spalte, dauer = (1, 5 * 3600) if z["label"] == "5 Std" else (3, 7 * 86400)
                 z["prognose"], z["voll"] = prognose(verlauf, spalte, z.get("bis"), z["prozent"], jetzt, dauer)
         quellen.append(q)
+    codex = nutzung_codex(c.nutzung_codex) if c.nutzung_codex else None      # nur Anzeige: kein Verlauf, kein Sparmodus
+    if codex:
+        quellen.append(codex)
     if c.nutzung_apify:
         quellen.append(nutzung_apify(c.nutzung_apify))
     return {"quellen": quellen, "sparmodus": sparmodus_lesen(c), "sparen_moeglich": bool(c.nutzung_claude)}
@@ -804,7 +869,7 @@ class Dienst(basis.Dienst):
         c = self.cfg
         html = basis.seite_fuer_dienst((c.seite / "index.html").read_text(encoding="utf-8"), c.inbox if self.inbox else "")
         metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen), "board-assistent": c.assistent,
-                 "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if (c.weiter or c.quelle) else "", "board-quelle": "1" if c.quelle else "", "board-nutzung": "1" if (c.nutzung_claude or c.nutzung_apify) else "",
+                 "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if (c.weiter or c.quelle) else "", "board-quelle": "1" if c.quelle else "", "board-nutzung": "1" if (c.nutzung_claude or c.nutzung_apify or c.nutzung_codex) else "",
                  "board-bild": "1" if c.bild_skript else "",
                  "board-archiv-erl": str(c.archiv_erl), "board-archiv-verw": str(c.archiv_verw), "board-archiv-tage": str(c.archiv_pruefen), "board-archiv": "auto" if c.archivieren else "lesen", "board-sprache": c.sprache}
         zusatz = "".join('<meta name="%s" content="%s">\n' % (n, escape(v, quote=True)) for n, v in metas.items() if v)
