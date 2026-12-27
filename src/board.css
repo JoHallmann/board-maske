@@ -663,8 +663,16 @@ body.kompaktfelder .dfelder .meta { flex: 1 1 100%; padding: 4px 0 0; }
 .nmstand { font-size: 10.5px; line-height: 1; white-space: nowrap; color: var(--text); }
 .nm.hoch .nmb i { background: var(--gelb); opacity: 1; }
 .nm.voll .nmb i { background: var(--rot); opacity: 1; }
+/* Claude und Codex nebeneinander: eine Spalte je KI, Zeilen 5 Stunden und Woche */
+.nutzbtn.zwei { padding: 2px 7px; }
+.nmgrid { display: grid; grid-template-columns: auto repeat(2, minmax(max-content, 1fr)); gap: 2px 7px; align-items: center; flex: 1 1 auto; min-width: 0; line-height: 1.1; color: var(--leise); }
+.nmgrid.eins { grid-template-columns: auto minmax(max-content, 1fr); }
+.nmkopf { font-size: 10px; line-height: 1; color: var(--text); white-space: nowrap; }
+.nm.zelle { grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; }
+.nm.zelle .nmp { min-width: 2.3em; }
+.nm.zelle.leer { display: block; text-align: right; }
 /* Ganz schmale Handys: Zahlen vor Balken, sonst ragt die Anzeige ueber den Knopf daneben */
-@media (max-width: 379px) { .kopf h1 { max-width: 28vw; } .nutzbtn { padding: 4px 6px; gap: 3px; } .nutzbtn .nm { grid-template-columns: auto 2.6em; } .nutzbtn .nmb { display: none; } }
+@media (max-width: 379px) { .kopf h1 { max-width: 28vw; } .nutzbtn { padding: 4px 6px; gap: 3px; } .nutzbtn .nm { grid-template-columns: auto 2.6em; } .nutzbtn .nmb { display: none; } .nutzbtn .nm.zelle { grid-template-columns: auto; justify-content: end; } .nmgrid { column-gap: 4px; } }
 #nutzbox { max-height: 60dvh; overflow: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--rand); padding-bottom: 8px; margin-bottom: 6px; }
 .nutzprog.knapp { color: var(--rot); font-weight: 600; }
 .spar { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rand); font-size: 12.5px; color: var(--leise); }
