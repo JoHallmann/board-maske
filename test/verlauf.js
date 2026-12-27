@@ -3,6 +3,7 @@
 // die "/" an den Dienst weiterreicht). Mit ZIEL=http://127.0.0.1:PORT KARTEN=id,id laeuft derselbe Rahmen nur fuer Fotos.
 //   node test/verlauf.js [bilderordner]
 "use strict";
+const {profil} = require("./profil.js");
 const {spawn} = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path"), http = require("http");
 const WURZEL = path.resolve(__dirname, "..");
@@ -60,7 +61,7 @@ async function main() {
   for (let i = 0; i < 50 && !da; i++) { await warte(200); try { da = (await fetch("http://127.0.0.1:" + PORT + "/board.md")).status === 200; } catch (e) { /* noch nicht */ } }
   if (!da) throw new Error("Dienst startet nicht: " + log);
   }
-  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + path.join(TMP, "profil"), "--no-first-run",
+  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + profil(TMP), "--no-first-run",
     "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--lang=de-DE", "about:blank"], {stdio: "ignore"});
   let info;
   for (let i = 0; i < 50 && !info; i++) { await warte(200); try { info = await (await fetch("http://127.0.0.1:" + PORT_CDP + "/json/version")).json(); } catch (e) { /* noch nicht */ } }

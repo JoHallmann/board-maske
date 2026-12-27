@@ -3,6 +3,7 @@
 // Startet board_lokal.py mit einer KOPIE von beispiel.md in einem temporaeren Ordner, klickt die wichtigsten Wege durch,
 // prueft die Datei danach, sammelt Konsolenfehler, CSP-Verstoesse und Netzanfragen und macht Bildschirmfotos (JPEG).
 "use strict";
+const {profil} = require("./profil.js");
 const {spawn} = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");
 
@@ -35,8 +36,8 @@ async function main() {
   const statik = spawn("python", ["-m", "http.server", String(PORT_STATIK), "--bind", "127.0.0.1", "--directory", path.join(WURZEL, VERSION)], {stdio: "ignore"});
   let dienstLog = "";
   dienst.stderr.on("data", d => { dienstLog += d; });
-  const profil = path.join(TMP, "profil");
-  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + profil, "--no-first-run",
+  const profilOrt = profil(TMP);
+  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + profilOrt, "--no-first-run",
     "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "about:blank"], {stdio: "ignore"});
   let info;
   for (let i = 0; i < 50 && !info; i++) { await warte(200); try { info = await (await fetch("http://127.0.0.1:" + PORT_CDP + "/json/version")).json(); } catch (e) { /* noch nicht */ } }

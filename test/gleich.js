@@ -3,6 +3,7 @@
 // erlaubten Weichen DIENST_QUELLE: jede neue faellt hier auf.
 //   node test/gleich.js [bilderordner]
 "use strict";
+const {profil} = require("./profil.js");
 const {spawn} = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path"), http = require("http");
 const WURZEL = path.resolve(__dirname, "..");
@@ -68,7 +69,7 @@ async function main() {
     for (let i = 0; i < 60 && !da; i++) { await warte(200); try { da = (await fetch("http://127.0.0.1:" + port + "/board.md")).status === 200; } catch (e) { /* noch nicht */ } }
     if (!da) throw new Error("Dienst " + n + " startet nicht");
   }
-  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + P_CDP, "--user-data-dir=" + path.join(TMP, "profil"), "--no-first-run",
+  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + P_CDP, "--user-data-dir=" + profil(TMP), "--no-first-run",
     "--no-default-browser-check", "--disable-extensions", "--disable-sync", "about:blank"], {stdio: "ignore"});
   let info;
   for (let i = 0; i < 200 && !info; i++) { await warte(200); try { info = await (await fetch("http://127.0.0.1:" + P_CDP + "/json/version")).json(); } catch (e) { /* noch nicht */ } }

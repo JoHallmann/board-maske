@@ -1,4 +1,5 @@
 "use strict";
+const {profil} = require("./profil.js");
 // Kleiner Helfer fuer test/reif.js: Edge oder Chrome ohne Fenster steuern, mit echten Mausklicks (merkt, wenn etwas davor liegt).
 // Die Dateiauswahl des Browsers wird durch einen Ordner im Browserprofil ersetzt.
 const {spawn}=require("child_process"),fs=require("fs"),os=require("os"),path=require("path");
@@ -10,7 +11,7 @@ const PICKER=`(()=>{const wurzel=()=>navigator.storage.getDirectory();
  window.showDirectoryPicker=async()=>wurzel();})()`;
 async function start({cdp,locale="de-DE",picker=true}){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"bm_gang_"));
- const br=spawn(BROWSER,["--headless=new","--remote-debugging-port="+cdp,"--user-data-dir="+path.join(tmp,"profil"),"--no-first-run","--no-default-browser-check","--disable-extensions","--disable-sync","--disable-background-networking","--disable-component-update","--lang="+locale,"about:blank"],{stdio:"ignore"});
+ const br=spawn(BROWSER,["--headless=new","--remote-debugging-port="+cdp,"--user-data-dir="+profil(tmp),"--no-first-run","--no-default-browser-check","--disable-extensions","--disable-sync","--disable-background-networking","--disable-component-update","--lang="+locale,"about:blank"],{stdio:"ignore"});
  let info;for(let i=0;i<80&&!info;i++){await warte(200);try{info=await(await fetch("http://127.0.0.1:"+cdp+"/json/version")).json()}catch(e){}}
  const ws=new WebSocket(info.webSocketDebuggerUrl);await new Promise(r=>ws.addEventListener("open",r));
  let nr=0;const offen=new Map(),ereignisse=[],konsole=[];
