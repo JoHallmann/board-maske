@@ -780,7 +780,7 @@
   // Satzzeichen am Ende gehören zum Text; eine schließende Klammer bleibt nur, wenn sie in der Adresse aufgeht
   const mailText = (vor, u) => {
     let n = u.length, zu = u.split(")").length - u.split("(").length;
-    for (let m; n > 7 && (m = u.slice(Math.max(7, n - 5), n).match(/(?:&#39;|&amp;|[.,:;!?\])])$/)); n -= m[0].length) if (m[0] === ")" && zu-- <= 0) break;
+    for (let m; n > 7 && (m = u.slice(Math.max(7, n - 5), n).match(/(?:&#39;|&amp;|[.,:;!?\])*~_])$/)); n -= m[0].length) if (m[0] === ")" && zu-- <= 0) break;
     return /[@?]/.test(u.slice(7, n)) ? vor + mailA(u.slice(0, n), esc(ueb("✉ Mail öffnen"))) + u.slice(n) : vor + u;
   };
   function mdInline(s) {
@@ -790,14 +790,15 @@
     t = t.replace(/!\[\[([^\]]+)\]\]/g, (m, n) => halte('<span class="wpfad">[Bild: ' + n + "]</span>"));
     t = t.replace(WIKI_RE, (m, n, a) => halte(wikiA(n, a || n)));
     t = t.replace(/\[([^\]]+)\]\((mailto:(?:[^()\s\u0000]|\([^()\s\u0000]*\))+)\)/gi, (m, txt, url) => halte(mailA(url, txt)));
-    t = t.replace(/(^|[\s(*„“]|&lt;|&quot;|&#39;)(mailto:(?:(?!&lt;|&gt;|&quot;)[^\s\u0000*„“”])+)/gi, (m, vor, u) => mailText(vor, u).replace(/<a .*<\/a>/, halte));
     t = t.replace(/!?\[([^\]]+)\]\(([^)\s]+)\)/g, (m, txt, url) => {
       if (/^https?:/i.test(url)) return halte('<a class="lnk" href="' + url + '" target="_blank" rel="noopener noreferrer">' + txt + "</a>");
       let ziel = url; try { ziel = decodeURIComponent(url); } catch (e) { ziel = url; }
       if (/\.md$/i.test(ziel)) return halte(wikiA(ziel.split("/").pop().replace(/\.md$/i, ""), txt));
       return txt;
     });
-    t = t.replace(/\bhttps?:\/\/[^\s<>"\u0000]+[^\s<>".,;:!?)\]\u0000]/g, u => halte('<a class="lnk" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"));
+    // Web- und Mail-Adressen in einem Durchgang: was zuerst beginnt, gilt ganz (eine Web-Adresse im Mailtext bleibt im Mail-Link)
+    t = t.replace(/\b(https?:\/\/[^\s<>"\u0000]+[^\s<>".,;:!?)\]\u0000])|(^|[\s(*~_„“]|&lt;|&quot;|&#39;)(mailto:(?:(?!&lt;|&gt;|&quot;)[^\s\u0000„“”])+)/gi, (m, web, vor, mail) => web
+      ? halte('<a class="lnk" href="' + web + '" target="_blank" rel="noopener noreferrer">' + web + "</a>") : mailText(vor, mail).replace(/<a .*<\/a>/, halte));
     t = t.replace(KID_RE, (m, vor, ka, bar) => { const id = ka || bar; return !id || (!ka && !kartenDa(id)) ? m : vor + halte(kidA(id, "^" + id)); });
     t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<b>$1</b>").replace(/~~([^~]+)~~/g, "<s>$1</s>");
     t = t.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![*\w])/g, "$1<i>$2</i>").replace(/(^|[^_\w])_([^_\s][^_]*?)_(?![_\w])/g, "$1<i>$2</i>");

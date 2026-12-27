@@ -13,7 +13,10 @@ const F=[["Erlaubt sind http, mailto:, sonst","Erlaubt sind http, mailto:, sonst
 ["[Eva]("+W+"?subject=Termin%20(Montag)&body=Hallo%20Eva)",L(W+"?subject=Termin%20(Montag)&amp;body=Hallo%20Eva","Eva")],
 [W+"?body=Bis%20bald%20(Eva)",L(W+"?body=Bis%20bald%20(Eva)")],["("+W+"?body=Bis%20(Eva))","("+L(W+"?body=Bis%20(Eva)")+")"],
 ["[x](javascript:alert) javascript:1 data:a@b","x javascript:1 data:a@b"],["https://example.org/?u="+W,'<a class="lnk" href="https://example.org/?u='+W+'" target="_blank" rel="noopener noreferrer">https://example.org/?u='+W+"</a>"],
-[W+'"onx=1',L(W)+'&quot;onx=1'],["[Eva]("+W+") und "+W,L(W,"Eva")+" und "+L(W)],["mailto:$&@x.de",L("mailto:$&amp;@x.de")]];
+[W+'"onx=1',L(W)+'&quot;onx=1'],["[Eva]("+W+") und "+W,L(W,"Eva")+" und "+L(W)],[W+"?body=Liste:%0A*%20Brot%0A*%20Milch",L(W+"?body=Liste:%0A*%20Brot%0A*%20Milch")],["~~An "+W+"~~","<s>An "+L(W)+"</s>"],["__An "+W+"__","<b>An "+L(W)+"</b>"],
+["[Schreib an "+W+"](https://example.org/k)",'<a class="lnk" href="https://example.org/k" target="_blank" rel="noopener noreferrer">Schreib an '+W+"</a>"],
+["https://example.org/?q=(mailto:a@b.de)",'<a class="lnk" href="https://example.org/?q=(mailto:a@b.de" target="_blank" rel="noopener noreferrer">https://example.org/?q=(mailto:a@b.de</a>)'],
+["mailto:$&@x.de",L("mailto:$&amp;@x.de")]];
 let bad=0;for(const [e,s2] of F){const r=f(e);if(r!==s2){bad++;console.log("FEHLT",e,"\n  ist ",r,"\n  soll",s2);}}
 for(const g of ["mailto:"+")".repeat(64000)+"a","mailto:a@b"+")".repeat(64000),"[a](mailto:"+"(".repeat(64000)]){const z=Date.now();f(g);if(Date.now()-z>1500){bad++;console.log("FEHLT zu langsam",Date.now()-z,"ms");}}
 console.log(bad?bad+" FEHLT":"ALLES OK ("+(F.length+3)+" Prüfungen)");process.exit(bad?1:0);

@@ -214,6 +214,7 @@ node test/v2.js                       # v2-Formatlogik: Ordnernamen, Archiv, WAR
 python test/alias.py                  # Alias, board.local, Host-Prüfung, Schlüssel hinter tailscale serve (alles nur auf 127.0.0.1)
 python test/quelle.py                 # Live-Modus gegen ein Attrappen-Board und die Archiv-Einstellungen
 node test/bild.js <bildordner>        # Knopf „Bild (Nano Banana)“: beide Wege, Grenzen, Fehler (Attrappen, 412 px)
+node test/mail_links.js                 # Mail-Adressen in Notizen: Satzzeichen, Klammern, Fettschrift (ohne Browser)
 node test/browser.js v2 <bildordner>  # Edge/Chrome headless: Klickwege, Dienst, CSP, Netz, Bildschirmfotos
 node test/start.js <bildordner>       # Startansicht „Neu“, Anker-Links, „‹ Liste“ (390 px und PC, DE und EN)
 node test/gleich.js <bildordner>      # Eine Maske für alle: Datei und laufendes Board sehen gleich aus und bedienen sich gleich
