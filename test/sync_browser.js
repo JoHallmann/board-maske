@@ -3,6 +3,7 @@
 //   node test/sync_browser.js [version]
 // Dateien liegen im privaten Browser-Speicher (OPFS); die Datei- und Ordnerwahl sind darauf umgebogen.
 "use strict";
+const {profil} = require("./profil.js");
 const {spawn} = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");
 
@@ -30,7 +31,7 @@ function cdp(method, params = {}, sessionId) {
 
 async function main() {
   const statik = spawn("python", ["-m", "http.server", String(PORT_STATIK), "--bind", "127.0.0.1", "--directory", path.join(WURZEL, VERSION)], {stdio: "ignore"});
-  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + path.join(TMP, "profil"), "--no-first-run",
+  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + profil(TMP), "--no-first-run",
     "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "about:blank"], {stdio: "ignore"});
   try {
     let info;

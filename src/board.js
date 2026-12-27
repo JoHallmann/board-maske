@@ -10,6 +10,7 @@
   const DIENST_PERSONEN = dienstAngabe("board-personen").split(",").map(x => x.trim()).filter(Boolean);
   const DIENST_KI = dienstAngabe("board-ki").split(",").map(x => x.trim()).filter(Boolean);
   const DIENST_ANHAENGE = SERVER && !!dienstAngabe("board-anhaenge");
+  const DIENST_BILD = SERVER && !!dienstAngabe("board-bild");         // Knopf "Bild (Nano Banana)" je Karte (board.toml [bild])
   const DIENST_WEITER = SERVER && !!dienstAngabe("board-weiter");     // Dienst reicht Kurz, Inbox und Assistent-Start weiter
   const DIENST_NUR_LESEN = dienstAngabe("board-archiv") === "lesen";
   BM.archivEinstellen(parseInt(dienstAngabe("board-archiv-erl"), 10), parseInt(dienstAngabe("board-archiv-verw"), 10));   // board.toml [archiv]
@@ -2017,6 +2018,90 @@
     if (t[0] === "anhaenge") t.shift();
     return "ansicht/" + t.map(encodeURIComponent).join("/");
   }
+  // Knopf "Bild (Nano Banana)": Wunsch und auf Wunsch ein Bild dieser Karte als Vorlage. Der Dienst sagt vorher, welcher Weg
+  // gilt (Schnittstelle: Sekunden, kostet etwas; Sitzung: kostenlos, Minuten). Eingaben ueberleben das Neuzeichnen der Karte.
+  const bildZ = {};                      // id -> {auf, text, vorlage, format, eigen, groesse, bereit, lauf, malen, uhr, sendet}
+  const BILD_FORMATE = ["1:1", "9:16", "16:9", "3:4", "4:3", "2:3", "3:2", "4:5", "5:4", "21:9"];
+  const formatWert = (f) => { const t = f.split(":"); return Math.log(t[0] / t[1]); };
+  const formatVon = (b, h) => BILD_FORMATE.reduce((x, y) => Math.abs(formatWert(y) - Math.log(b / h)) < Math.abs(formatWert(x) - Math.log(b / h)) ? y : x);
+  async function bildStand(id, weg) {
+    const z = bildZ[id];
+    clearTimeout(z.uhr);
+    try {
+      const r = await fetch("ordner/" + id + "/.bild" + (weg ? "?weg=1" : ""), {cache: "no-store"});
+      const a = await r.json();
+      if (!r.ok || !a.ok) throw new Error(a.fehler || "Fehler");
+      z.lauf = a.lauf;
+      if (a.bereit) z.bereit = a.bereit;
+    } catch (err) { if (weg) z.bereit = {weg: "", grund: err.message}; }
+    if (z.lauf && z.lauf.laeuft) z.uhr = setTimeout(() => bildStand(id), 3000);
+    if (z.malen) z.malen();
+  }
+  function bildTeil(e, liste, kn, box) {
+    const id = e.id, neu = !bildZ[id];
+    const z = bildZ[id] || (bildZ[id] = {auf: false, text: "", vorlage: "", format: "1:1", groesse: "1K"});
+    const bilder = liste.filter(a => /\.(png|jpe?g|webp)$/i.test(a.name)).sort((x, y) => (y.ms - x.ms) || (y.i - x.i));
+    const kurz = (a) => a.pfad.split("/").filter(Boolean).slice(-2).join("/");
+    if (!bilder.some(a => kurz(a) === z.vorlage)) z.vorlage = "";
+    const auf = el("button", {type: "button", class: "bildauf", "aria-expanded": String(z.auf), text: "🍌 Bild (Nano Banana)", onclick: () => {
+      z.auf = !z.auf; auf.setAttribute("aria-expanded", String(z.auf)); form.hidden = !z.auf;
+      if (z.auf) { bildStand(id, true); ta.focus({preventScroll: true}); form.scrollIntoView({block: "nearest"}); }
+    }});
+    const ta = el("textarea", {"data-fokus": "bild", maxlength: "1200", "aria-label": "Was soll auf dem Bild sein?", value: z.text, oninput: () => { z.text = ta.value; }});
+    const wahl = (name, werte, wert, tun) => {
+      const s = el("select", {"aria-label": name, onchange: () => { tun(s.value); malen(); }}, werte.map(w => el("option", {value: w[0], text: w[1]})));
+      s.value = wert;
+      return s;
+    };
+    const vorschau = el("img", {class: "bildvor", alt: "", hidden: true, onload: () => {
+      if (!z.eigen && vorschau.naturalWidth) { z.format = formatVon(vorschau.naturalWidth, vorschau.naturalHeight); fo.value = z.format; }
+    }});
+    const vo = wahl("Vorlage", [["", "Keine, ganz neues Bild"]].concat(bilder.map(a => [kurz(a), a.name])), z.vorlage, w => { z.vorlage = w; });
+    const fo = wahl("Format", BILD_FORMATE.map(f => [f, f]), z.format, w => { z.format = w; z.eigen = true; });
+    const gr = wahl("Größe", ["1K", "2K", "4K"].map(g => [g, g]), z.groesse, w => { z.groesse = w; });
+    const grBox = el("div", null, el("label", {text: "Größe"}), gr);
+    const weg = el("p", {class: "hilfe bildweg"}), stand = el("p", {class: "hilfe bildstand", role: "status", hidden: true});
+    const los = el("button", {type: "button", class: "speichern", text: "Bild erstellen", onclick: async () => {
+      if (z.sendet) return;
+      if (z.text.trim().length < 3) { hinweis("Erst beschreiben, was auf dem Bild sein soll."); ta.focus(); return; }
+      z.sendet = true; los.blur(); ta.blur(); malen();
+      try {
+        const r = await fetch("ordner/" + id + "/.bild", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({text: z.text, vorlage: z.vorlage, format: z.format, groesse: z.bereit.weg === "api" ? z.groesse : "1K", weg: z.bereit.weg, wer: ich() || ""})});
+        const a = await r.json();
+        if (a.bereit) z.bereit = a.bereit;
+        if (!r.ok || !a.ok) throw new Error(a.fehler || "Fehler");
+        if (a.weg === "sitzung") { z.text = ""; hinweis("Auftrag ist raus. Das Bild kommt an diese Karte."); }
+        z.sendet = false;
+        await bildStand(id);
+        if (a.weg === "sitzung" && z.ta) z.ta.value = z.text;
+      } catch (err) { z.sendet = false; hinweis("Bild: " + err.message); z.malen(); }
+    }});
+    const form = el("div", {class: "bildform", hidden: !z.auf}, el("label", {text: "Was soll auf dem Bild sein? Mit Vorlage: Was soll sich ändern?"}), ta,
+      bilder.length ? [el("label", {text: "Vorlage"}), el("div", {class: "bildvz"}, vo, vorschau)] : null,
+      el("div", {class: "zeile2"}, el("div", null, el("label", {text: "Format"}), fo), grBox), weg,
+      el("p", {class: "hilfe", text: "Text und Vorlage gehen an Google. Fotos von Menschen nur, wenn sie einverstanden sind."}),
+      el("div", {class: "knoepfe"}, los));
+    const malen = () => {
+      const b = z.bereit, l = z.lauf, laeuft = !!(l && l.laeuft), geld = (n) => Number(n || 0).toFixed(2).replace(".", ",") + " $";
+      const src = z.vorlage ? ansichtUrl({pfad: z.vorlage}) : "";
+      if (src && vorschau.getAttribute("src") !== src) vorschau.src = src;
+      vorschau.hidden = !src;
+      grBox.hidden = !(b && b.weg === "api");
+      weg.textContent = !b ? "Prüfe den Weg …" : b.weg === "api" ? "Kostet höchstens etwa " + geld(b.preise[z.groesse]) + ", dauert etwa eine halbe Minute. Diesen Monat bisher " + geld(b.monat) + " von " + geld(b.grenze) + "."
+        : b.weg === "sitzung" ? "Kostenlos. " + KI_ANZEIGE + " startet dafür eine eigene Sitzung, das dauert einige Minuten." + (b.grund === "Monatsgrenze erreicht" ? " Die Monatsgrenze ist erreicht." : "")
+        : "Gerade nicht erreichbar. Bitte zu- und wieder aufklappen.";
+      los.disabled = !b || !b.weg || laeuft || !!z.sendet;
+      stand.hidden = !(laeuft || (l && (l.fehler || l.weg === "sitzung")));
+      stand.classList.toggle("fehltext", !!(l && !laeuft && l.fehler));
+      if (l) stand.textContent = laeuft ? "Bild entsteht seit " + l.zeit + " …" : l.fehler ? "Kein Bild (" + l.zeit + "): " + l.fehler : "Bild beauftragt um " + l.zeit + ".";
+    };
+    z.malen = malen; z.ta = ta;
+    kn.append(auf);
+    box.append(stand, form);
+    malen();
+    if (neu) bildStand(id);
+  }
   function anhangBox(e) {
     const box = el("div", {class: "anhaenge"});
     const liste = anhaenge(e);
@@ -2041,6 +2126,7 @@
     const hilfe = el("p", {class: "hilfe", hidden: true, text: ORDNER_HILFE});
     const kn = el("div", {class: "mreihe"}, el("button", {type: "button", class: "anhplus", text: "📎 Anhang hinzufügen", onclick: plus}), wahl);
     box.append(kopf, inhalt, kn, hilfe);
+    if (DIENST_BILD && DIENST_ANHAENGE) bildTeil(e, liste, kn, box);
     ordnerHandle(false).then(async dir => {
       if (lauf !== anhLauf) return;
       if (!dir) {

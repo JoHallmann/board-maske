@@ -254,6 +254,18 @@
   "Ordner verbunden.": "Folder connected.",
   "Datei wählen": "Choose file",
   "📎 Anhang hinzufügen": "📎 Add attachment",
+  "🍌 Bild (Nano Banana)": "🍌 Image (Nano Banana)",
+  "Was soll auf dem Bild sein?": "What should the image show?",
+  "Was soll auf dem Bild sein? Mit Vorlage: Was soll sich ändern?": "What should the image show? With a template: what should change?",
+  "Vorlage": "Template",
+  "Keine, ganz neues Bild": "None, a brand new image",
+  "Format": "Format",
+  "Größe": "Size",
+  "Bild erstellen": "Create image",
+  "Erst beschreiben, was auf dem Bild sein soll.": "First describe what the image should show.",
+  "Auftrag ist raus. Das Bild kommt an diese Karte.": "Request sent. The image will be attached to this card.",
+  "Text und Vorlage gehen an Google. Fotos von Menschen nur, wenn sie einverstanden sind.": "Text and template go to Google. Photos of people only if they agree.",
+  "Prüfe den Weg …": "Checking …",
   "Ordner verbinden, um ": "Connect folder to show ",
   " Anhänge zu zeigen": " attachments",
   "Die Datei hat sich inzwischen geändert. Bitte die Karte neu öffnen.": "The file has changed in the meantime. Please reopen the card.",
@@ -617,6 +629,30 @@
   "Senden (Strg+Enter)": "Send (Ctrl+Enter)"
  },
  "muster": [
+  [
+   "Kostet höchstens etwa (\\d+),(\\d+) \\$, dauert etwa eine halbe Minute\\. Diesen Monat bisher (\\d+),(\\d+) \\$ von (\\d+),(\\d+) \\$\\.",
+   "Costs at most about $$$1.$2, takes about half a minute. This month so far $$$3.$4 of $$$5.$6."
+  ],
+  [
+   "Kostenlos\\. (.+) startet dafür eine eigene Sitzung, das dauert einige Minuten\\.",
+   "Free. $1 starts a separate session for it, this takes a few minutes."
+  ],
+  [
+   "Kostenlos\\. (.+) startet dafür eine eigene Sitzung, das dauert einige Minuten\\. Die Monatsgrenze ist erreicht\\.",
+   "Free. $1 starts a separate session for it, this takes a few minutes. The monthly limit is reached."
+  ],
+  [
+   "Bild entsteht seit (\\d\\d:\\d\\d) …",
+   "Image in progress since $1 …"
+  ],
+  [
+   "Bild beauftragt um (\\d\\d:\\d\\d)\\.",
+   "Image requested at $1."
+  ],
+  [
+   "Kein Bild \\((\\d\\d:\\d\\d)\\): (.+)",
+   "No image ($1): $2"
+  ],
   [
    "Bilanz: (\\d{1,2}\\.\\d{1,2}\\.) bis heute",
    "Recap: $1 to today"

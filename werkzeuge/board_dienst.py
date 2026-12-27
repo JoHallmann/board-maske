@@ -16,6 +16,7 @@ import ipaddress
 import json
 import os
 import re
+import subprocess
 import socket
 import sys
 import tempfile
@@ -55,6 +56,7 @@ ANSICHT_TYPEN = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg
                  ".htm": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
                  ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8",
                  ".json": "text/plain; charset=utf-8"}
+BILD_WEG = re.compile(r"^/ordner/([0-9a-z]{4,12})/\.bild$")      # kein echter Dateiname beginnt mit einem Punkt
 BILDER = ("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp")
 
 
@@ -118,6 +120,13 @@ class Einstellungen:
         # Sparmodus: nur diese Datei wird geschrieben (an, wege, bis); wer sie liest (Starter, Board-Lauf), richtet sich danach.
         self.sparmodus_datei = p(n.get("sparmodus") or self.zustand / "sparmodus.json")
         self.nutzung_verlauf = self.zustand / "nutzung_verlauf.json"
+        # Knopf "Bild (Nano Banana)" an jeder Karte (nur im Live-Modus): skript erzeugt das Bild und haengt es an die Karte.
+        bi = d.get("bild", {})
+        self.bild_skript = p(bi["skript"]) if bi.get("skript") else None
+        self.bild_sitzung = {str(x).lower() for x in bi.get("sitzung_projekte", [])}      # diese Projekte nie ueber die Schnittstelle
+        if self.bild_skript and not (self.quelle and self.anhaenge):
+            self.bild_skript = None
+            self.warnungen.append("[bild] geht nur im Live-Modus ([quelle]) mit Anhaengen, der Knopf bleibt aus")
         self.waechter = bool(b.get("waechter", False))
         self.waechter_datei = p(b.get("waechter_datei") or self.zustand / "fertig.log")
 
@@ -627,6 +636,96 @@ def weiter_schleife(c):
             sys.stderr.write("Abgleich mit dem zweiten Board: %s\n" % type(fehler).__name__)
 
 
+# ------------------------------------------------------------ Bild-Knopf
+# Zwei Wege: "api" (das Skript hat einen Schluessel, das Bild ist nach Sekunden an der Karte und kostet etwas) und
+# "sitzung" (Kurznachricht an das echte Board, eine KI-Sitzung erzeugt das Bild kostenlos im Browser). Welcher gilt, sagt
+# "skript bereit" als JSON {bereit, preise, monat, grenze, grund}. Die Maske zeigt den Weg vor dem Absenden und schickt ihn mit.
+BILD_FORMATE = ("1:1", "9:16", "16:9", "3:4", "4:3", "2:3", "3:2", "4:5", "5:4", "21:9")
+BILD_GROESSEN = ("1K", "2K", "4K")
+BILD_VORLAGEN = ("png", "jpg", "jpeg", "webp")
+BILD_TEXT_MAX, BILD_ZEIT, BILD_ZUGLEICH = 1200, 420, 2
+BILD_SPERRE = threading.Lock()
+BILD_LAEUFE = {}         # Karten-id -> {"laeuft", "weg", "zeit", "fehler", "schluessel", "um"}
+
+
+def bild_skript(c, argumente, zeit):
+    """(Rueckgabewert, Ausgabe, Fehlertext) des Skripts, nie ueber eine Shell; Anhaenge gehen an das echte Board dieses Dienstes."""
+    umgebung = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", BOARD_BASIS_LOKAL=c.quelle)
+    try:
+        r = subprocess.run([sys.executable, str(c.bild_skript)] + argumente, capture_output=True, stdin=subprocess.DEVNULL, timeout=zeit,
+                           env=umgebung, cwd=str(c.bild_skript.parent), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return -1, "", "Das hat zu lange gedauert."
+    except OSError as f:
+        return -1, "", "Das Bild-Skript startet nicht (%s)." % (f.strerror or type(f).__name__)
+    return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+
+
+def bild_bereit(c, projekt):
+    """{weg, preise, monat, grenze, grund}; ohne klares Ja des Skripts immer der kostenlose Weg."""
+    if projekt.lower() in c.bild_sitzung:
+        return {"weg": "sitzung", "grund": ""}
+    status, aus, _ = bild_skript(c, ["bereit"], 20)
+    try:
+        d = json.loads(aus) if status == 0 else {}
+        assert isinstance(d, dict)
+    except (ValueError, AssertionError):
+        d = {}
+    if d.get("bereit") is not True:
+        return {"weg": "sitzung", "grund": str(d.get("grund", ""))[:120]}
+    return {"weg": "api", "preise": d.get("preise") or {}, "monat": d.get("monat", 0), "grenze": d.get("grenze", 0), "grund": ""}
+
+
+def bild_pruefen(daten, kid):
+    """Eingaben aus der Maske -> (text, vorlage oder "", format, groesse); ValueError mit Klartext."""
+    text = str(daten.get("text") or "").replace("\r\n", "\n").strip()
+    if len(text) < 3:
+        raise ValueError("Erst beschreiben, was auf dem Bild sein soll.")
+    if len(text) > BILD_TEXT_MAX or "\0" in text:
+        raise ValueError("Der Text ist zu lang (höchstens %d Zeichen)." % BILD_TEXT_MAX)
+    form, groesse = str(daten.get("format") or "1:1"), str(daten.get("groesse") or "1K")
+    if form not in BILD_FORMATE or groesse not in BILD_GROESSEN:
+        raise ValueError("Format oder Größe gibt es nicht.")
+    vorlage = str(daten.get("vorlage") or "")
+    if vorlage:
+        teile = vorlage.split("/")
+        if len(teile) != 2 or board_quelle.karte_aus_ordner(teile[0]) != kid or teile[1].rsplit(".", 1)[-1].lower() not in BILD_VORLAGEN:
+            raise ValueError("Diese Vorlage geht nicht (nur png, jpg oder webp dieser Karte).")
+    return text, vorlage, form, groesse
+
+
+def bild_erzeugen(c, kid, text, vorlage, form, groesse):
+    """Hintergrund: Skript aufrufen, Ergebnis im Zustand merken. vorlage = (Name, Bytes) oder None."""
+    ordner = c.zustand / "bilder"
+    marke = "%s_%s" % (kid, time.strftime("%Y%m%d_%H%M%S"))
+    fehler, vor = "", None
+    try:
+        ordner.mkdir(parents=True, exist_ok=True)
+        ziel = ordner / ("bild_%s.png" % marke)
+        # "=" und "--": ein Text, der mit "-" beginnt, bleibt Text und wird keine Option
+        argumente = ["api", "--karte=" + kid, "--format=" + form, "--groesse=" + groesse, "--aus=" + str(ziel), "--titel=Bild (Nano Banana)"]
+        if vorlage:
+            vor = ordner / ("vorlage_%s.%s" % (marke, vorlage[0].rsplit(".", 1)[-1].lower()))
+            vor.write_bytes(vorlage[1])
+            argumente += ["--bild=" + str(vor), "--vergleich=" + str(ordner / ("vergleich_%s.html" % marke))]
+        status, _, err = bild_skript(c, argumente + ["--", text], BILD_ZEIT)
+        if status != 0:
+            zeilen = [z.strip() for z in err.splitlines() if z.strip()]
+            fehler = (zeilen[-1] if zeilen else "Das Bild-Skript ist abgebrochen.")[:300]
+    except Exception as f:
+        fehler = "Das ging schief (%s)." % type(f).__name__
+    finally:
+        try:
+            if vor:
+                vor.unlink(missing_ok=True)
+        except OSError:
+            pass
+        with BILD_SPERRE:
+            BILD_LAEUFE[kid].update(laeuft=False, fehler=fehler, zeit=time.strftime("%H:%M"))
+        if fehler:
+            print("Bild-Knopf ^%s: %s" % (kid, fehler), file=sys.stderr)
+
+
 class Dienst(basis.Dienst):
     server_version = "BoardDienst/1"
     cfg = None
@@ -682,6 +781,8 @@ class Dienst(basis.Dienst):
             return self.senden(200, (self.cfg.seite / "handy.html").read_bytes(), "text/html; charset=utf-8")
         if pfad.startswith("/ansicht/") and self.cfg.anhaenge:
             return self.ansicht(unquote(pfad[len("/ansicht/"):]))
+        if BILD_WEG.match(pfad) and self.cfg.bild_skript:
+            return self.bild_stand(BILD_WEG.match(pfad).group(1))
         if pfad.startswith("/ordner/") and self.cfg.anhaenge:
             return self.ordner_lesen(unquote(pfad[len("/ordner/"):]), "liste" in frage)
         if pfad == "/archiv" and self.cfg.quelle:      # nur lesend, ?q=Worte oder ?id=Kennung, die Suche macht das echte Board
@@ -704,6 +805,7 @@ class Dienst(basis.Dienst):
         html = basis.seite_fuer_dienst((c.seite / "index.html").read_text(encoding="utf-8"), c.inbox if self.inbox else "")
         metas = {"board-personen": ", ".join(c.personen), "board-ki": ", ".join(c.ki_namen), "board-assistent": c.assistent,
                  "board-anhaenge": "1" if c.anhaenge else "", "board-weiter": "1" if (c.weiter or c.quelle) else "", "board-quelle": "1" if c.quelle else "", "board-nutzung": "1" if (c.nutzung_claude or c.nutzung_apify) else "",
+                 "board-bild": "1" if c.bild_skript else "",
                  "board-archiv-erl": str(c.archiv_erl), "board-archiv-verw": str(c.archiv_verw), "board-archiv-tage": str(c.archiv_pruefen), "board-archiv": "auto" if c.archivieren else "lesen", "board-sprache": c.sprache}
         zusatz = "".join('<meta name="%s" content="%s">\n' % (n, escape(v, quote=True)) for n, v in metas.items() if v)
         html = html.replace("<head>", "<head>\n" + zusatz, 1)
@@ -934,6 +1036,87 @@ class Dienst(basis.Dienst):
             return self.antwort(503, {"ok": False, "fehler": f.strerror or "Datei nicht erreichbar"})
         return self.antwort(200, {"ok": True, "sparmodus": neu})
 
+    def bild_karte(self, kid):
+        return next((e for e in self.quelle.daten()["eintraege"] if e.get("id") == kid), None)
+
+    def bild_stand(self, kid):
+        """GET: laufender oder letzter Auftrag dieser Karte; mit ?weg=1 dazu, welcher Weg gilt und was er kostet."""
+        try:
+            karte = self.bild_karte(kid)
+        except board_quelle.QuelleFehler as f:
+            return self.antwort(f.status, {"ok": False, "fehler": f.text})
+        if not karte:
+            return self.antwort(404, {"ok": False, "fehler": "Karte nicht gefunden"})
+        with BILD_SPERRE:
+            alt = BILD_LAEUFE.get(kid) or {}
+            zeigen = alt.get("laeuft") or time.time() - alt.get("um", 0) < 3600      # ein alter Fehler interessiert niemanden mehr
+            lauf = {k: alt[k] for k in ("laeuft", "weg", "zeit", "fehler")} if alt and zeigen else None
+        aus = {"ok": True, "lauf": lauf}
+        if parse_qs(urlsplit(self.path).query).get("weg"):
+            aus["bereit"] = bild_bereit(self.cfg, str(karte.get("projekt") or ""))
+        return self.antwort(200, aus)
+
+    def bild_auftrag(self, kid):
+        """POST {text, vorlage, format, groesse, weg, wer}: Bild erzeugen (api) oder eine Sitzung beauftragen (sitzung)."""
+        c = self.cfg
+        if not c.bild_skript or not self.erlaubt() or not self.gleiche_herkunft(pflicht=True):
+            return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
+        try:
+            laenge = int(self.headers.get("Content-Length") or "-1")
+            if not 0 <= laenge <= 16384:
+                return self.senden(413, b"zu gross oder ohne Laenge\n", kopf={"Connection": "close"})
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError("kein JSON-Objekt")
+            text, vorlage, form, groesse = bild_pruefen(daten, kid)
+        except ValueError as f:
+            return self.antwort(400, {"ok": False, "fehler": "kein JSON-Objekt" if isinstance(f, (json.JSONDecodeError, UnicodeDecodeError)) else str(f)})
+        schluessel = json.dumps([text, vorlage, form, groesse])
+        with BILD_SPERRE:
+            alt = BILD_LAEUFE.get(kid) or {}
+            if alt.get("laeuft"):
+                return self.antwort(409, {"ok": False, "fehler": "An dieser Karte entsteht gerade schon ein Bild."})
+            if alt.get("weg") == "sitzung" and not alt.get("fehler") and alt.get("schluessel") == schluessel and time.time() - alt.get("um", 0) < 600:
+                return self.antwort(409, {"ok": False, "fehler": "Genau dieses Bild ist schon beauftragt."})
+            if sum(1 for x in BILD_LAEUFE.values() if x["laeuft"]) >= BILD_ZUGLEICH:
+                return self.antwort(429, {"ok": False, "fehler": "Es entstehen gerade schon %d Bilder, bitte kurz warten." % BILD_ZUGLEICH})
+            lauf = BILD_LAEUFE[kid] = {"laeuft": True, "weg": "", "zeit": time.strftime("%H:%M"), "fehler": "", "schluessel": schluessel, "um": time.time()}
+
+        def ende(status, fehler, **mehr):
+            with BILD_SPERRE:
+                lauf.update(laeuft=False, fehler=fehler)
+            return self.antwort(status, dict({"ok": not fehler}, **(dict(mehr, fehler=fehler) if fehler else mehr)))
+        try:
+            karte = self.bild_karte(kid)
+            if not karte:
+                return ende(404, "Karte nicht gefunden")
+            bereit = bild_bereit(c, str(karte.get("projekt") or ""))
+            if bereit["weg"] != daten.get("weg"):      # nie etwas kosten lassen, was die Maske anders angekuendigt hat
+                return ende(409, "Der Weg hat sich geändert, bitte den Hinweis lesen und nochmal senden.", bereit=bereit)
+            datei = self.datei_aus(vorlage) if vorlage else None
+            if vorlage and datei is None:
+                return ende(404, "Die Vorlage ist nicht mehr da.")
+            lauf["weg"] = bereit["weg"]
+            if bereit["weg"] == "api":
+                threading.Thread(target=bild_erzeugen, args=(c, kid, text, datei, form, groesse), daemon=True).start()
+                return self.antwort(200, {"ok": True, "weg": "api"})
+            wer = str(daten.get("wer") or "")
+            auftrag = ("Bild-Knopf an ^%s%s: Bitte eine Sitzung starten, die dieses Bild mit Nano Banana kostenlos in Google Flow macht "
+                       "(nicht über die Schnittstelle) und an die Karte hängt. Projekt %s, Format %s, Größe %s, Vorlage: %s. Wunsch: %s"
+                       % (kid, " (%s)" % wer if wer in c.personen else "", karte.get("projekt") or "ohne", form, groesse,
+                          "Anhang " + vorlage.split("/")[1] if vorlage else "keine", text))
+            status, a = self.quelle.aufruf("/api/kurz", {"text": auftrag[:2000], "bezug": ""})
+            self.quelle.vergessen()
+            if status != 200:
+                return ende(502, a.get("fehler") or "Das echte Board nimmt den Auftrag nicht an.")
+            return ende(200, "", weg="sitzung")
+        except board_quelle.QuelleFehler as f:
+            return ende(f.status, f.text)
+        except Exception:
+            with BILD_SPERRE:
+                lauf.update(laeuft=False, fehler="Das ging schief.")
+            raise
+
     def gesehen_melden(self):
         """Aus der Maske (Live-Modus): geoeffnete Karten oder "Alle als gesehen" an das echte Board, das den Stand fuehrt."""
         if not self.cfg.quelle or not self.erlaubt() or not self.gleiche_herkunft(pflicht=True):
@@ -963,6 +1146,8 @@ class Dienst(basis.Dienst):
             return self.gesehen_melden()
         if urlsplit(self.path).path == "/sparmodus":
             return self.sparmodus_setzen()
+        if BILD_WEG.match(urlsplit(self.path).path):
+            return self.bild_auftrag(BILD_WEG.match(urlsplit(self.path).path).group(1))
         if not self.api_erlaubt() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.senden(403, b"verboten\n", kopf={"Connection": "close"})
         if self.cfg.quelle:

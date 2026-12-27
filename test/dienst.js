@@ -2,6 +2,7 @@
 //   node test/dienst.js [bilderordner]
 // Alles in einem temporaeren Ordner. Nur Node 22 und Python, keine Pakete.
 "use strict";
+const {profil} = require("./profil.js");
 const {spawn, spawnSync} = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path"), http = require("http");
 
@@ -113,7 +114,7 @@ async function main() {
   // ---------------- Die Maske davor
   const alt = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 10);
   fs.writeFileSync(BOARD, datei().replace("## Erledigt", "## Erledigt\n\n- [x] Alter Kram #garten erledigt:" + alt + " ^alt111"));
-  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + path.join(TMP, "profil"), "--no-first-run",
+  const br = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=" + PORT_CDP, "--user-data-dir=" + profil(TMP), "--no-first-run",
     "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "about:blank"], {stdio: "ignore"});
   try {
     let info;

@@ -66,3 +66,14 @@ waechter = false                # Arbeitssitzungen melden sich ueber waechter_da
 # lesend). Stand und "Gesehen" bleiben in zustand/quelle_stand.txt.
 # [quelle]
 # url = "http://127.0.0.1:8765"
+
+# Optional, nur im Live-Modus mit Anhaengen: Knopf "Bild (Nano Banana)" an jeder Karte. skript ist ein eigenes Python-Skript,
+# das ein Bild erzeugt und an die Karte haengt. Der Dienst ruft es so auf (nie ueber eine Shell):
+#   skript bereit   -> JSON {"bereit": true/false, "preise": {"1K": 0.06, ...}, "monat": 0.0, "grenze": 5.0, "grund": ""}
+#   skript api --karte=ID --format=9:16 --groesse=1K --aus=ZIEL.png --titel=TEXT [--bild=VORLAGE --vergleich=SEITE.html] -- WUNSCH
+# Rueckgabewert 0 = Bild haengt an der Karte, sonst steht der Grund in der letzten Zeile von stderr. Die Adresse des echten
+# Boards steht in der Umgebungsvariable BOARD_BASIS_LOKAL. Ohne "bereit" geht der Wunsch als Kurznachricht an das echte
+# Board, die KI macht das Bild dann in einer eigenen Sitzung. sitzung_projekte: diese Projekte gehen immer diesen Weg.
+# [bild]
+# skript = "C:/Pfad/zum/bild_skript.py"
+# sitzung_projekte = ["geheimprojekt"]

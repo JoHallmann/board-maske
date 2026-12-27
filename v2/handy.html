@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-NBMVU42JuWGQ1LMfjRUfn3G3mf6WKA7fNgAxE838TtE='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ySeWHxws5QLj51d0u5f4wPh3aDJloHvfUIpoiIlvJk='; style-src 'sha256-ZWIlK/Mb5tPfe95XeIzJi75zbGAPzk0Cx+B92LDdG8A='; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -430,6 +430,13 @@ table.bilanz td.zahl { text-align: right; font-variant-numeric: tabular-nums; mi
 .anh .anhtyp { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; background: var(--chip); border: 1px solid var(--rand); color: var(--leise); line-height: 1.4; }
 .anh .anhname { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .anh.offen img, .anh.offen .anhdatei { outline: 2px solid var(--akzent); outline-offset: 1px; border-radius: 8px; }
+.bildform { margin: 8px 0 4px; padding: 2px 12px 12px; border: 1px solid var(--rand); border-radius: 10px; background: var(--karte); }
+.bildform .knoepfe { margin-top: 10px; }
+.bildform .knoepfe button:disabled { opacity: .5; cursor: default; }
+.bildvz { display: flex; gap: 10px; align-items: center; }
+.bildvz select { flex: 1 1 0; min-width: 0; }
+.bildvor { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--rand); flex: none; }
+.bildstand { margin-top: 8px; }
 .anhvorschau { margin: 6px 0 8px; display: flex; flex-direction: column; gap: 6px; }
 .anhvorschau img { max-width: 100%; max-height: 70vh; object-fit: contain; align-self: flex-start; border-radius: 8px; border: 1px solid var(--rand); }
 .anhvorschau iframe { width: 100%; height: 70vh; border: 1px solid var(--rand); border-radius: 8px; background: var(--flaeche); }
