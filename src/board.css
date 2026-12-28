@@ -49,6 +49,9 @@ header { position: sticky; top: 0; background: var(--bg); padding: 10px 12px 8px
 .chatkarte { font: inherit; font-size: 14px; border: 1px solid var(--rand); background: var(--bg); color: var(--text); border-radius: 999px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
 .chatkarte.an { border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 16%, var(--karte)); font-weight: 600; }
 .chatkarte.an::before { content: "✓ "; }
+.chatleeren { font: inherit; font-size: 14px; border: 1px solid var(--rand); background: var(--bg); color: var(--text); border-radius: 999px; padding: 6px 14px; min-height: 44px; min-width: 100px; cursor: pointer; }
+.chatleeren[hidden] { display: none; }
+.chatleeren:disabled { opacity: .5; }
 .chatdatei { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; border: 1px solid var(--rand); border-radius: 999px; padding: 3px 4px 3px 10px; max-width: 100%; overflow-wrap: anywhere; }
 .chatdatei button { border: 0; background: none; color: var(--leise); cursor: pointer; min-width: 28px; min-height: 28px; }
 body.mit-chat main { padding-bottom: calc(var(--chathoehe, 76px) + 12px); }

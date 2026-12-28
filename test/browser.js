@@ -565,6 +565,12 @@ async function main() {
   pruefe("Chat: Datei liegt in der Inbox", fs.existsSync(path.join(TMP, "inbox", "chat.txt")));
   pruefe("Chat: mit Schalter zeigt die Gesendet-Meldung keinen Knopf „Als Karte anlegen“", await ev("!document.getElementById('hinweis').hidden && !document.querySelector('#hinweis button')"));
   pruefe("Chat: Feld, Schalter und Anhang nach dem Senden zurückgesetzt", await ev("document.getElementById('chatText').value === '' && document.querySelectorAll('.chatdatei').length === 0 && document.getElementById('chatKarte').getAttribute('aria-pressed') === 'false'"));
+  pruefe("Chat: leeres Feld = kein Löschknopf", await ev("document.getElementById('chatLeeren').hidden"));
+  await ev(`(() => { const t = document.getElementById('chatText'); t.focus(); t.value = 'Weg und zurück'; t.dispatchEvent(new Event('input')); t.setSelectionRange(3, 3); document.getElementById('chatLeeren').click(); })()`); await warte(200);
+  pruefe("Chat: Löschen leert Feld und Entwurf", await ev("document.getElementById('chatText').value === '' && document.getElementById('chatLeeren').hidden && !(localStorage.getItem('bm.kurzEntwurf') || '').includes('Weg')"));
+  await ev("document.querySelector('#hinweis button').click()"); await warte(200);
+  pruefe("Chat: Rückgängig holt Text und Schreibmarke zurück", await ev("(t => t.value === 'Weg und zurück' && t.selectionStart === 3 && document.activeElement === t)(document.getElementById('chatText'))"));
+  await ev(`(() => { const t = document.getElementById('chatText'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
   await ev(`(() => { const t = document.getElementById('chatText'); t.value = 'Ohne Karte'; t.dispatchEvent(new Event('input')); })()`);
   await ev("document.getElementById('chatText').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true}))"); await warte(400);
   pruefe("Chat: Strg+Enter bricht die Zeile um und sendet NICHT", !datei().includes("Ohne Karte") && await ev("document.getElementById('chatText').value === 'Ohne Karte\\n'"));
