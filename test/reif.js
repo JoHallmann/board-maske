@@ -54,7 +54,7 @@ async function lauf(breite) {
     await bild("04_erste_karte");
     // ---- Hinweis verdeckt nichts
     await klick(NEU); await tippe("Zweite Karte");
-    await ev("(() => { const h = document.getElementById('hinweis'); h.textContent = 'Board angelegt: familie.md'; h.hidden = false; })()"); await warte(200);
+    await ev("(() => { const h = document.getElementById('hinweis'); h.textContent = 'Board angelegt. Das ist ein Hinweis mit etwas längerem Text, der stehen bleibt.'; h.hidden = false; })()"); await warte(200);
     await ev("(() => { const h = document.getElementById('hinweis'); h.hidden = false; h.classList.add('an'); })()");
     const o = await ort(".panel button", "Anlegen"); await bild("05_hinweis_formular");
     pruefe("Hinweis verdeckt „Anlegen“ nicht", o && o.frei, o);

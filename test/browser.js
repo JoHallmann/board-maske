@@ -166,7 +166,7 @@ async function main() {
     await ev("document.getElementById('menuBtn').click()"); await warte(150);
     const gef = await klickText("#menu button", "Kartenfelder als Liste"); await warte(250);
     const h0 = await ev("document.querySelector('.dfelder').getBoundingClientRect().height");
-    pruefe("Kartenfelder (" + name + "): Menüpunkt „als Liste“ vorhanden, Chips deutlich niedriger", gef && h1 < h0 * 0.7, "Liste " + Math.round(h0) + " px, Chips " + Math.round(h1) + " px");
+    pruefe("Kartenfelder (" + name + "): Menüpunkt „als Liste“ vorhanden, Chips deutlich niedriger", gef && h1 < h0 * 0.62, "Liste " + Math.round(h0) + " px, Chips " + Math.round(h1) + " px");
     await foto(name + "_detail_liste");
     await ev("document.getElementById('menuBtn').click()"); await warte(150);
     await klickText("#menu button", "Kartenfelder kompakt"); await warte(250);
