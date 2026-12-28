@@ -2902,6 +2902,7 @@
     ta.placeholder = window.matchMedia("(max-width: 600px)").matches ? "Suchen, schreiben" : "Suchen oder Nachricht an " + KI_ANZEIGE + " …";
     const offen = document.activeElement === ta || !!ta.value || chat.dateien.length > 0 || chat.karte;
     $("chatextra").hidden = !offen;
+    $("chatLeeren").hidden = !ta.value && !chat.dateien.length;
     $("chatKarte").setAttribute("aria-pressed", chat.karte ? "true" : "false");
     $("chatKarte").classList.toggle("an", chat.karte);
     chatMass();
@@ -2947,7 +2948,7 @@
     if (chat.schickt) return;
     const text = BM.einzeilig(ta.value);
     if (!text && !chat.dateien.length) return;
-    chat.schickt = true; $("chatSend").disabled = true;
+    chat.schickt = true; $("chatSend").disabled = $("chatLeeren").disabled = true;
     try {
       let namen = [];
       if (chat.dateien.length) {
@@ -2963,8 +2964,27 @@
       if (await kurzSenden(gesamt, "", nachher)) {
         ta.value = ""; LS.set("kurzEntwurf", ""); chat.dateien = []; chat.karte = false; chatHoehe(); chatLeiste();
       }
-    } finally { chat.schickt = false; $("chatSend").disabled = false; }
+    } finally { chat.schickt = false; $("chatSend").disabled = $("chatLeeren").disabled = false; }
   }
+  // Ein Tipp leert Text, Anhaenge und Karten-Schalter (damit ist auch die Suche weg); die Leiste holt 6 s lang alles zurueck.
+  // Was inzwischen neu getippt oder angehaengt wurde, bleibt dabei erhalten.
+  function chatLeeren() {
+    const ta = $("chatText");
+    if (chat.schickt || (!ta.value && !chat.dateien.length)) return;
+    const weg = {text: ta.value, von: ta.selectionStart, bis: ta.selectionEnd, dateien: chat.dateien, karte: chat.karte};
+    ta.value = ""; LS.set("kurzEntwurf", ""); chat.dateien = []; chat.karte = false; chatHoehe(); chatLeiste();
+    hinweis("Feld geleert.", {text: "Rückgängig", dauer: 6000, tun: () => {
+      const neu = ta.value;
+      ta.value = [weg.text, neu].filter(Boolean).join("\n");
+      chat.dateien = weg.dateien.concat(chat.dateien); chat.karte = weg.karte || chat.karte;
+      LS.set("kurzEntwurf", ta.value);
+      ta.focus();
+      if (neu) ta.setSelectionRange(ta.value.length, ta.value.length); else ta.setSelectionRange(weg.von, weg.bis);
+      chatHoehe(); chatLeiste();
+    }});
+  }
+  $("chatLeeren").addEventListener("mousedown", (ev) => ev.preventDefault());   // Feld und Tastatur bleiben, wie sie sind
+  $("chatLeeren").addEventListener("click", chatLeeren);
   $("chatbar").addEventListener("submit", (ev) => { ev.preventDefault(); chatSenden(); });
   $("chatText").addEventListener("input", () => { LS.set("kurzEntwurf", $("chatText").value); chatHoehe(); chatLeiste(); });
   $("chatText").addEventListener("focus", chatLeiste);
