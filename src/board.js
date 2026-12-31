@@ -456,6 +456,37 @@
     const name = Q.name;   // nur abhaken, wenn der Lauf wirklich lief (ohne verbundenen Ordner morgen bzw. beim naechsten Laden erneut)
     archivieren(true).then((n) => { if (n !== null) LS.set("archivTag:" + name, heute()); }, () => {});
   }
+  // Wieder oeffnen fuer Karten, die ein Statuswechsel nicht zurueckholt: archivierte und heute abgehakte regelmaessige.
+  // Das kann nur das echte Board (/api/zurueckholen). Kennt es den Weg nicht, bleiben die Knoepfe weg.
+  let kannZurueck = false;
+  async function zurueckPruefen() {
+    if (!DIENST_QUELLE || kannZurueck) return kannZurueck;
+    try {
+      const r = await fetch("api/zurueckholen", {cache: "no-store"});
+      kannZurueck = r.ok && (await r.json()).ok === true;
+    } catch (e) { /* ohne den Weg wie bisher */ }
+    return kannZurueck;
+  }
+  async function zurueckHolen(id, knopf) {
+    knopf.disabled = true;
+    try {
+      await kette;
+      const r = await fetch("api/zurueckholen", {method: "POST", cache: "no-store",
+        headers: {"Content-Type": "application/json", "X-Board-Quelle": "board"}, body: JSON.stringify({id})});
+      const a = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(a.fehler || "Antwort " + r.status);
+      // Der Dienst haelt den Stand des Boards kurz fest (1,5 s): nachlesen, bis die Karte offen angekommen ist.
+      for (let i = 0; i < 10; i++) {
+        const text = await quelleLesen();
+        setzeModell(BM.lesen(text), text);
+        const e = zustand.m.eintraege.find(x => x.id === id);
+        if (e && e.status === "Offen" && e.zuletzt !== heute()) break;
+        await new Promise(weiter => setTimeout(weiter, 300));
+      }
+      hinweis("Wieder offen");
+      detail(id);
+    } catch (e) { hinweis("Wieder öffnen geht gerade nicht: " + (e.message || e)); knopf.disabled = false; }
+  }
   async function archivSuchen(kennung) {
     kennung = typeof kennung === "string" ? kennung : "";
     const suche = kennung ? "^" + kennung : zustand.suche.trim();
@@ -476,12 +507,14 @@
       const heu = [e.text, e.beschreibung, e.notiz, "#" + e.projekt, "@" + e.wer, "^" + e.id].join(" ").toLowerCase();
       return q.every(w => heu.includes(w));
     })).slice(0, 50);
+    const zurueck = treffer.length ? await zurueckPruefen() : false;
     const inhalt = treffer.length ? treffer.map(e => el("details", {class: "archivkarte", open: kennung ? true : false},
       el("summary", {}, el("span", {translate: "no", text: e.text}), " · ", e.status, (e.erledigt_am || e.verworfen_am ? " " + (e.erledigt_am || e.verworfen_am) : "") + " · ^" + e.id),
+      zurueck ? el("div", {class: "dhaupt dfertig"}, el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: (ev) => zurueckHolen(e.id, ev.currentTarget)})) : null,
       e.beschreibung ? htmlEl("div", "md", mdHtml(e.beschreibung)) : null,
       e.notiz ? htmlEl("div", "md", mdHtml(e.notiz)) : null))
       : [el("p", {text: kennung ? "Die Karte ^" + kennung + " gibt es weder im Board noch im Archiv." : "Im Archiv passt nichts zu „" + suche + "“."})];
-    ebeneZeigen(panel(kennung ? "Archiv: Karte ^" + kennung : "Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: "Nur lesen, höchstens 50 Treffer."}), ...inhalt]));
+    ebeneZeigen(panel(kennung ? "Archiv: Karte ^" + kennung : "Archiv: " + treffer.length + " Treffer", [el("p", {class: "leise", text: zurueck ? "Höchstens 50 Treffer." : "Nur lesen, höchstens 50 Treffer."}), ...inhalt]));
   }
 
   // Fremde Aenderungen (z. B. Deine KI schreibt in die Datei) alle 4 Sekunden nachladen
@@ -1716,8 +1749,7 @@
     if (e.notiz && verlaufZeilen(e).length) inhalt.push(el("div", {class: "dlabel", text: "Notiz und Verlauf"}), verlaufHtml(e));
     inhalt.push(anhangBox(e));
     const haupt = el("div", {class: "dhaupt"},
-      !zu && e.status !== "Zurückgestellt" ? el("button", {type: "button", text: e.fokus ? "★ Stern weg" : "☆ Stern", onclick: () => sternUm(id).then(r => r && detail(id))}) : null,
-      zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { statusSetzen(x, "Offen"); }, "Wieder offen").then(r => r && detail(id))}) : null);
+      !zu && e.status !== "Zurückgestellt" ? el("button", {type: "button", text: e.fokus ? "★ Stern weg" : "☆ Stern", onclick: () => sternUm(id).then(r => r && detail(id))}) : null);
     const klein = el("div", {class: "dklein"});
     if (!zu) {
       klein.append(el("div", {class: "mlabel", text: "Verschieben (ab wann wieder sichtbar)"}),
@@ -1745,7 +1777,12 @@
     if (mehrOffen) mehr.open = true;
     // Abhaken nur hier in der geoeffneten Karte, als eigene Zeile weit unten (nicht mehr als Kreis neben der Titelzeile)
     // Daneben "Bearbeiten", bei geschlossenen Karten allein
-    inhalt.push(el("div", {class: "dhaupt dfertig"}, zu ? null : el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)}),
+    // "Wieder oeffnen" steht sichtbar neben "Bearbeiten", nicht im zugeklappten Bereich (^1528b5, Jonas 31.12.2026).
+    const heuteFertig = !zu && !!e.alle && e.zuletzt === heute();
+    if (heuteFertig && !kannZurueck) zurueckPruefen().then(ok => { if (ok && detailOffen(id)) detail(id); });
+    const wieder = zu ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: () => mitEintrag(id, x => { statusSetzen(x, "Offen"); }, "Wieder offen").then(r => r && detail(id))})
+      : heuteFertig && kannZurueck ? el("button", {type: "button", class: "erl", text: "Wieder öffnen", onclick: (ev) => zurueckHolen(id, ev.currentTarget)}) : null;
+    inhalt.push(el("div", {class: "dhaupt dfertig"}, wieder || el("button", {type: "button", class: "erl", text: "✓ Erledigt", onclick: () => haken(id)}),
       el("button", {type: "button", class: "bearb", text: "Bearbeiten", onclick: () => formular(e)})));
     inhalt.push(mehr);
     if (DIENST_QUELLE) inhalt.push(frueherBox(e, frueherOffen));

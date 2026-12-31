@@ -20,6 +20,7 @@ const pruefe = (n, ok, i) => { erg.push(!!ok); console.log((ok ? "ok    " : "FEH
 const ERLAUBT = {
   wecken: 1,            // das laufende Board weckt die KI selbst, sonst zweimal
   archivSuchen: 2,      // das Archiv liegt im laufenden Board, nicht als Ordner neben der Datei
+  zurueckPruefen: 1,    // Archivkarten und heute abgehakte regelmäßige holt nur das laufende Board zurück (/api/zurueckholen)
   istNeu: 1, besuch: 1, gesehenSetzen: 1, alleGesehen: 1,     // was gesehen ist, fuehrt das laufende Board (sonst die Datei)
   detail: 1,            // fruehere Fragen und Antworten hebt nur das laufende Board auf
 };

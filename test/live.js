@@ -22,15 +22,32 @@ const STAND = {eintraege: [
   karte("bbb222", "Vereinsfest", "Stand 18.12. 07:12: BRAUCHT ANNA: Vereinsfest, drei Punkte. Antwort etwa: E1 ja, E2 a, E3 ja\nE1 Saal jetzt buchen? (ja, noch frei)\nE2 Reihenfolge: a Musik zuerst; b Essen zuerst (a, Musik ist schneller weg)\nE3 Einladung schreiben? (ja, Pflicht)\nGeprüft: 3 Angebote."),
   karte("ccc333", "Dritte Karte", "Stand 18.12. 07:00: BRAUCHT ANNA: Kurze Frage? Empfehlung: nein, zu früh.")],
   projekte: ["vault"], quests: [], kurz: [], assistent: {laeuft: false}};
+const heute = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+STAND.eintraege.push({...karte("ddd444", "Fertige Sache", ""), status: "Erledigt", erledigt_am: heute, fuer_dich: false},
+  {...karte("eee555", "Blumen gießen", ""), alle: "1w", ab: "2099-01-01", zuletzt: heute, fuer_dich: false});
+const ARCHIV = {...karte("fff666", "Alte Ablage", "Stand 01.11. 10:00: ERLEDIGT. Weil es lief."), status: "Erledigt", erledigt_am: "2026-11-01", fuer_dich: false};
+let ZURUECK_WEG = true;      // false: ein Board-Server ohne /api/zurueckholen (noch nicht neu gestartet)
 const AUFRUFE = [];
 const echt = http.createServer((q, a) => {
   const teile = []; q.on("data", d => teile.push(d));
   q.on("end", () => {
+    // Wie das echte Board: alles ausser /api/ kommt von der Maske (dem Dienst), die Seite hat dann die Adresse des Boards.
+    if (!q.url.startsWith("/api/")) {
+      const koepfe = {};
+      for (const k of ["content-type", "content-length", "if-match", "if-none-match", "accept"]) if (q.headers[k]) koepfe[k] = q.headers[k];
+      const weiter = http.request({host: "127.0.0.1", port: PORT, method: q.method, path: q.url, headers: koepfe}, r => { a.writeHead(r.statusCode, r.headers); r.pipe(a); });
+      weiter.on("error", () => { a.writeHead(502); a.end(); });
+      return weiter.end(Buffer.concat(teile));
+    }
     const b = Buffer.concat(teile).toString();
     let k = "{}";
     if (q.method === "GET" && q.url === "/api/daten") k = JSON.stringify(STAND);
     else if (q.method === "POST") { AUFRUFE.push({pfad: q.url, body: b.startsWith("{") ? JSON.parse(b) : b}); k = '{"ok": true}'; }
-    else if (q.url.startsWith("/api/archiv")) k = '{"eintraege": []}';
+    else if (q.url.startsWith("/api/archiv")) k = JSON.stringify({eintraege: q.url.includes("fff666") ? [ARCHIV] : []});
+    else if (q.url === "/api/zurueckholen") {
+      if (!ZURUECK_WEG) { a.writeHead(404, {"Content-Type": "application/json", "Content-Length": 2}); return a.end("{}"); }
+      k = '{"ok": true}';
+    }
     a.writeHead(200, {"Content-Type": "application/json", "Content-Length": Buffer.byteLength(k)}); a.end(k);
   });
 }).listen(PORT_ECHT, "127.0.0.1");
@@ -122,6 +139,47 @@ async function main() {
     pruefe("Live " + w + " px: Passt antippbar", (await sichtbar("Passt")) === "ok", await sichtbar("Passt"));
     pruefe("Live " + w + " px: Chat-Senden antippbar", (await sichtbar("➤")) === "ok" || (await sichtbar("Senden")) === "ok", await sichtbar("➤"));
   }
+  // 4. Wieder öffnen (^1528b5): sichtbar ohne Aufklappen; Archiv und Regelmäßige nur, wenn das Board den Weg kennt
+  await c("Emulation.setDeviceMetricsOverride", {width: 412, height: 844, deviceScaleFactor: 1, mobile: true});
+  const seite = "http://127.0.0.1:" + PORT_ECHT + "/";          // so kommt Jonas an die Maske: ueber das Board
+  await c("Page.navigate", {url: seite}); await bis("document.readyState === 'complete'"); await ev("localStorage.setItem('bm.ich', JSON.stringify('Anna'))");
+  const laden = async (anker) => { await c("Page.navigate", {url: "about:blank"}); await c("Page.navigate", {url: seite + "#^" + anker}); await warte(2500); };
+  // Archivkarte so oeffnen wie am Handy: suchen, "Auch im Archiv suchen", Treffer aufklappen
+  const archiv = async () => {
+    await c("Page.navigate", {url: "about:blank"}); await c("Page.navigate", {url: seite});
+    await bis("document.querySelectorAll('.karte').length >= 3");
+    await ev("(() => { const s = document.getElementById('suche'); s.value = 'fff666'; s.dispatchEvent(new Event('input', {bubbles: true})); })()");
+    await bis("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Auch im Archiv suchen')");
+    await klickText("button", "Auch im Archiv suchen");
+    const da = await bis("!!document.querySelector('.archivkarte')");
+    await ev("(() => { const s = document.querySelector('.archivkarte summary'); if (s) s.click(); })()"); await warte(400);
+    return da;
+  };
+  // nur der Knopf, der wirklich zu sehen ist (nicht in einem zugeklappten Bereich)
+  const knopfDa = () => ev("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Wieder öffnen' && b.checkVisibility())");
+  for (const [weg, alt] of [[false, " (alter Board-Server)"], [true, ""]]) {
+    ZURUECK_WEG = weg;
+    await laden("ddd444");
+    pruefe("Live: erledigte Karte zeigt Wieder öffnen ohne Aufklappen" + alt, await knopfDa());
+    await foto("live_wieder_erledigt" + (weg ? "" : "_alt"));
+    await laden("eee555");
+    pruefe("Live: heute abgehakte regelmäßige Karte " + (weg ? "zeigt Wieder öffnen" : "ohne den Knopf") + alt, (await knopfDa()) === weg);
+    await foto("live_wieder_regel" + (weg ? "" : "_alt"));
+    pruefe("Live: Archivsuche findet die Karte" + alt, await archiv(), await meldung());
+    pruefe("Live: Archivkarte " + (weg ? "zeigt Wieder öffnen" : "nur zum Lesen") + alt, (await knopfDa()) === weg, await ev("(document.querySelector('.archivkarte') || {}).textContent || 'keine Archivansicht'"));
+    await foto("live_wieder_archiv" + (weg ? "" : "_alt"));
+  }
+  await archiv(); AUFRUFE.length = 0;
+  await klickText(".archivkarte button", "Wieder öffnen"); await warte(2000);
+  pruefe("Live: Archivkarte ruft /api/zurueckholen mit ihrer Kennung", AUFRUFE.some(a => a.pfad === "/api/zurueckholen" && a.body.id === "fff666"), JSON.stringify(AUFRUFE) + " | " + await meldung());
+  AUFRUFE.length = 0;
+  await laden("eee555");
+  await klickText(".dfertig button", "Wieder öffnen"); await warte(2000);
+  pruefe("Live: regelmäßige Karte ruft /api/zurueckholen", AUFRUFE.some(a => a.pfad === "/api/zurueckholen" && a.body.id === "eee555"), JSON.stringify(AUFRUFE) + " | " + await meldung());
+  AUFRUFE.length = 0;
+  await laden("ddd444");
+  await klickText(".dfertig button", "Wieder öffnen"); await warte(2500);
+  pruefe("Live: erledigte Karte geht wie bisher als Statuswechsel an das Board", AUFRUFE.some(a => a.pfad === "/api/aendern" && a.body.id === "ddd444" && a.body.status === "Offen"), JSON.stringify(AUFRUFE) + " | " + await meldung());
   br.kill(); dienst.kill(); echt.close();
   const bad = erg.filter(x => !x).length;
   console.log(bad ? bad + " FEHLT (" + erg.length + " Prüfungen)" : "ALLES OK (" + erg.length + " Prüfungen)");

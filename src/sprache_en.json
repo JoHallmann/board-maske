@@ -549,6 +549,8 @@
   "Keine Frage wartet auf Dich.": "No question is waiting for you.",
   "Keine Frage passt zum Filter.": "No question matches the filter.",
   "Nur lesen, höchstens 50 Treffer.": "Read only, 50 matches at most.",
+  "Höchstens 50 Treffer.": "50 matches at most.",
+  "Wieder öffnen geht gerade nicht: ": "Reopening isn't available right now: ",
   "Nicht gespeichert: ": "Not saved: ",
   "Archivsuche geht gerade nicht: ": "Archive search isn't available right now: ",
   "„Gesehen“ ließ sich nicht speichern (": "Could not save “seen” (",
